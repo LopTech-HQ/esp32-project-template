@@ -52,10 +52,10 @@ run_suite() {
     echo "════════════════════════════════════════"
 
     if eval "${cmd}"; then
-        echo "✅ ${name} PASSED"
+        echo "${name} PASSED"
         PASS=$((PASS + 1))
     else
-        echo "❌ ${name} FAILED"
+        echo "${name} FAILED"
         FAIL=$((FAIL + 1))
     fi
 }

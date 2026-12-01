@@ -205,12 +205,12 @@ def main(argv=None):
 
     version_text, errors = run_checks(args.repo)
     if errors:
-        print("❌ Release check failed:", file=sys.stderr)
+        print("Release check failed:", file=sys.stderr)
         for error in errors:
             print(f"   - {error}", file=sys.stderr)
         return 1
 
-    print(f"✅ Release check passed: v{version_text.strip()} (version.txt, CHANGELOG.md and tag agree)")
+    print(f"Release check passed: v{version_text.strip()} (version.txt, CHANGELOG.md and tag agree)")
     return 0
 
 
