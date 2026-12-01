@@ -141,22 +141,79 @@ add_test(NAME my_component_tests COMMAND my_component_tests)
 ## Tier 2: On-Target Tests
 
 **Location**: `tests/esp32/`
-**Framework**: Unity + ESP-IDF test runner
-**Hardware required**: ESP32-S3 connected via USB
+**Framework**: Unity, with ESP-IDF's `TEST_CASE` registration
+**Hardware required**: ESP32-S3 connected via USB (none for `--build-only`)
 
-For testing behaviour that cannot be replicated on host:
+An on-target test checks one component against real ESP-IDF and real hardware, for behaviour that cannot be
+replicated on host:
 - Real FreeRTOS scheduling and timing
 - Real SPI/I2C/UART peripheral behaviour
 - NVS, OTA, partition API behaviour
 - PSRAM allocations
 
-The test project at `tests/esp32/` is a separate ESP-IDF project with `idf_build_set_property(MINIMAL_BUILD
-ON)` and a custom partition table that fits test binaries.
+All on-target tests run inside the on-target test app: a separate ESP-IDF app in `tests/esp32/` that runs
+every registered test once, in one boot, and prints one Unity summary over serial.
+
+- It builds the production code through the shared `app_core` component (ADR 0001), never a copy of it.
+- Its configuration is the production `sdkconfig.defaults` plus the test overlay `tests/esp32/sdkconfig.test`,
+  always applied last. `SDKCONFIG_DEFAULTS` can replace the production part of the chain (paths relative to
+  `tests/esp32/`). It refuses `sdkconfig.release`.
+- It has its own partition table, `partitions_test.csv` (NVS, PHY data, one factory app), with automatic
+  offsets. Add a partition only when an on-target test needs one.
+- It is a minimal build: only `main`, `app_core`, `unity`, what they require and ESP-IDF's common
+  components. Every ESP-IDF component that `app_core` uses must be in its `REQUIRES` or `PRIV_REQUIRES`
+  (see `build-system.md`). Platform components the production defaults configure (PSRAM, core dump, the
+  console) are required by the test app's `main`, or the minimal build would drop their settings.
+
+### Test File Pattern
+
+One file per module: `tests/esp32/main/<module>_tests.cpp`. Every `.cpp` in that folder is built and
+`TEST_CASE` registers each test, so a new test needs no list and no CMake change.
+
+```cpp
+// tests/esp32/main/settings_store_tests.cpp
+#include "unity.h"
+
+#include "settings_store/settings_store.hpp"
+
+TEST_CASE("settings store reads back what it wrote", "[settings_store]")
+{
+    SettingsStore store("test");
+
+    TEST_ASSERT_TRUE(store.write("key", 42));
+    TEST_ASSERT_EQUAL(42, store.read("key"));
+}
+```
+
+`tests/esp32/main/logger_tests.cpp` is a working example.
 
 ### Running On-Target Tests
 
+Needs an ESP-IDF environment (`export.sh` sourced, or the dev container).
+
 ```bash
-./tests/esp32/run_tests.sh
+./tests/esp32/run_tests.sh                       # build, flash, reset, run, report
+./tests/esp32/run_tests.sh --port /dev/ttyACM0   # pick the board
+./tests/esp32/run_tests.sh --build-only          # build only, no board (CI)
+```
+
+The runner builds the on-target test app, flashes it, resets the board and reads the serial output. It
+exits 0 only when the Unity summary reports at least one test and zero failures, and it names each failing
+test. It fails at once on a panic or an unexpected second boot, and fails when no summary arrives in time.
+The serial log is saved to `tests/esp32/build/on_target_tests.log`.
+
+- **Port**: `--port`, else `ESPPORT`, else the only ESP device connected. With several connected, the
+  runner asks when it runs in a terminal and fails listing them otherwise. With none, it fails.
+- **Timeout**: `ON_TARGET_TEST_TIMEOUT` sets the seconds from reset to the Unity summary (default 120).
+
+### Decoding a Backtrace
+
+On a panic the runner prints the backtrace decoded to function names and `file:line`. The decoder works on
+any saved serial log too, and picks the Xtensa or RISC-V `addr2line` from the ELF:
+
+```bash
+./scripts/decode_backtrace.py tests/esp32/build/on_target_tests.elf tests/esp32/build/on_target_tests.log
+./scripts/decode_backtrace.py build/Project.elf < saved_monitor.log
 ```
 
 ---

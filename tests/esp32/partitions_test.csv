@@ -1,5 +1,6 @@
-# Test partition table — smaller than production, no OTA slots needed
-# Name,   Type, SubType, Offset,  Size, Flags
-nvs,      data, nvs,     0x9000,  16K,
-phy_init, data, phy,     0xD000,  4K,
-factory,  app,  factory, 0x10000, 3M,
+# On-target test app partition table: no OTA slots, no core dump. Offsets are automatic, so the table works
+# with any CONFIG_PARTITION_TABLE_OFFSET. Add a partition only when an on-target test needs one.
+# Name,   Type, SubType, Offset, Size, Flags
+nvs,      data, nvs,     ,       24K,
+phy_init, data, phy,     ,       4K,
+factory,  app,  factory, ,       3M,

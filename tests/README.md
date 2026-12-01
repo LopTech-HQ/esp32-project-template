@@ -13,11 +13,19 @@ headers).
 
 ## Tier 2: On-Target Tests (`tests/esp32/`)
 
-Require an ESP32-S3 connected via USB.
+On-target tests run inside the on-target test app (`tests/esp32/`), on an ESP32-S3 connected via USB. Needs
+an ESP-IDF environment (`export.sh` sourced, or the dev container).
 
 ```bash
-./tests/esp32/run_tests.sh
+./tests/esp32/run_tests.sh                       # build, flash, reset, run, report
+./tests/esp32/run_tests.sh --port /dev/ttyACM0   # pick the board (ESPPORT works too)
+./tests/esp32/run_tests.sh --build-only          # build only, no board needed
+ON_TARGET_TEST_TIMEOUT=300 ./tests/esp32/run_tests.sh   # seconds to the Unity summary (default 120)
 ```
+
+Without `--port` or `ESPPORT`, the runner uses the only ESP device connected. With several, it asks in a
+terminal and fails elsewhere. On a panic it prints the decoded backtrace. Decode any saved serial log with
+`./scripts/decode_backtrace.py <elf> <log>`.
 
 ## Tier 3: E2E / Integration Tests (`tests/e2e/`)
 
