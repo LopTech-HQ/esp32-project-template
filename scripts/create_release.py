@@ -35,7 +35,7 @@ def parse_flasher_args(build_dir, temp_dir):
     flasher_args_path = os.path.join(build_dir, "flasher_args.json")
 
     if not os.path.exists(flasher_args_path):
-        raise FileNotFoundError(f"❌ flasher_args.json not found in {build_dir}")
+        raise FileNotFoundError(f"flasher_args.json not found in {build_dir}")
 
     with open(flasher_args_path, "r") as f:
         data = json.load(f)
@@ -50,7 +50,7 @@ def parse_flasher_args(build_dir, temp_dir):
     secure_boot_enabled = "bootloader" not in data
 
     if secure_boot_enabled:
-        print("🔒 Secure Boot detected! Modifying release version of flasher_args.json...")
+        print("Secure Boot detected! Modifying release version of flasher_args.json...")
 
         # **Add bootloader section**
         data["bootloader"] = {
@@ -64,11 +64,11 @@ def parse_flasher_args(build_dir, temp_dir):
 
         # **Modify write_flash_args to include --force**
         if "--force" not in data["write_flash_args"]:
-            print("⚠️  Adding --force to write_flash_args...")
+            print("Adding --force to write_flash_args...")
             data["write_flash_args"].insert(0, "--force")
 
     else:
-        print("✅ Bootloader already present. Secure Boot is DISABLED.")
+        print("Bootloader already present. Secure Boot is DISABLED.")
 
         # **Ensure bootloader section exists and update encrypted status**
         if "bootloader" in data:
@@ -80,16 +80,16 @@ def parse_flasher_args(build_dir, temp_dir):
 
     # **Add --encrypt to write_flash_args if encryption is required**
     if encryption_required:
-        print("🔒 App is encrypted. Adding --encrypt to write_flash_args...")
+        print("App is encrypted. Adding --encrypt to write_flash_args...")
         if "--encrypt" not in data["write_flash_args"]:
             data["write_flash_args"].append("--encrypt")
     else:
-        print("⚠️ App is not encrypted. Encryption will not be enforced.")
+        print("App is not encrypted. Encryption will not be enforced.")
 
     # **Sort flash_files to ensure bootloader is always first**
     data["flash_files"] = dict(sorted(data["flash_files"].items(), key=lambda x: int(x[0], 16)))
 
-    print("✅ Release version of flasher_args.json created.")
+    print("Release version of flasher_args.json created.")
 
     return data
 
@@ -110,7 +110,7 @@ def parse_project_description(build_dir):
 
 def generate_secure_boot_digest(signing_key_path, flash_data, temp_dir):
     """Generates the secure boot public key digest."""
-    print(f"🔑 Generating Secure Boot V2 public key digest from {signing_key_path}...")
+    print(f"Generating Secure Boot V2 public key digest from {signing_key_path}...")
 
     digest_name = "digest.bin"
     digest_path = os.path.join(temp_dir, digest_name)
@@ -126,15 +126,15 @@ def generate_secure_boot_digest(signing_key_path, flash_data, temp_dir):
             digest_sbv2_public_key(MockEspsecureArgs(keyfile, digest_path))
             flash_data["security"]["digest_file"] = digest_name
 
-        print(f"✅ Secure Boot V2 public key digest generated.")
+        print(f"Secure Boot V2 public key digest generated.")
     except Exception as e:
-        raise RuntimeError(f"❌ Failed to generate secure boot digest: {e}")
+        raise RuntimeError(f"Failed to generate secure boot digest: {e}")
 
     return flash_data
 
 def create_flash_script(temp_dir, flash_data):
     """Generates a Bash script for flashing with Secure Boot and Encryption warnings."""
-    print("📝 Creating release flash script...")
+    print("Creating release flash script...")
 
     temp_script_path = os.path.join(temp_dir, "flash.sh")
 
@@ -155,21 +155,21 @@ def create_flash_script(temp_dir, flash_data):
 PORT="${{1:-/dev/ttyUSB0}}"  # Default to /dev/ttyUSB0 if not provided
 BAUD=460800
 
-echo "🚀 Flashing ESP32..."
+echo "Flashing ESP32..."
 
 """
 
     # Secure Boot Warning
     if secure_boot_enabled:
         script_content += f"""
-echo "⚠️  Secure Boot is enabled!"
+echo "Secure Boot is enabled!"
 echo "   - Secure Boot prevents flashing any region below 0x8000."
 echo "   - The bootloader must be flashed using --force"
-echo "   - ⚠️ WARNING: Incorrect usage of --force may permanently lock your device!"
+echo "   - WARNING: Incorrect usage of --force may permanently lock your device!"
 echo ""
-read -p "⚠️ Do you want to continue flashing with Secure Boot enabled? (y/N): " CONFIRM_SECURE_BOOT
+read -p "Do you want to continue flashing with Secure Boot enabled? (y/N): " CONFIRM_SECURE_BOOT
 if [[ ! $CONFIRM_SECURE_BOOT =~ ^[Yy]$ ]]; then
-    echo "❌ Flashing aborted."
+    echo "Flashing aborted."
     exit 1
 fi
 """
@@ -177,14 +177,14 @@ fi
     # Encryption Warning
     if encryption_enabled:
         script_content += f"""
-echo "🔒 Encryption is enabled!"
+echo "Encryption is enabled!"
 echo "   - This means the firmware will be encrypted when written to flash."
 echo "   - You must use the same encryption key when updating the firmware in the future."
 echo "   - WARNING: Losing the encryption key may render the device unbootable!"
 echo ""
-read -p "⚠️ Do you want to continue flashing with encryption? (y/N): " CONFIRM_ENCRYPT
+read -p "Do you want to continue flashing with encryption? (y/N): " CONFIRM_ENCRYPT
 if [[ ! $CONFIRM_ENCRYPT =~ ^[Yy]$ ]]; then
-    echo "❌ Flashing aborted."
+    echo "Flashing aborted."
     exit 1
 fi
 """
@@ -202,13 +202,13 @@ fi
         f.write(script_content)
 
     os.chmod(temp_script_path, 0o755)
-    print("✅ Release version of flash.sh created.")
+    print("Release version of flash.sh created.")
 
     return temp_script_path
 
 def create_zip_package(build_dir, temp_dir, flash_data, output_zip):
     """Creates a zip archive with the modified flash files, flasher_args.json, and flash script."""
-    print("📦 Creating ZIP package...")
+    print("Creating ZIP package...")
 
     # Save modified version in temp directory
     temp_flasher_args_path = os.path.join(temp_dir, "flasher_args.json")
@@ -229,7 +229,7 @@ def create_zip_package(build_dir, temp_dir, flash_data, output_zip):
             if os.path.exists(abs_path):
                 zipf.write(abs_path, file_path)
 
-    print(f"✅ Release ZIP package created: {output_zip}")
+    print(f"Release ZIP package created: {output_zip}")
 
 def generate_release_filename(project_info, custom_name=None):
     """Generates a sanitized release ZIP filename.
@@ -292,7 +292,7 @@ def main():
     create_zip_package(build_dir, temp_dir, flash_data, output_zip)
 
     shutil.rmtree(temp_dir)
-    print(f"🎉 Flash package ready: {output_zip}")
+    print(f"Flash package ready: {output_zip}")
 
 if __name__ == "__main__":
     main()

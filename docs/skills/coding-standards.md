@@ -118,6 +118,12 @@ Run clang-format before committing:
 find main/ components/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
 ```
 
+### No Emojis
+
+No emojis anywhere in the repository: code, comments, log and script output, docs, commit messages and PR
+text. Write the word instead (`Error:`, `PASSED`, `WARNING`). Plain text survives every terminal, CI log
+and grep.
+
 ---
 
 ## Class Structure Order

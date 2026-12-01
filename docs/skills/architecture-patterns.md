@@ -112,7 +112,7 @@ All dependencies are passed into constructors as `std::shared_ptr`. Components n
 dependencies.
 
 ```cpp
-// ✅ Correct: depends on interface, injected via constructor
+// Correct: depends on interface, injected via constructor
 class MyManager
 {
 public:
@@ -129,7 +129,7 @@ private:
     std::shared_ptr<BarIf> m_bar;
 };
 
-// ❌ Wrong: instantiates concrete class, untestable
+// Wrong: instantiates concrete class, untestable
 class MyManager
 {
     Foo m_foo;  // Direct concrete dependency — never do this

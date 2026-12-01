@@ -95,7 +95,7 @@ jobs:
                   fi
 
                   echo "release_name=$NAME" >> $GITHUB_OUTPUT
-                  echo "📌 Release name: $NAME"
+                  echo "Release name: $NAME"
 
             # CI Step 3: Restore signing key — (release builds only) Decodes SECURE_BOOT_SIGNING_KEY GitHub Secret
             - name: Restore signing key
@@ -104,7 +104,7 @@ jobs:
                   mkdir -p keys
                   echo "${{ secrets.SECURE_BOOT_SIGNING_KEY }}" | base64 -d > keys/secure_boot_signing_key.pem
                   chmod 600 keys/secure_boot_signing_key.pem
-                  echo "🔑 Signing key restored"
+                  echo "Signing key restored"
 
             # CI Step 4: Run host tests — Runs host tests inside ESP-IDF v5.5.2 Docker container
             - name: Run host tests
@@ -115,13 +115,13 @@ jobs:
                   path: .
                   command: |
                       set -e
-                      echo "🔄 Fetching managed components..."
+                      echo "Fetching managed components..."
                       idf.py reconfigure
                       echo ""
-                      echo "🧪 Running host tests..."
+                      echo "Running host tests..."
                       ./tests/host/run_tests.sh
                       echo ""
-                      echo "🧪 Running script tests..."
+                      echo "Running script tests..."
                       ./scripts/run_all_tests.sh --scripts
 
             # CI Step 5: Build and package — Runs build_release.sh inside ESP-IDF v5.5.2 Docker container
@@ -141,12 +141,12 @@ jobs:
               run: |
                   ARTIFACT_PATH=$(find release -type f -name "*.zip" | head -n 1)
                   if [[ -z "$ARTIFACT_PATH" ]]; then
-                    echo "❌ No release ZIP file found!"
+                    echo "No release ZIP file found!"
                     exit 1
                   fi
                   echo "artifact_path=$ARTIFACT_PATH" >> $GITHUB_OUTPUT
                   echo "artifact_name=$(basename "$ARTIFACT_PATH")" >> $GITHUB_OUTPUT
-                  echo "📦 Found artifact: $ARTIFACT_PATH"
+                  echo "Found artifact: $ARTIFACT_PATH"
 
             # CI Step 6: Upload artifact — ZIP always available as a workflow artifact (downloadable from Actions tab)
             - name: Upload artifact
