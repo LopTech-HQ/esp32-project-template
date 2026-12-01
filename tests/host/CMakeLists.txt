@@ -17,6 +17,10 @@ endif()
 set(UNITY_DIR "$ENV{IDF_PATH}/components/unity/unity/src")
 set(PROJECT_ROOT "${CMAKE_SOURCE_DIR}/../..")
 
+# Production code under test lives in the shared app_core component, one folder per
+# module. Its root is the include directory: #include "<module>/<module>_if.hpp".
+set(APP_CORE_DIR "${PROJECT_ROOT}/components/app_core")
+
 # Build Unity as a static library
 add_library(unity_lib STATIC ${UNITY_DIR}/unity.c)
 target_include_directories(unity_lib PUBLIC ${UNITY_DIR})
@@ -31,11 +35,11 @@ set(UTILS_SRC_LOGGER  "${CMAKE_SOURCE_DIR}/utils/src/logger_mock.cpp")
 # Pattern:
 #   add_executable(<component>_tests
 #       <component>_tests.cpp
-#       ${PROJECT_ROOT}/main/src/components/<component>.cpp
+#       ${APP_CORE_DIR}/<component>/<component>.cpp
 #       ${UTILS_SRC_LOGGER})
 #
 #   target_include_directories(<component>_tests PRIVATE
-#       ${PROJECT_ROOT}/main/include
+#       ${APP_CORE_DIR}
 #       ${UTILS_INCLUDE_DIR}
 #       ${UNITY_DIR})
 #
@@ -46,11 +50,11 @@ set(UTILS_SRC_LOGGER  "${CMAKE_SOURCE_DIR}/utils/src/logger_mock.cpp")
 #
 # add_executable(my_component_tests
 #     my_component_tests.cpp
-#     ${PROJECT_ROOT}/main/src/components/my_component.cpp
+#     ${APP_CORE_DIR}/my_component/my_component.cpp
 #     ${UTILS_SRC_LOGGER})
 #
 # target_include_directories(my_component_tests PRIVATE
-#     ${PROJECT_ROOT}/main/include
+#     ${APP_CORE_DIR}
 #     ${UTILS_INCLUDE_DIR}
 #     ${UNITY_DIR})
 #

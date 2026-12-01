@@ -38,5 +38,5 @@ After all changes, produce a table:
 
 | File | Change type | Reason |
 |---|---|---|
-| `main/src/components/foo.cpp` | Modified | Added charging guard in shutdown() |
+| `components/app_core/foo/foo.cpp` | Modified | Added charging guard in shutdown() |
 | `tests/host/foo_tests.cpp` | Modified | Updated 1 test, added 2 new cases |

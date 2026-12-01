@@ -18,6 +18,7 @@ Ask the user:
 **`.github/CODEOWNERS`**
 ```
 /main/ @<username>
+/components/ @<username>
 /.github/ @<username>
 /scripts/ @<username>
 ```

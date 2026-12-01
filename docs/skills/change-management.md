@@ -116,8 +116,8 @@ Required behavior:
   <describe exactly what must happen instead, or in addition>
 
 Affected components (initial assessment):
-  - <ComponentName> in main/src/components/<file>.cpp
-  - <InterfaceName>If in main/include/component_interfaces/<file>_if.hpp (if interface changes)
+  - <ComponentName> in components/app_core/<file>/<file>.cpp
+  - <InterfaceName>If in components/app_core/<file>/<file>_if.hpp (if interface changes)
 
 Out of scope:
   <explicitly list things that are NOT changing, to prevent scope creep>
@@ -137,7 +137,7 @@ Acceptance criteria:
 - [ ] Any test that no longer compiles due to signature changes has been updated
 - [ ] New test cases cover every acceptance criterion from the delta requirement
 - [ ] No unrelated files were modified
-- [ ] `main/CMakeLists.txt` SRCS list is updated if any new `.cpp` files were added
+- [ ] `components/app_core/CMakeLists.txt` SRCS list is updated if any new `.cpp` files were added
 - [ ] `tests/host/CMakeLists.txt` is updated if any new test executables were added
 - [ ] `main/main.cpp` wiring is updated if new components or dependencies were introduced
 - [ ] Clang-format has been applied to all modified files

@@ -1,5 +1,5 @@
-#ifndef MAIN_INCLUDE_APP_HPP_
-#define MAIN_INCLUDE_APP_HPP_
+#ifndef COMPONENTS_APP_CORE_APP_APP_HPP_
+#define COMPONENTS_APP_CORE_APP_APP_HPP_
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 //
@@ -34,4 +34,4 @@ public:
     void run();
 };
 
-#endif // MAIN_INCLUDE_APP_HPP_
+#endif // COMPONENTS_APP_CORE_APP_APP_HPP_

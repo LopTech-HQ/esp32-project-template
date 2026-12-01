@@ -1,10 +1,10 @@
-#include "component_interfaces/logger.hpp"
+#include "logger/logger.hpp"
 
 #include <cstdio>
 
 // ─── Host-test logger implementation ──────────────────────────────────────────
 //
-// Platform replacement for the production logger (main/src/components/logger.cpp).
+// Platform replacement for the production logger (components/app_core/logger/logger.cpp).
 // Uses printf instead of ESP_LOGx macros so host unit tests compile without
 // the ESP-IDF toolchain.
 //

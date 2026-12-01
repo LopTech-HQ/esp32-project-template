@@ -1,7 +1,7 @@
 #ifndef TESTS_HOST_UTILS_INCLUDE_X86_QUEUE_HPP_
 #define TESTS_HOST_UTILS_INCLUDE_X86_QUEUE_HPP_
 
-#include "component_interfaces/queue.hpp"
+#include "common/queue.hpp"
 
 #include <chrono>
 #include <condition_variable>

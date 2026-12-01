@@ -22,10 +22,14 @@ Before generating ANY code, read all documents in `docs/skills/`:
 
 **Business logic never depends on ESP-IDF.**
 
-- `component_interfaces/` — pure abstract interfaces, no ESP-IDF includes
-- `components/` — concrete ESP-IDF wrapper implementations
+- All production code lives in the shared `components/app_core` component, one folder per module (ADR 0001,
+  ADR 0003)
+- `<module>/<module>_if.hpp` — pure abstract interface, no ESP-IDF includes
+- `<module>/<module>.hpp` and `.cpp` — concrete implementation; ESP-IDF calls only in the `.cpp`
+- `common/` — shared contracts with several implementations (`QueueIf<T>`, `TaskRunner`, command types)
 - Business logic depends only on `*If` interfaces via `std::shared_ptr` constructor injection
-- `main.cpp` is the composition root — only place that instantiates concrete classes
+- `main/main.cpp` is the composition root — only place that instantiates concrete classes, and the only source
+  file in `main/`
 - This enables host-based unit testing without the ESP-IDF toolchain
 
 ## Language Standard
@@ -54,14 +58,14 @@ For every change that modifies system behavior:
 
 ## Hard Rules
 
-1. No ESP-IDF headers in `component_interfaces/` or `components/` headers
+1. No ESP-IDF headers in any production header (`_if.hpp` or implementation `.hpp`); only in `.cpp` files
 2. Every class: delete copy/move constructors and operators (Rule of Five)
 3. Every class: `static constexpr std::string_view TAG = "ClassName"`
 4. Every member variable: `m_` prefix
 5. All interface methods: pure virtual (`= 0`), virtual destructor `= default`
 6. Use `logger::info(TAG, msg)` — never `ESP_LOGI` in business logic
 7. Follow `.clang-format` (110 col, 4-space, Allman braces)
-8. `main/CMakeLists.txt` must list every new `.cpp` file
+8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
 ## Available Commands
 

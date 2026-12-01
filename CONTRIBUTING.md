@@ -72,14 +72,15 @@ See `docs/skills/coding-standards.md` for:
 
 ### Adding a New Component
 
-Follow the 4-file pattern (see `docs/skills/architecture-patterns.md`):
-1. `main/include/component_interfaces/<name>_if.hpp` — interface
-2. `main/include/components/<name>.hpp` — implementation header
-3. `main/src/components/<name>.cpp` — implementation (ESP-IDF calls here only)
+Production code lives in the shared `components/app_core` component; `main/` holds only the composition root
+(`main.cpp`). Follow the 4-file pattern (see `docs/skills/architecture-patterns.md`):
+1. `components/app_core/<name>/<name>_if.hpp` — interface
+2. `components/app_core/<name>/<name>.hpp` — implementation header
+3. `components/app_core/<name>/<name>.cpp` — implementation (ESP-IDF calls here only)
 4. `tests/host/<name>_tests.cpp` — host unit test
 
 Update:
-- `main/CMakeLists.txt` — add source to SRCS
+- `components/app_core/CMakeLists.txt` — add source to SRCS
 - `tests/host/CMakeLists.txt` — add test target
 
 Or use the Claude Code command `/generate-component`.
@@ -99,7 +100,7 @@ Or use the Claude Code command `/generate-component`.
 Before committing, run clang-format:
 
 ```bash
-find main/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
+find main/ components/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
 ```
 
 The devcontainer formats on save automatically.
