@@ -130,14 +130,20 @@ Two config layers are merged at build time:
 Dev build (default): only `sdkconfig.defaults` is applied.
 Release build: `sdkconfig.defaults` + `sdkconfig.release` merged.
 
-This is how `build_release.sh` controls it:
+This is how `build_release.sh` controls it, always in `build_release/` with the `sdkconfig` inside it, so a
+release never changes `build/` or the root `sdkconfig`:
 ```bash
-# Dev
-idf.py -D PROJECT_VER="..." build
+# Dev: version comes from version.txt as <version>-dev+<git sha> (top-level CMakeLists.txt)
+idf.py -B build_release -D SDKCONFIG=build_release/sdkconfig build
 
-# Release
-idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" -D PROJECT_VER="..." build
+# Release: only after scripts/check_release_version.py passes
+idf.py -B build_release -D SDKCONFIG=build_release/sdkconfig \
+    -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" -D PROJECT_VER="<version>" build
 ```
+
+Never pass `-D PROJECT_VER` to a plain `idf.py build`: CMake caches it in `build/`, and every later build
+there reports that version. Versions and the release check: `docs/release_process.md`, "Versions and
+changelog".
 
 The generated `sdkconfig` is gitignored. Never commit it.
 

@@ -4,7 +4,9 @@ on:
     workflow_dispatch:
         inputs:
             release_name:
-                description: "Release name (optional — defaults to tag, then commit SHA)"
+                description:
+                    "Dev builds only: ZIP name (optional, defaults to the commit SHA). Release builds are
+                    named v<version.txt>"
                 required: false
                 type: string
                 default: ""
@@ -31,23 +33,25 @@ jobs:
 
         steps:
             - name: Log workflow inputs
+              env:
+                  INPUT_NAME: ${{ inputs.release_name || '(auto)' }}
               run: |
                   echo "### Workflow Inputs" >> $GITHUB_STEP_SUMMARY
                   echo "| Input | Value |" >> $GITHUB_STEP_SUMMARY
                   echo "|-------|-------|" >> $GITHUB_STEP_SUMMARY
-                  echo "| Release name | \`${{ inputs.release_name || '(auto)' }}\` |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Release name | \`$INPUT_NAME\` |" >> $GITHUB_STEP_SUMMARY
                   echo "| Build type | \`${{ inputs.build_type }}\` |" >> $GITHUB_STEP_SUMMARY
                   echo "| Upload to releases | \`${{ inputs.upload_to_releases }}\` |" >> $GITHUB_STEP_SUMMARY
-                  echo "| Ref | \`${{ github.ref }}\` |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Ref | \`$GITHUB_REF\` |" >> $GITHUB_STEP_SUMMARY
                   echo "| SHA | \`${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
-                  echo "| Triggered by | \`${{ github.actor }}\` |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Triggered by | \`$GITHUB_ACTOR\` |" >> $GITHUB_STEP_SUMMARY
                   echo ""
                   echo "Build type:          ${{ inputs.build_type }}"
-                  echo "Release name:        ${{ inputs.release_name || '(auto)' }}"
+                  echo "Release name:        $INPUT_NAME"
                   echo "Upload to releases:  ${{ inputs.upload_to_releases }}"
-                  echo "Ref:                 ${{ github.ref }}"
+                  echo "Ref:                 $GITHUB_REF"
                   echo "SHA:                 ${{ github.sha }}"
-                  echo "Triggered by:        ${{ github.actor }}"
+                  echo "Triggered by:        $GITHUB_ACTOR"
 
             # CI Step 1: Checkout — Fetches repo at selected ref with full history
             - name: Checkout repository
@@ -56,20 +60,36 @@ jobs:
                   fetch-depth: 0
                   submodules: "recursive"
 
-            # CI Step 2: Determine release name — User input → git tag → commit SHA fallback
+            # CI Step 2: Determine release name — Release: v<version.txt>. Dev: user input → commit SHA
             - name: Determine release name
               id: release_info
+              env:
+                  BUILD_TYPE: ${{ inputs.build_type }}
+                  INPUT_NAME: ${{ inputs.release_name }}
               run: |
-                  # 1. User-provided name takes priority
-                  if [[ -n "${{ inputs.release_name }}" ]]; then
-                    NAME="${{ inputs.release_name }}"
+                  if [[ "$BUILD_TYPE" == "release" ]]; then
+                    # build_release.sh checks this version against the tag on HEAD and CHANGELOG.md
+                    if [[ -n "$INPUT_NAME" ]]; then
+                      echo "::error::Release builds are named v<version.txt>. Leave 'Release name' empty."
+                      exit 1
+                    fi
+                    NAME="v$(tr -d '[:space:]' < version.txt)"
+                    echo "source=version.txt" >> $GITHUB_OUTPUT
+                  elif [[ -n "$INPUT_NAME" ]]; then
+                    # The name ends up in a shell command inside the build container
+                    if [[ ! "$INPUT_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                      echo "::error::Release name may only contain letters, digits, '.', '_' and '-'."
+                      exit 1
+                    fi
+                    # A dev build must never take, overwrite or create a release's tag
+                    if [[ "$INPUT_NAME" =~ ^v[0-9] ]]; then
+                      echo "::error::Dev build names must not start with v<digit>: that is a release tag."
+                      exit 1
+                    fi
+                    NAME="$INPUT_NAME"
                     echo "source=input" >> $GITHUB_OUTPUT
-                  # 2. Fall back to git tag pointing at HEAD
-                  elif TAG=$(git describe --tags --exact-match 2>/dev/null); then
-                    NAME="$TAG"
-                    echo "source=tag" >> $GITHUB_OUTPUT
-                  # 3. Fall back to short commit SHA
                   else
+                    # Never a tag's name: a dev ZIP must not look like a release
                     NAME="$(git rev-parse --short HEAD)"
                     echo "source=sha" >> $GITHUB_OUTPUT
                   fi
@@ -94,13 +114,18 @@ jobs:
                   target: esp32s3
                   path: .
                   command: |
+                      set -e
                       echo "🔄 Fetching managed components..."
                       idf.py reconfigure
                       echo ""
                       echo "🧪 Running host tests..."
                       ./tests/host/run_tests.sh
+                      echo ""
+                      echo "🧪 Running script tests..."
+                      ./scripts/run_all_tests.sh --scripts
 
             # CI Step 5: Build and package — Runs build_release.sh inside ESP-IDF v5.5.2 Docker container
+            # A release build runs the release check first: tag, version.txt and CHANGELOG.md must agree.
             - name: Build and package firmware
               uses: espressif/esp-idf-ci-action@v1.2.0
               with:
@@ -108,8 +133,8 @@ jobs:
                   target: esp32s3
                   path: .
                   command:
-                      ./scripts/build_release.sh --type ${{ inputs.build_type }} --name "${{
-                      steps.release_info.outputs.release_name }}"
+                      ./scripts/build_release.sh --type ${{ inputs.build_type }} ${{ inputs.build_type ==
+                      'dev' && format('--name {0}', steps.release_info.outputs.release_name) || '' }}
 
             - name: Find release artifact
               id: find_artifact
@@ -140,4 +165,7 @@ jobs:
                   name: "${{ steps.release_info.outputs.release_name }}"
                   body: "ESP32 firmware release — ${{ steps.release_info.outputs.release_name }}"
                   draft: false
-                  prerelease: false
+                  prerelease:
+                      ${{ inputs.build_type == 'dev' || contains(steps.release_info.outputs.release_name, '-')
+                      }}
+                  target_commitish: ${{ github.sha }}

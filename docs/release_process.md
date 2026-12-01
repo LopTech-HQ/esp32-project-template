@@ -8,7 +8,54 @@ build types are supported:
 - **Dev build** - No secure boot, no flash encryption. For development and testing.
 - **Release build** - Secure Boot V2 + flash encryption enabled. For production devices.
 
-Both local and CI builds use the same `build_release.sh` script, producing identical output.
+Both local and CI builds use the same `build_release.sh` script, producing identical output. The script builds
+in `build_release/` with its own `sdkconfig` inside it, so it never changes `build/` or the root `sdkconfig`
+that a plain `idf.py build` uses.
+
+---
+
+## Versions and changelog
+
+`version.txt` is the one version source. It holds the newest released version (`0.0.0` before the first
+release), as `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-PRERELEASE`
+([Semantic Versioning](https://semver.org/)). `CHANGELOG.md` follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+| Build                                         | Version in the image (`esp_app_get_description()->version`) |
+| --------------------------------------------- | ----------------------------------------------------------- |
+| `idf.py build`, `build_release.sh --type dev` | `<version>-dev+<git sha>`, plus `-dirty` (see below)        |
+| `build_release.sh --type release`             | `<version>`                                                 |
+
+Only a release build reports a plain version, so a dev image never looks like a release. The top-level
+`CMakeLists.txt` adds the `-dev+<git sha>` suffix and drops any other `PROJECT_VER` left in the CMake cache.
+The SHA and `-dirty` are read when CMake configures, which happens after a new commit or a `version.txt`
+change, not after every file edit.
+
+Under semver ordering, `1.2.0-dev+<sha>` sorts below `1.2.0`, even when it is built on top of it. Never
+compare these strings to decide whether to install an update.
+
+To release:
+
+1. Move the entries under `## [Unreleased]` into a new `## [<version>] - YYYY-MM-DD` section below it, and
+   leave `[Unreleased]` empty.
+2. Set `version.txt` to the same version, then commit both files.
+3. Tag that commit `v<version>`: `git tag -a v1.2.0 -m "Release v1.2.0"`.
+4. Push the commit and the tag: `git push origin HEAD v1.2.0`.
+5. Build: run the CI workflow on the tag, or `./scripts/build_release.sh --type release` locally.
+
+The release build runs `scripts/check_release_version.py` first and refuses to build unless:
+
+- no tracked file has uncommitted changes, so the build is exactly the tagged commit,
+- the tag `v<version>` points at HEAD,
+- the newest `CHANGELOG.md` entry is `<version>`, and `[Unreleased]` holds nothing but empty category
+    headings,
+- the version is higher than every older entry, and at most 31 characters (the length the image keeps).
+
+Run the check on its own to see what is missing before tagging: `python3 scripts/check_release_version.py`.
+
+A release that must not be used is yanked, never replaced: mark its heading `## [1.2.0] - 2026-12-01 [YANKED]`
+and release a higher version. The check rejects any version that is not higher than every older entry, so a
+yanked number is never reused.
 
 ---
 
@@ -22,8 +69,8 @@ Both local and CI builds use the same `build_release.sh` script, producing ident
 ### Dev Build (No Secure Boot)
 
 ```sh
-cd code/esp32
 ./scripts/build_release.sh --type dev
+./scripts/build_release.sh --type dev --name my-build   # Custom ZIP name; the image still reports -dev+<sha>
 ```
 
 This uses `sdkconfig.defaults` only. Output ZIP is in `release/`.
@@ -41,15 +88,14 @@ aws s3 cp s3://<S3-storage-path>/keys/secure_boot_signing_key.pem keys/secure_bo
 chmod 600 keys/secure_boot_signing_key.pem
 ```
 
-Then build:
+Then, on a commit tagged as described in [Versions and changelog](#versions-and-changelog), build:
 
 ```sh
-cd code/esp32
 ./scripts/build_release.sh --type release
 ```
 
 This uses `sdkconfig.defaults` + `sdkconfig.release` overlay (enables Secure Boot V2, flash encryption).
-Output ZIP is in `release/`.
+Output ZIP is `release/<ProjectName>_v<version>.zip`.
 
 > **Note:** The signing key is stored on S3 and is **never committed to the repo**. The `keys/` directory is
 > gitignored.
@@ -80,36 +126,21 @@ Expected contents:
 
 ### Workflow: "ESP32 Release Build"
 
-Located at `.github/workflows/esp32-release.yml`. Triggered manually from the Actions tab.
+Located at `.github/workflows/esp32_release.yml`. Triggered manually from the Actions tab.
 
 ### Inputs
 
-| Input                     | Type                | Description                                             |
-| ------------------------- | ------------------- | ------------------------------------------------------- |
-| **Branch/Tag**            | Dropdown (built-in) | Select which branch or tag to build from                |
-| **Release name**          | Text (optional)     | Custom release name. Falls back to: tag then commit SHA |
-| **Build type**            | Dropdown            | `dev` (default) or `release`                            |
-| **Upload to GH Releases** | Checkbox            | If checked, attaches ZIP to a GitHub Release            |
+| Input                     | Type                | Description                                                                  |
+| ------------------------- | ------------------- | ---------------------------------------------------------------------------- |
+| **Branch/Tag**            | Dropdown (built-in) | Select which branch or tag to build from. Release builds need the tag        |
+| **Release name**          | Text (optional)     | Dev builds only: ZIP name, defaults to the commit SHA. Release: `v<version>` |
+| **Build type**            | Dropdown            | `dev` (default) or `release`                                                 |
+| **Upload to GH Releases** | Checkbox            | If checked, attaches ZIP to a GitHub Release (a pre-release for dev builds)  |
 
-### Creating and Pushing a Tag
+### Tags
 
-Before triggering a release build from a tag, you need to create and push it:
-
-```sh
-# Ensure you're on the correct branch and up to date
-git checkout develop
-git pull
-
-# Create an annotated tag
-git tag -a v1.0.0 -m "Release v1.0.0"
-
-# Push the tag to the remote
-git push origin v1.0.0
-```
-
-> **Tip:** Use [semantic versioning](https://semver.org/) for tags (e.g., `v1.0.0`, `v1.1.0`, `v2.0.0`).
-> Annotated tags (`-a`) are preferred over lightweight tags as they include author, date, and message
-> metadata.
+Create and push the release tag as described in [Versions and changelog](#versions-and-changelog). Annotated
+tags (`-a`) are preferred over lightweight tags as they include author, date, and message metadata.
 
 To list existing tags:
 
@@ -117,7 +148,7 @@ To list existing tags:
 git tag -l "v*"
 ```
 
-To delete a tag if created by mistake:
+To delete a tag created by mistake, before anything was released from it:
 
 ```sh
 # Delete locally
@@ -133,18 +164,18 @@ git push origin --delete v1.0.0
 2. Select **ESP32 Release Build**
 3. Click **Run workflow**
 4. Select a **tag** (e.g., `v1.0.0`) or branch from the dropdown
-5. Optionally enter a **release name**
+5. For dev builds, optionally enter a **release name**
 6. Select **build type** (`dev` or `release`)
 7. Check **Upload to GH Releases** if you want to publish
 
 ### CI Steps
 
 1. **Checkout** - Fetches repo at selected ref with full history
-2. **Determine release name** - User input → git tag → commit SHA fallback
+2. **Determine release name** - Release: `v<version.txt>`. Dev: user input → commit SHA fallback
 3. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
-4. **Run host tests** - Runs SPI library and ESP32 host tests inside ESP-IDF v5.5.2 Docker container
+4. **Run host tests** - Runs the host unit tests and the script tests inside ESP-IDF v5.5.2 Docker container
 5. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside ESP-IDF v5.5.2 Docker
-   container
+   container. A release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
 6. **Upload artifact** - ZIP always available as a workflow artifact (downloadable from Actions tab)
 7. **Upload to GitHub Releases** - (if checkbox checked) Creates a GitHub Release with ZIP attached
 
@@ -203,16 +234,22 @@ Unified build script for local and CI use.
 
 ```sh
 ./scripts/build_release.sh --type dev       # Dev build
-./scripts/build_release.sh --type release   # Release build (needs signing key)
+./scripts/build_release.sh --type release   # Release build (needs signing key and the release tag)
 ```
 
 Steps:
 
 1. Detects ESP-IDF project root
-2. Validates signing key (release builds only)
-3. Cleans old `sdkconfig` and build directory
-4. Builds with appropriate config overlay
-5. Calls `create_release.py` to package the release ZIP
+2. Runs the release check (release builds only)
+3. Validates signing key (release builds only)
+4. Cleans `build_release/` (never `build/` or the root `sdkconfig`)
+5. Builds with appropriate config overlay
+6. Calls `create_release.py` to package the release ZIP
+
+### `check_release_version.py`
+
+The release check described in [Versions and changelog](#versions-and-changelog). Prints every failed check
+and exits non-zero. Its tests: `./scripts/run_all_tests.sh --scripts`.
 
 ### `create_release.py`
 
