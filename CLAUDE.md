@@ -86,3 +86,23 @@ Run these with `/command-name` in Claude Code:
 | `/add-feature`            | 8     | Implement the approved change with minimal footprint, update requirements                        |
 
 For change requests, read `docs/skills/change-management.md` before any other action.
+
+## Agent skills
+
+These sections configure the [mattpocock-skills](https://github.com/mattpocock/skills) Claude Code plugin
+(`/triage`, `/grill-with-docs`, `/wayfinder` and the other engineering skills). Without the plugin installed
+they have no effect, and the rest of this file applies as usual.
+
+### Issue tracker
+
+GitHub Issues on this repo, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See
+`docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, created when first needed. See
+`docs/agents/domain.md`.
