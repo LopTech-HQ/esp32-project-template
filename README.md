@@ -250,8 +250,8 @@ firmware for the project using GitHub Actions CI/CD.
 
 # Agentic Development Workflows
 
-This template includes AI agent configurations for both **GitHub Copilot** and **Claude Code** to support
-structured, standard-compliant ESP-IDF project development.
+This template includes **Claude Code** agent configurations to support structured, standard-compliant ESP-IDF
+project development.
 
 ## How It Works
 
@@ -267,21 +267,14 @@ Agents use the skill documents in `docs/skills/` as their knowledge base:
 
 ## 6-Phase Development Workflow
 
-| Phase | Copilot Prompt | Claude Command | Purpose |
-|---|---|---|---|
-| 1 | `01-decompose-requirements` | `/decompose-requirements` | Requirements decomposition |
-| 2 | `02-design-architecture` | `/design-architecture` | Architecture design |
-| 3 | `03-scaffold-project` | `/scaffold-project` | Full project scaffold |
-| 4 | `04-generate-component` | `/generate-component` | Add a component |
-| 5 | `05-generate-tests` | `/generate-tests` | Generate tests |
-| 6 | `06-setup-ci` | `/setup-ci` | Finalise CI |
-
-## Using with GitHub Copilot (VS Code)
-
-1. Open the repository in VS Code inside the devcontainer
-2. Open Copilot Chat and select the appropriate prompt from `.github/prompts/`
-3. Provide your business requirements and hardware description
-4. Work through phases 1–6 sequentially, confirming at each checkpoint
+| Phase | Claude Command | Purpose |
+|---|---|---|
+| 1 | `/decompose-requirements` | Requirements decomposition |
+| 2 | `/design-architecture` | Architecture design |
+| 3 | `/scaffold-project` | Full project scaffold |
+| 4 | `/generate-component` | Add a component |
+| 5 | `/generate-tests` | Generate tests |
+| 6 | `/setup-ci` | Finalise CI |
 
 ## Using with Claude Code
 
