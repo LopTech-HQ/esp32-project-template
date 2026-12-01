@@ -23,11 +23,16 @@ release), as `MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-PRERELEASE`
 
 | Build                                         | Version in the image (`esp_app_get_description()->version`) |
 | --------------------------------------------- | ----------------------------------------------------------- |
-| `idf.py build`, `build_release.sh --type dev` | `<version>-dev+<git sha>`, plus `-dirty` with local changes |
+| `idf.py build`, `build_release.sh --type dev` | `<version>-dev+<git sha>`, plus `-dirty` (see below)        |
 | `build_release.sh --type release`             | `<version>`                                                 |
 
 Only a release build reports a plain version, so a dev image never looks like a release. The top-level
-`CMakeLists.txt` adds the `-dev+<git sha>` suffix whenever `PROJECT_VER` is not set.
+`CMakeLists.txt` adds the `-dev+<git sha>` suffix and drops any other `PROJECT_VER` left in the CMake cache.
+The SHA and `-dirty` are read when CMake configures, which happens after a new commit or a `version.txt`
+change, not after every file edit.
+
+Under semver ordering, `1.2.0-dev+<sha>` sorts below `1.2.0`, even when it is built on top of it. Never
+compare these strings to decide whether to install an update.
 
 To release:
 
@@ -35,14 +40,16 @@ To release:
    leave `[Unreleased]` empty.
 2. Set `version.txt` to the same version, then commit both files.
 3. Tag that commit `v<version>`: `git tag -a v1.2.0 -m "Release v1.2.0"`.
-4. Build: `./scripts/build_release.sh --type release` locally, or the CI workflow on the tag.
-5. Push the tag: `git push origin v1.2.0`.
+4. Push the commit and the tag: `git push origin HEAD v1.2.0`.
+5. Build: run the CI workflow on the tag, or `./scripts/build_release.sh --type release` locally.
 
 The release build runs `scripts/check_release_version.py` first and refuses to build unless:
 
+- no tracked file has uncommitted changes, so the build is exactly the tagged commit,
 - the tag `v<version>` points at HEAD,
-- the newest `CHANGELOG.md` entry is `<version>` and `[Unreleased]` is empty,
-- the version is higher than every older entry.
+- the newest `CHANGELOG.md` entry is `<version>`, and `[Unreleased]` holds nothing but empty category
+    headings,
+- the version is higher than every older entry, and at most 31 characters (the length the image keeps).
 
 Run the check on its own to see what is missing before tagging: `python3 scripts/check_release_version.py`.
 

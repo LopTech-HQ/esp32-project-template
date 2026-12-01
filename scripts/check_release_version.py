@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Release gate: refuse a release unless version.txt, CHANGELOG.md and the git tag on HEAD agree.
+"""Release check: refuse a release unless version.txt, CHANGELOG.md and the git tag on HEAD agree.
 
 Usage:
     python3 scripts/check_release_version.py              # check the repository this script lives in
     python3 scripts/check_release_version.py --repo DIR   # check another checkout
 
 Checks (see docs/release_process.md, "Versions and changelog"):
-  1. version.txt holds one MAJOR.MINOR.PATCH[-PRERELEASE] version.
-  2. CHANGELOG.md has an [Unreleased] section with no entries in it.
-  3. The newest release entry in CHANGELOG.md is that version and is not marked [YANKED].
-  4. The version is higher than every older entry, so a yanked version number is never reused.
-  5. The tag v<version> points at HEAD.
+  1. No tracked file has uncommitted changes, so the build is the tagged commit. version.txt and CHANGELOG.md
+     are read from that commit.
+  2. version.txt holds one MAJOR.MINOR.PATCH[-PRERELEASE] version of at most 31 characters (the length the
+     image's app description keeps).
+  3. CHANGELOG.md has an [Unreleased] section with nothing in it but the Keep a Changelog category headings.
+  4. The newest release entry in CHANGELOG.md is that version and is not marked [YANKED].
+  5. The version is higher than every older entry, so a yanked version number is never reused.
+  6. The tag v<version> points at HEAD.
 
 Exits 0 when every check passes. Otherwise prints every failed check and exits 1.
 """
@@ -24,7 +27,9 @@ from pathlib import Path
 VERSION_RE = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
 )
+MAX_VERSION_LENGTH = 31  # esp_app_desc_t.version is char[32]; ESP-IDF cuts longer versions
 HEADING_RE = re.compile(r"^## \[([^\]]+)\](.*)$")
+CATEGORY_HEADING_RE = re.compile(r"^### (Added|Changed|Deprecated|Removed|Fixed|Security)\s*$")
 LINK_DEFINITION_RE = re.compile(r"^\[[^\]]+\]:\s")
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 YANKED_MARK = "[YANKED]"
@@ -44,9 +49,11 @@ def version_key(version):
 
 
 def parse_changelog(text):
-    """Return (unreleased_lines, entries). unreleased_lines is None when there is no [Unreleased] section.
+    """Return (unreleased_lines, entries).
 
-    entries lists (version, rest_of_heading) for every release heading, newest first.
+    unreleased_lines holds every line under every [Unreleased] heading up to the next '## [' heading, or is
+    None when there is no such heading. entries lists (version, rest_of_heading) for every release heading,
+    newest first.
     """
     unreleased = None
     entries = []
@@ -57,30 +64,27 @@ def parse_changelog(text):
             name, rest = heading.group(1).strip(), heading.group(2)
             if name.lower() == "unreleased":
                 section = "unreleased"
-                unreleased = []
+                unreleased = unreleased if unreleased is not None else []
             else:
                 section = "release"
                 entries.append((name, rest))
-            continue
-        if line.startswith("## "):
-            section = None
         elif section == "unreleased":
             unreleased.append(line)
     return unreleased, entries
 
 
 def unreleased_content(lines):
-    """Lines that count as entries: anything but blanks, ### headings, comments and link definitions."""
+    """Lines that count as entries: anything but blanks, category headings, comments and link definitions."""
     text = HTML_COMMENT_RE.sub("", "\n".join(lines))
     return [
         line
         for line in text.splitlines()
-        if line.strip() and not line.startswith("### ") and not LINK_DEFINITION_RE.match(line)
+        if line.strip() and not CATEGORY_HEADING_RE.match(line) and not LINK_DEFINITION_RE.match(line)
     ]
 
 
 def check(version_text, changelog_text, head_tags):
-    """Return a list of failed checks, empty when the release may go ahead."""
+    """Return a list of failed checks on the file contents and tags, empty when they agree."""
     errors = []
 
     version_lines = [line.strip() for line in version_text.splitlines() if line.strip()]
@@ -89,6 +93,11 @@ def check(version_text, changelog_text, head_tags):
         return [
             f"version.txt must hold one version like 1.2.3 or 1.2.3-rc.1, found {version_text.strip()!r}."
         ]
+    if len(version) > MAX_VERSION_LENGTH:
+        errors.append(
+            f"Version {version} is longer than {MAX_VERSION_LENGTH} characters; the image would keep only "
+            f"{version[:MAX_VERSION_LENGTH]!r}."
+        )
 
     unreleased, entries = parse_changelog(changelog_text)
     if unreleased is None:
@@ -132,20 +141,57 @@ def check(version_text, changelog_text, head_tags):
     return errors
 
 
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+
+
 def head_tags(repo):
-    result = subprocess.run(
-        ["git", "-C", str(repo), "tag", "--points-at", "HEAD"], capture_output=True, text=True, check=False
-    )
+    result = git(repo, "tag", "--points-at", "HEAD")
     if result.returncode != 0:
         raise RuntimeError(f"git tag --points-at HEAD failed in {repo}: {result.stderr.strip()}")
     return set(result.stdout.split())
 
 
-def read_file(path):
+def uncommitted_changes(repo):
+    result = git(repo, "status", "--porcelain", "--untracked-files=no")
+    if result.returncode != 0:
+        raise RuntimeError(f"git status failed in {repo}: {result.stderr.strip()}")
+    return [line[3:] for line in result.stdout.splitlines()]
+
+
+def read_at_head(repo, name):
+    """The file's content in the commit at HEAD, or None when it is not committed there."""
+    result = git(repo, "show", f"HEAD:{name}")
+    return result.stdout if result.returncode == 0 else None
+
+
+def run_checks(repo):
+    """Return (version_text, errors) for the repository at repo."""
     try:
-        return path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None
+        tags = head_tags(repo)
+        changed = uncommitted_changes(repo)
+    except RuntimeError as error:
+        return None, [str(error)]
+
+    errors = []
+    if changed:
+        errors.append(
+            f"Uncommitted changes to tracked files: {', '.join(changed)}. A release is built from the tagged "
+            "commit only; commit or stash them."
+        )
+
+    version_text = read_at_head(repo, "version.txt")
+    changelog_text = read_at_head(repo, "CHANGELOG.md")
+    missing = [
+        name
+        for name, text in (("version.txt", version_text), ("CHANGELOG.md", changelog_text))
+        if text is None
+    ]
+    if missing:
+        errors.extend(f"{name} is not committed at HEAD." for name in missing)
+    else:
+        errors.extend(check(version_text, changelog_text, tags))
+    return version_text, errors
 
 
 def main(argv=None):
@@ -157,21 +203,7 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    version_text = read_file(args.repo / "version.txt")
-    changelog_text = read_file(args.repo / "CHANGELOG.md")
-    missing = [
-        name
-        for name, text in (("version.txt", version_text), ("CHANGELOG.md", changelog_text))
-        if text is None
-    ]
-    if missing:
-        errors = [f"{name} not found in {args.repo}." for name in missing]
-    else:
-        try:
-            errors = check(version_text, changelog_text, head_tags(args.repo))
-        except RuntimeError as error:
-            errors = [str(error)]
-
+    version_text, errors = run_checks(args.repo)
     if errors:
         print("❌ Release check failed:", file=sys.stderr)
         for error in errors:

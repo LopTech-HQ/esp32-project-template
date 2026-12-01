@@ -78,7 +78,8 @@ if [[ "$RELEASE_TYPE" != "release" && "$RELEASE_TYPE" != "dev" ]]; then
 fi
 
 # The plain build directory belongs to `idf.py build`. Building here would cache this build's settings in it.
-if [[ "$(realpath -m "$BUILD_DIR")" == "$(realpath -m "$TOP_DIR/build")" ]]; then
+abs_path() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
+if [[ "$(abs_path "$BUILD_DIR")" == "$(abs_path "$TOP_DIR/build")" ]]; then
   echo "❌ --build-dir must not be build/: that is the plain 'idf.py build' directory."
   exit 1
 fi
@@ -93,6 +94,9 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
   VERSION="$(tr -d '[:space:]' < "$TOP_DIR/version.txt")"
   RELEASE_NAME="v$VERSION"
   echo "📌 Release version: $VERSION"
+elif [[ "$RELEASE_NAME" =~ ^v[0-9] ]]; then
+  echo "❌ Dev ZIP name '$RELEASE_NAME' looks like a release tag. Use a name not starting with v<digit>."
+  exit 1
 elif [[ -n "$RELEASE_NAME" ]]; then
   echo "📌 Using user-provided ZIP name: $RELEASE_NAME (the image reports <version>-dev+<git sha>)"
 else
@@ -130,7 +134,8 @@ mkdir -p "$BUILD_DIR"
 echo "🛠️ Building project..."
 if [[ "$RELEASE_TYPE" == "release" ]]; then
   idf.py -B "$BUILD_DIR" -D SDKCONFIG="$BUILD_DIR/sdkconfig" \
-    -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" -D PROJECT_VER="$VERSION" build \
+    -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" \
+    -D PROJECT_VER="$VERSION" -D PROJECT_RELEASE_BUILD=ON build \
     || { echo "❌ Release build failed!"; exit 1; }
   echo "📦 Running release packaging script..."
   python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --signing-key "$SIGNING_KEY" --name "$RELEASE_NAME" || { echo "❌ Release packaging failed!"; exit 1; }

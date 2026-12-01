@@ -133,6 +133,31 @@ class CheckTests(unittest.TestCase):
         changelog = CHANGELOG_1_2_0.replace("## [Unreleased]\n", "## [Unreleased]\n\n- Pending.\n")
         self.assertEqual(len(gate.check("1.2.1", changelog, set())), 3)
 
+    def test_unreleased_entries_hidden_in_other_layouts_are_found(self):
+        layouts = {
+            "plain ## heading": "## [Unreleased]\n\n## Notes\n\n- Pending.\n",
+            "text on a ### line": "## [Unreleased]\n\n### Added - feature X\n",
+            "second [Unreleased]": "## [Unreleased]\n\n- Pending.\n\n## [Unreleased]\n",
+        }
+        for name, unreleased in layouts.items():
+            with self.subTest(layout=name):
+                changelog = CHANGELOG_1_2_0.replace("## [Unreleased]\n", unreleased)
+                errors = gate.check("1.2.0", changelog, {"v1.2.0"})
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("[Unreleased]", errors[0])
+
+    def test_version_longer_than_the_image_keeps(self):
+        version = "1.3.0-" + "a" * 26  # 32 characters
+        changelog = CHANGELOG_1_2_0.replace(
+            "## [Unreleased]\n", f"## [Unreleased]\n\n## [{version}] - 2026-12-02\n"
+        )
+        errors = gate.check(version, changelog, {f"v{version}"})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("longer than 31 characters", errors[0])
+        self.assertEqual(
+            gate.check(version[:-1], changelog.replace(version, version[:-1]), {f"v{version[:-1]}"}), []
+        )
+
 
 class CommandLineTests(unittest.TestCase):
     """Runs the script against a real git repository, as build_release.sh does."""
@@ -174,11 +199,43 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Release check passed: v1.2.0", result.stdout)
 
-    def test_missing_files_fail(self):
-        (self.repo / "CHANGELOG.md").unlink()
+    def test_file_not_committed_fails(self):
+        # Still on disk, but untracked: only the committed file counts
+        self.git("rm", "-q", "--cached", "CHANGELOG.md")
+        self.git("commit", "-q", "-m", "Untrack changelog")
+        self.assertTrue((self.repo / "CHANGELOG.md").exists())
+        self.git("tag", "-a", "v1.2.0", "-m", "Release v1.2.0")
         result = self.run_gate()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("CHANGELOG.md not found", result.stderr)
+        self.assertIn("CHANGELOG.md is not committed at HEAD", result.stderr)
+
+    def test_uncommitted_changes_fail(self):
+        self.git("tag", "-a", "v1.2.0", "-m", "Release v1.2.0")
+        (self.repo / "main.cpp").write_text("int main() {}\n")
+        self.git("add", "main.cpp")
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Uncommitted changes to tracked files: main.cpp", result.stderr)
+
+    def test_uncommitted_version_edit_does_not_pass_as_the_tagged_release(self):
+        # The tag v1.3.0 sits on a commit whose files say 1.2.0; editing them on disk must not pass
+        self.git("tag", "-a", "v1.3.0", "-m", "Release v1.3.0")
+        (self.repo / "version.txt").write_text("1.3.0\n")
+        changelog = CHANGELOG_1_2_0.replace(
+            "## [Unreleased]\n", "## [Unreleased]\n\n## [1.3.0] - 2026-12-02\n"
+        )
+        (self.repo / "CHANGELOG.md").write_text(changelog)
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Uncommitted changes to tracked files", result.stderr)
+        self.assertIn("Tag v1.2.0 does not point at HEAD (tags on HEAD: v1.3.0)", result.stderr)
+
+    def test_untracked_files_are_allowed(self):
+        self.git("tag", "-a", "v1.2.0", "-m", "Release v1.2.0")
+        (self.repo / "build_release").mkdir()
+        (self.repo / "build_release" / "app.bin").write_bytes(b"\0")
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

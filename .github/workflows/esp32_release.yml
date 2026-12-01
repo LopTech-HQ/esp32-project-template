@@ -42,16 +42,16 @@ jobs:
                   echo "| Release name | \`$INPUT_NAME\` |" >> $GITHUB_STEP_SUMMARY
                   echo "| Build type | \`${{ inputs.build_type }}\` |" >> $GITHUB_STEP_SUMMARY
                   echo "| Upload to releases | \`${{ inputs.upload_to_releases }}\` |" >> $GITHUB_STEP_SUMMARY
-                  echo "| Ref | \`${{ github.ref }}\` |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Ref | \`$GITHUB_REF\` |" >> $GITHUB_STEP_SUMMARY
                   echo "| SHA | \`${{ github.sha }}\` |" >> $GITHUB_STEP_SUMMARY
-                  echo "| Triggered by | \`${{ github.actor }}\` |" >> $GITHUB_STEP_SUMMARY
+                  echo "| Triggered by | \`$GITHUB_ACTOR\` |" >> $GITHUB_STEP_SUMMARY
                   echo ""
                   echo "Build type:          ${{ inputs.build_type }}"
                   echo "Release name:        $INPUT_NAME"
                   echo "Upload to releases:  ${{ inputs.upload_to_releases }}"
-                  echo "Ref:                 ${{ github.ref }}"
+                  echo "Ref:                 $GITHUB_REF"
                   echo "SHA:                 ${{ github.sha }}"
-                  echo "Triggered by:        ${{ github.actor }}"
+                  echo "Triggered by:        $GITHUB_ACTOR"
 
             # CI Step 1: Checkout — Fetches repo at selected ref with full history
             - name: Checkout repository
@@ -79,6 +79,11 @@ jobs:
                     # The name ends up in a shell command inside the build container
                     if [[ ! "$INPUT_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
                       echo "::error::Release name may only contain letters, digits, '.', '_' and '-'."
+                      exit 1
+                    fi
+                    # A dev build must never take, overwrite or create a release's tag
+                    if [[ "$INPUT_NAME" =~ ^v[0-9] ]]; then
+                      echo "::error::Dev build names must not start with v<digit>: that is a release tag."
                       exit 1
                     fi
                     NAME="$INPUT_NAME"
@@ -109,6 +114,7 @@ jobs:
                   target: esp32s3
                   path: .
                   command: |
+                      set -e
                       echo "🔄 Fetching managed components..."
                       idf.py reconfigure
                       echo ""
@@ -159,4 +165,7 @@ jobs:
                   name: "${{ steps.release_info.outputs.release_name }}"
                   body: "ESP32 firmware release — ${{ steps.release_info.outputs.release_name }}"
                   draft: false
-                  prerelease: ${{ inputs.build_type == 'dev' }}
+                  prerelease:
+                      ${{ inputs.build_type == 'dev' || contains(steps.release_info.outputs.release_name, '-')
+                      }}
+                  target_commitish: ${{ github.sha }}
