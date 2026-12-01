@@ -7,8 +7,10 @@ FROM ubuntu:24.04 AS downloads
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG EIM_VERSION=v0.7.1
-ARG QEMU_REL=esp_develop_9.0.0_20240606
-ARG QEMU_SHA256=071d117c44a6e9a1bc8664ab63b592d3e17ceb779119dcb46c59571a4a7a88c9
+# QEMU: the qemu-xtensa version ESP-IDF recommends for IDF_VERSION ($IDF_PATH/tools/tools.json).
+ARG QEMU_TAG=esp-develop-9.2.2-20250817
+ARG QEMU_REL=esp_develop_9.2.2_20250817
+ARG QEMU_SHA256=588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl unzip wget xz-utils ca-certificates \
@@ -30,7 +32,7 @@ RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tm
 
 # -- QEMU for ESP32 emulation ---------------------------------------------
 RUN wget --no-verbose \
-        "https://github.com/espressif/qemu/releases/download/esp-develop-9.0.0-20240606/qemu-xtensa-softmmu-${QEMU_REL}-x86_64-linux-gnu.tar.xz" \
+        "https://github.com/espressif/qemu/releases/download/${QEMU_TAG}/qemu-xtensa-softmmu-${QEMU_REL}-x86_64-linux-gnu.tar.xz" \
         -O /tmp/qemu.tar.xz \
     && echo "${QEMU_SHA256} */tmp/qemu.tar.xz" | sha256sum --check --strict - \
     && tar -xf /tmp/qemu.tar.xz -C /opt \
@@ -62,9 +64,13 @@ RUN apt-get update \
         python3 \
         python3-pip \
         python3-venv \
+        # QEMU runtime libraries (ESP-IDF QEMU guide prerequisites)
+        libgcrypt20 \
         libglib2.0-0 \
         libnuma1 \
         libpixman-1-0 \
+        libsdl2-2.0-0 \
+        libslirp0 \
         bluez \
         bluez-tools \
         dbus \
