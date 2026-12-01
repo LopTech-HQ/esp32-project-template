@@ -7,8 +7,7 @@ template.
 
 ## Prerequisites
 
-- VS Code with GitHub Copilot extension (for Copilot workflow)
-- OR Claude Code CLI (`npm install -g @anthropic-ai/claude-code`) for Claude workflow
+- Claude Code CLI (`npm install -g @anthropic-ai/claude-code`)
 - Devcontainer running (opens automatically in VS Code)
 - A rough idea of what your ESP32 device should do (greenfield) OR an existing project to modify (CR)
 
@@ -261,25 +260,20 @@ S3 bucket: my-company-firmware-keys
 Use this before touching any code on an existing project. The agent reads the affected files first, maps
 dependencies, and produces a confirmed impact report. Nothing is written until you approve.
 
-### Copilot: attach the prompt
-
-In Copilot Chat, click the paperclip icon → **Prompt...** → select
-`.github/copilot/prompts/07-analyze-change-request.prompt.md`. Then describe the change:
-
-```
-Change: in the Charging state the device must not be turned off by PowerManager.
-Component: PowerManager
-Related: ChargerManager (may provide the charging state)
-```
-
-### Claude Code: use the command
+### Run the command
 
 ```bash
 claude
 /analyze-change-request
 ```
 
-Then describe the change the same way.
+Then describe the change:
+
+```
+Change: in the Charging state the device must not be turned off by PowerManager.
+Component: PowerManager
+Related: ChargerManager (may provide the charging state)
+```
 
 ### What the agent does
 
@@ -334,16 +328,7 @@ Acceptance criteria:
 Implements the approved impact report from Phase 7. Follows the **minimal-change principle** — only the
 files listed in the impact report are touched.
 
-### Copilot
-
-Attach `.github/copilot/prompts/08-add-feature.prompt.md`, paste the confirmed impact report:
-
-```
-[paste the confirmed Phase 7 impact report here]
-Proceed with implementation.
-```
-
-### Claude Code
+### Run the command
 
 ```bash
 /add-feature
@@ -364,21 +349,6 @@ Proceed with implementation.
 - Rename or move files
 - Touch components not in the impact report
 - Delete test cases (uses `TEST_IGNORE_MESSAGE()` instead)
-
----
-
-## Invoking Prompts in VS Code (Copilot)
-
-Prompts are not auto-selected — you must attach them explicitly.
-
-**Option 1** — paperclip icon in Copilot Chat → **Prompt...** → pick the file
-
-**Option 2** — type `#` in the chat input, then start typing the prompt filename, press Tab to attach
-
-**Option 3** — open the `.prompt.md` file in the editor; a **Run** button appears top-right
-
-Note: `.github/copilot-instructions.md` IS loaded automatically on every session — you never need to attach
-it manually. The architectural rules and skill-doc references are always active.
 
 ---
 
@@ -415,5 +385,5 @@ silently breaking existing behavior.
 
 ### Keeping the Skills Docs Current
 
-If your team adopts a new convention or changes a standard, update the relevant file in `docs/skills/`. Both
-Copilot and Claude will pick up the change automatically on the next prompt invocation.
+If your team adopts a new convention or changes a standard, update the relevant file in `docs/skills/`. Claude
+Code picks up the change automatically on the next command.

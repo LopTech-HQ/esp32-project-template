@@ -82,7 +82,7 @@ Update:
 - `main/CMakeLists.txt` — add source to SRCS
 - `tests/host/CMakeLists.txt` — add test target
 
-Or use the agent command: `/generate-component` (Claude Code) or the prompt `04-generate-component` (Copilot).
+Or use the Claude Code command `/generate-component`.
 
 ### Running Tests Before Opening a PR
 
