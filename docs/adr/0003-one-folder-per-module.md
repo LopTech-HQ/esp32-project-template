@@ -17,7 +17,8 @@ nothing: the rule that headers never include ESP-IDF applies per file either way
     places to look per module, and `app_core` is an app component with no outside users to hide sources from.
 -   **One ESP-IDF component per module**: the strongest boundaries, with dependencies stated in
     `REQUIRES`, but much more CMake per module, and it reverses ADR 0001's single shared component. A module
-    folder can still become its own component later without moving its files around.
+    can still become its own component later: its files move one level down (`components/logger/logger/`)
+    and include lines stay the same.
 
 ## Consequences
 
