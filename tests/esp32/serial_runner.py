@@ -99,7 +99,7 @@ def cmd_select_port(_args):
     try:
         print(select_port(serial.tools.list_ports.comports(), interactive, ask=_ask_on_stderr))
     except PortError as error:
-        print(f"❌ {error}", file=sys.stderr)
+        print(error, file=sys.stderr)
         return 1
     return 0
 
@@ -207,7 +207,7 @@ def open_with_retry(url, baud, deadline):
             return open_port(url, baud)
         except (serial.SerialException, OSError) as error:
             if time.monotonic() >= deadline:
-                print(f"❌ Cannot open {url}: {error}", file=sys.stderr)
+                print(f"Cannot open {url}: {error}", file=sys.stderr)
                 return None
             time.sleep(0.2)
 
@@ -232,20 +232,20 @@ def report(state, log_path, timeout):
         tests_line = f"{tests} tests, {failures} failures, {ignored} ignored"
     print("", flush=True)
     if state.outcome == EXIT_PASS:
-        print(f"✅ On-target tests passed: {tests_line}")
+        print(f"On-target tests passed: {tests_line}")
     elif state.outcome == EXIT_TEST_FAILURE:
         if state.summary and state.summary[0] == 0:
-            print("❌ No on-target test ran. Is every test file in tests/esp32/main, and main WHOLE_ARCHIVE?")
+            print("No on-target test ran. Is every test file in tests/esp32/main, and main WHOLE_ARCHIVE?")
         else:
-            print(f"❌ On-target tests failed: {tests_line}")
+            print(f"On-target tests failed: {tests_line}")
             for name in state.failed_tests:
                 print(f"   FAIL: {name}")
     elif state.outcome == EXIT_PANIC:
-        print("❌ The board panicked during the run (backtrace below).")
+        print("The board panicked during the run (backtrace below).")
     elif state.outcome == EXIT_REBOOT:
-        print("❌ The board rebooted during the run (watchdog, brownout or esp_restart).")
+        print("The board rebooted during the run (watchdog, brownout or esp_restart).")
     else:
-        print(f"❌ No Unity summary within {timeout:g} s (hang, or the test app never started).")
+        print(f"No Unity summary within {timeout:g} s (hang, or the test app never started).")
     print(f"   Serial log: {log_path}")
 
 
@@ -273,7 +273,7 @@ def cmd_run(args):
                 port.close()
                 port = open_with_retry(args.port, args.baud, min(deadline, time.monotonic() + OPEN_WAIT_S))
                 if port is None:
-                    print(f"\n❌ Lost {args.port} and it did not come back.", file=sys.stderr)
+                    print(f"\nLost {args.port} and it did not come back.", file=sys.stderr)
                     break
                 continue
             pending += chunk

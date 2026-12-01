@@ -71,12 +71,12 @@ def main(argv):
     try:
         machine = elf_machine(elf_path)
     except (OSError, ValueError) as error:
-        print(f"❌ {error}", file=sys.stderr)
+        print(error, file=sys.stderr)
         return 2
     addr2line = find_addr2line(machine)
     if addr2line is None:
         names = ", ".join(ADDR2LINE.get(machine, [])) or f"a tool for ELF machine {machine}"
-        print(f"❌ No addr2line found ({names}). Source ESP-IDF's export.sh first.", file=sys.stderr)
+        print(f"No addr2line found ({names}). Source ESP-IDF's export.sh first.", file=sys.stderr)
         return 2
 
     # Serial logs often hold stray bytes from resets, so decode leniently.
@@ -91,7 +91,7 @@ def main(argv):
         result = subprocess.run([addr2line, "-pfiaC", "-e", elf_path, *addresses],
                                 capture_output=True, text=True, check=False)
         if result.returncode != 0:
-            print(f"❌ {os.path.basename(addr2line)} failed: {result.stderr.strip()}", file=sys.stderr)
+            print(f"{os.path.basename(addr2line)} failed: {result.stderr.strip()}", file=sys.stderr)
             return 2
         print(f"\n{source}")
         for frame in result.stdout.splitlines():

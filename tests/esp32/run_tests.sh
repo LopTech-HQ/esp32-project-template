@@ -36,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --port)
             if [[ -z "${2:-}" ]]; then
-                echo "❌ --port needs a value" >&2
+                echo "--port needs a value" >&2
                 exit 2
             fi
             PORT="$2"
@@ -45,7 +45,7 @@ while [[ $# -gt 0 ]]; do
         --build-only) BUILD_ONLY=true; shift ;;
         -h|--help)    usage; exit 0 ;;
         *)
-            echo "❌ Unknown argument: $1" >&2
+            echo "Unknown argument: $1" >&2
             usage >&2
             exit 2
             ;;
@@ -53,21 +53,21 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ! "${TIMEOUT}" =~ ^[1-9][0-9]*$ ]]; then
-    echo "❌ ON_TARGET_TEST_TIMEOUT must be a whole number of seconds, got '${TIMEOUT}'" >&2
+    echo "ON_TARGET_TEST_TIMEOUT must be a whole number of seconds, got '${TIMEOUT}'" >&2
     exit 2
 fi
 
 if ! command -v idf.py >/dev/null 2>&1; then
-    echo "❌ idf.py not found. Source ESP-IDF's export.sh or run inside the dev container." >&2
+    echo "idf.py not found. Source ESP-IDF's export.sh or run inside the dev container." >&2
     exit 2
 fi
 
 # ── Build ─────────────────────────────────────────────────────────────────────
-echo "🔨 Building the on-target test app..."
+echo "Building the on-target test app..."
 idf.py -C "${SCRIPT_DIR}" -B "${BUILD_DIR}" build || exit 1
 
 if [[ "${BUILD_ONLY}" == true ]]; then
-    echo "✅ On-target test app built: ${ELF}"
+    echo "On-target test app built: ${ELF}"
     exit 0
 fi
 
@@ -76,7 +76,7 @@ if [[ -z "${PORT}" ]]; then
     PORT="$(python "${SCRIPT_DIR}/serial_runner.py" select-port)" || exit 1
 fi
 
-echo "📟 Flashing the on-target test app to ${PORT}..."
+echo "Flashing the on-target test app to ${PORT}..."
 idf.py -C "${SCRIPT_DIR}" -B "${BUILD_DIR}" -p "${PORT}" flash || exit 1
 
 # ── Run ───────────────────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ idf.py -C "${SCRIPT_DIR}" -B "${BUILD_DIR}" -p "${PORT}" flash || exit 1
 BAUD="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["monitor_baud"])' \
     "${BUILD_DIR}/project_description.json")" || BAUD=115200
 
-echo "🧪 Running on-target tests (timeout ${TIMEOUT} s)..."
+echo "Running on-target tests (timeout ${TIMEOUT} s)..."
 python "${SCRIPT_DIR}/serial_runner.py" run --port "${PORT}" --log "${LOG}" --timeout "${TIMEOUT}" \
     --baud "${BAUD}"
 RESULT=$?
