@@ -9,26 +9,28 @@ Generate the complete project scaffold from the approved Phase 2 architecture.
 
 ## Files to Generate
 
+All production code goes in the shared `components/app_core` component; `main/` keeps only `main.cpp`.
+
 For each interface:
-- `main/include/component_interfaces/<name>_if.hpp`
+- `components/app_core/<name>/<name>_if.hpp`
 
 For each component:
-- `main/include/components/<name>.hpp`
-- `main/src/components/<name>.cpp`
+- `components/app_core/<name>/<name>.hpp`
+- `components/app_core/<name>/<name>.cpp`
 - `tests/host/<name>_tests.cpp`
 
 Always update:
 - `main/main.cpp` — full composition root wiring
-- `main/include/app.hpp` — constructor params for all top-level components
-- `main/src/app.cpp` — init() and run() implementations
-- `main/CMakeLists.txt` — SRCS list
+- `components/app_core/app/app.hpp` — constructor params for all top-level components
+- `components/app_core/app/app.cpp` — init() and run() implementations
+- `components/app_core/CMakeLists.txt` — SRCS list
 - `tests/host/CMakeLists.txt` — test targets
-- `main/include/component_interfaces/commands.hpp` — if queued messaging needed
+- `components/app_core/common/commands.hpp` — if queued messaging needed
 
 ## Quality Checklist
 
 Before writing files:
-- [ ] No ESP-IDF headers in `component_interfaces/` or `components/` headers
+- [ ] No ESP-IDF headers in `*_if.hpp` or module `.hpp` headers
 - [ ] Rule of Five on every concrete class
 - [ ] TAG on every class
 - [ ] m_ prefix on all members

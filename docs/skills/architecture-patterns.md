@@ -11,16 +11,16 @@ template. Agents generating code MUST follow all patterns described here.
 classes that implement pure abstract interfaces. Business-logic components depend only on those interfaces.
 
 ```
-component_interfaces/     ← Pure abstract interfaces (no ESP-IDF includes)
-    foo_if.hpp            ← class FooIf { virtual void doThing() = 0; };
-    logger.hpp            ← free-function declarations only
-
-components/               ← Concrete ESP-IDF wrapper implementations
+foo/                      ← One folder per module
+    foo_if.hpp            ← class FooIf { virtual void doThing() = 0; }; (no ESP-IDF includes)
     foo.hpp               ← class Foo : public FooIf { ... };
-
-src/components/
     foo.cpp               ← #include <esp_xxx.h> lives HERE only
+
+logger/
+    logger.hpp            ← free-function declarations only
     logger.cpp            ← #include <esp_log.h> lives HERE only
+
+common/                   ← Contracts with several implementations (queue.hpp, task_runner.hpp, commands.hpp)
 ```
 
 This separation means every business-logic class can be compiled, linked, and tested on a host machine (x86)
@@ -30,11 +30,11 @@ using Unity without any ESP-IDF dependency.
 
 ## Interface Definition Rules
 
-All interfaces live in `main/include/component_interfaces/` and follow these rules:
+Each interface lives in its module folder, `components/app_core/foo/foo_if.hpp`, and follows these rules:
 
 ```cpp
-#ifndef MAIN_INCLUDE_COMPONENT_INTERFACES_FOO_IF_HPP_
-#define MAIN_INCLUDE_COMPONENT_INTERFACES_FOO_IF_HPP_
+#ifndef COMPONENTS_APP_CORE_FOO_FOO_IF_HPP_
+#define COMPONENTS_APP_CORE_FOO_FOO_IF_HPP_
 
 class FooIf
 {
@@ -58,14 +58,15 @@ Rules:
 
 ## Concrete Implementation Rules
 
-All implementations live in `main/include/components/` (header) and `main/src/components/` (source):
+Each implementation lives next to its interface, in `components/app_core/foo/foo.hpp` (header) and
+`components/app_core/foo/foo.cpp` (source):
 
 ```cpp
 // foo.hpp
-#ifndef MAIN_INCLUDE_COMPONENTS_FOO_HPP_
-#define MAIN_INCLUDE_COMPONENTS_FOO_HPP_
+#ifndef COMPONENTS_APP_CORE_FOO_FOO_HPP_
+#define COMPONENTS_APP_CORE_FOO_FOO_HPP_
 
-#include "component_interfaces/foo_if.hpp"
+#include "foo/foo_if.hpp"
 
 class Foo : public FooIf
 {
@@ -92,8 +93,8 @@ private:
 
 ```cpp
 // foo.cpp
-#include "components/foo.hpp"
-#include "component_interfaces/logger.hpp"
+#include "foo/foo.hpp"
+#include "logger/logger.hpp"
 #include <esp_xxx.h>   // ← ESP-IDF includes ONLY in .cpp files
 
 void Foo::doThing()
@@ -170,7 +171,7 @@ extern "C" void app_main()
 When multiple FreeRTOS tasks need to communicate, use typed queues behind the `QueueIf<T>` interface:
 
 ```cpp
-// component_interfaces/queue.hpp
+// common/queue.hpp
 template<typename T>
 class QueueIf
 {
@@ -194,7 +195,7 @@ This allows producer-consumer patterns to be fully tested on host without any Fr
 When a subsystem needs to accept multiple distinct message types, use `std::variant`:
 
 ```cpp
-// component_interfaces/commands.hpp
+// common/commands.hpp
 #include <variant>
 
 struct PingCommand { };

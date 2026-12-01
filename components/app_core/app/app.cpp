@@ -1,6 +1,6 @@
-#include "app.hpp"
+#include "app/app.hpp"
 
-#include "component_interfaces/logger.hpp"
+#include "logger/logger.hpp"
 
 namespace
 {

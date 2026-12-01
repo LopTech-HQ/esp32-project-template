@@ -23,7 +23,7 @@ Before producing output, read ALL of:
 - `.hpp` and `.cpp` files for every identified component
 - Their `*If` interface headers
 - Their test files in `tests/host/`
-- `main/main.cpp`, `main/include/app.hpp`, `main/src/app.cpp`
+- `main/main.cpp`, `components/app_core/app/app.hpp`, `components/app_core/app/app.cpp`
 
 ## Produce Impact Report
 

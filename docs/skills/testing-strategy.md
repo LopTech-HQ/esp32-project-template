@@ -64,7 +64,7 @@ Mocks:
 ```cpp
 // my_component_tests.cpp
 #include "unity.h"
-#include "components/my_component.hpp"
+#include "my_component/my_component.hpp"
 #include "x86_queue.hpp"
 
 // Mock dependencies
@@ -118,11 +118,11 @@ In `tests/host/CMakeLists.txt`, add a new executable:
 ```cmake
 add_executable(my_component_tests
     my_component_tests.cpp
-    ${PROJECT_ROOT}/main/src/components/my_component.cpp
+    ${PROJECT_ROOT}/components/app_core/my_component/my_component.cpp
     utils/src/logger_mock.cpp)
 
 target_include_directories(my_component_tests PRIVATE
-    ${PROJECT_ROOT}/main/include
+    ${PROJECT_ROOT}/components/app_core
     utils/include
     ${UNITY_DIR})
 

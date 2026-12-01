@@ -1,5 +1,5 @@
-#ifndef MAIN_INCLUDE_COMPONENT_INTERFACES_LOGGER_HPP_
-#define MAIN_INCLUDE_COMPONENT_INTERFACES_LOGGER_HPP_
+#ifndef COMPONENTS_APP_CORE_LOGGER_LOGGER_HPP_
+#define COMPONENTS_APP_CORE_LOGGER_LOGGER_HPP_
 
 #include <string_view>
 
@@ -9,7 +9,7 @@
 // functions and never include ESP-IDF logging headers directly.
 //
 // Two implementations exist:
-//   - src/components/logger.cpp   (production: wraps ESP_LOGx macros)
+//   - logger/logger.cpp   (production: wraps ESP_LOGx macros)
 //   - tests/host/utils/src/logger_mock.cpp  (host tests: uses printf)
 //
 // This allows any component that only includes this header to be compiled and
@@ -27,4 +27,4 @@ void verbose(std::string_view tag, std::string_view message);
 
 } // namespace logger
 
-#endif // MAIN_INCLUDE_COMPONENT_INTERFACES_LOGGER_HPP_
+#endif // COMPONENTS_APP_CORE_LOGGER_LOGGER_HPP_

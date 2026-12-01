@@ -128,13 +128,13 @@ Confirmation of Phase 1 output (or corrections).
 
 ```
 Interface List:
-  I2cBusIf (component_interfaces/i2c_bus_if.hpp)
+  I2cBusIf (i2c_bus/i2c_bus_if.hpp)
     Methods:
       - bool write(uint8_t address, std::span<const uint8_t> data)
       - bool read(uint8_t address, std::span<uint8_t> data)
     Implemented by: I2cBus
 
-  SensorDataIf (component_interfaces/sensor_data_if.hpp)
+  SensorDataIf (sensor_manager/sensor_data_if.hpp)
     Methods:
       - SensorReading getLatestReading() const
     Implemented by: SensorManager
@@ -161,22 +161,24 @@ Component List:
 Given confirmed architecture, generates ALL files:
 
 ```
-main/include/component_interfaces/i2c_bus_if.hpp
-main/include/component_interfaces/sensor_data_if.hpp
-main/include/component_interfaces/uart_handler_if.hpp
-main/include/component_interfaces/gpio_handler_if.hpp
-main/include/components/i2c_bus.hpp
-main/include/components/sensor_manager.hpp
-main/include/components/uart_command_handler.hpp
-main/include/components/led_controller.hpp
-main/src/components/i2c_bus.cpp
-main/src/components/sensor_manager.cpp
-main/src/components/uart_command_handler.cpp
-main/src/components/led_controller.cpp
-main/main.cpp          (composition root, fully wired)
-main/include/app.hpp   (updated with all deps)
-main/src/app.cpp       (init/run implemented)
-main/CMakeLists.txt    (all sources listed)
+components/app_core/i2c_bus/i2c_bus_if.hpp
+components/app_core/i2c_bus/i2c_bus.hpp
+components/app_core/i2c_bus/i2c_bus.cpp
+components/app_core/gpio_handler/gpio_handler_if.hpp
+components/app_core/gpio_handler/gpio_handler.hpp
+components/app_core/gpio_handler/gpio_handler.cpp
+components/app_core/sensor_manager/sensor_data_if.hpp
+components/app_core/sensor_manager/sensor_manager.hpp
+components/app_core/sensor_manager/sensor_manager.cpp
+components/app_core/uart_command_handler/uart_handler_if.hpp
+components/app_core/uart_command_handler/uart_command_handler.hpp
+components/app_core/uart_command_handler/uart_command_handler.cpp
+components/app_core/led_controller/led_controller.hpp
+components/app_core/led_controller/led_controller.cpp
+components/app_core/app/app.hpp       (updated with all deps)
+components/app_core/app/app.cpp       (init/run implemented)
+components/app_core/CMakeLists.txt    (all sources listed)
+main/main.cpp                         (composition root, fully wired)
 
 tests/host/sensor_manager_tests.cpp
 tests/host/uart_command_handler_tests.cpp
@@ -208,11 +210,11 @@ Interface method: void start() — begins feeding the watchdog in background
 ```
 
 The agent will:
-1. Create `component_interfaces/watchdog_manager_if.hpp`
-2. Create `components/watchdog_manager.hpp`  
-3. Create `src/components/watchdog_manager.cpp`
+1. Create `watchdog_manager/watchdog_manager_if.hpp`
+2. Create `watchdog_manager/watchdog_manager.hpp`
+3. Create `watchdog_manager/watchdog_manager.cpp` (all in `components/app_core/`)
 4. Create `tests/host/watchdog_manager_tests.cpp`
-5. Update `main/CMakeLists.txt`, `tests/host/CMakeLists.txt`
+5. Update `components/app_core/CMakeLists.txt`, `tests/host/CMakeLists.txt`
 6. Update `main.cpp` composition root wiring
 7. Update `App` to init the new component
 
@@ -287,13 +289,13 @@ Change Request: Block shutdown when ChargerManager reports Charging
 
 Current behavior:
   PowerManager::shutdown() calls esp_restart() unconditionally
-  (main/src/components/power_manager.cpp:47)
+  (components/app_core/power_manager/power_manager.cpp:47)
 
 Required behavior:
   Return ShutdownResult::Blocked when ChargerManagerIf::getState() == ChargingState::Charging
 
 Affected components:
-  - PowerManager (main/src/components/power_manager.cpp)
+  - PowerManager (components/app_core/power_manager/power_manager.cpp)
 
 Dependency blast radius:
   - PowerManagerIf interface: NOT changing (adding behavior, not signature)

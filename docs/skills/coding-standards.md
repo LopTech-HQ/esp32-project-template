@@ -16,7 +16,7 @@ document before producing any output.
 
 | Entity | Convention | Example |
 |---|---|---|
-| Namespaces | `snake_case` | `component_interfaces`, `logger` |
+| Namespaces | `snake_case` | `logger` |
 | Classes | `PascalCase` | `SpiManager`, `HealthManager` |
 | Interfaces | `PascalCase` + `If` suffix | `SpiHandlerIf`, `QueueIf<T>` |
 | Methods | `camelCase` | `processRequest()`, `getValue()` |
@@ -26,7 +26,7 @@ document before producing any output.
 | Enum classes | `PascalCase` name, `PascalCase` values | `enum class State { Idle, Running, Done };` |
 | Files | `snake_case` | `spi_manager.hpp`, `health_manager.cpp` |
 | Test files | `<component>_tests.cpp` | `health_manager_tests.cpp` |
-| Include guards | `PATH_STYLE_HPP_` | `#ifndef MAIN_INCLUDE_COMPONENTS_SPI_MANAGER_HPP_` |
+| Include guards | `PATH_STYLE_HPP_` | `#ifndef COMPONENTS_APP_CORE_SPI_MANAGER_SPI_MANAGER_HPP_` |
 | Type aliases | `PascalCase` | `using TaskRunnerPtr = std::shared_ptr<TaskRunner>;` |
 | Free functions | `snake_case` (in namespace) | `logger::info(tag, msg)` |
 
@@ -36,28 +36,37 @@ document before producing any output.
 
 ```
 main/
-├── main.cpp                              # Composition root — wires all components
-├── include/
-│   ├── app.hpp                           # Application orchestrator declaration
-│   ├── component_interfaces/             # Pure abstract interfaces and shared types
-│   │   ├── foo_if.hpp                    # One interface per file
-│   │   ├── queue.hpp                     # QueueIf<T> template interface
-│   │   ├── commands.hpp                  # std::variant command/response types
-│   │   └── logger.hpp                   # Free-function logging declarations
-│   └── components/                       # Concrete implementation headers
-│       └── foo.hpp                       # One class per file, mirrors interface name
-└── src/
-    ├── app.cpp                           # App implementation
-    └── components/                       # Implementation source files
-        ├── foo.cpp                       # One per header in components/
-        └── logger.cpp                   # Only file allowed to include <esp_log.h>
+├── CMakeLists.txt                        # SRCS main.cpp, REQUIRES app_core
+└── main.cpp                              # Composition root — wires all components
+components/
+└── app_core/                             # Shared component: all production code
+    ├── CMakeLists.txt                    # Lists every production .cpp in SRCS; INCLUDE_DIRS "."
+    ├── Kconfig.projbuild                 # Kconfig options used by production code
+    ├── app/
+    │   ├── app.hpp                       # Application orchestrator declaration
+    │   └── app.cpp                       # App implementation
+    ├── common/                           # Shared contracts with several implementations
+    │   ├── queue.hpp                     # QueueIf<T> template interface
+    │   ├── task_runner.hpp               # TaskRunner interface
+    │   └── commands.hpp                  # std::variant command/response types
+    ├── logger/
+    │   ├── logger.hpp                    # Free-function logging declarations
+    │   └── logger.cpp                    # Only file allowed to include <esp_log.h>
+    └── foo/                              # One folder per module
+        ├── foo_if.hpp                    # Pure abstract interface
+        ├── foo.hpp                       # Concrete implementation header
+        └── foo.cpp                       # Implementation (ESP-IDF calls here only)
 ```
 
 Rules:
+- **Production code goes in `components/app_core`**, never in `main/` — `main/` holds only the composition
+  root, so a second app (the on-target test app) can build the same code (ADR 0001)
+- **One folder per module** (ADR 0003): `foo/foo_if.hpp`, `foo/foo.hpp`, `foo/foo.cpp`, all `snake_case`
+- **An interface lives in the folder of the module that implements it**, even when named for its role
+  (`sensor_manager/sensor_data_if.hpp`)
+- **Shared contracts** that several modules implement or pass around go in `common/`, never in a module folder
 - **One class per file** — no exceptions
-- **Interface files** go in `component_interfaces/`, named `snake_case_if.hpp`
-- **Implementation headers** go in `components/`, named `snake_case.hpp`
-- **Implementation sources** go in `src/components/`, named `snake_case.cpp`
+- Includes name the module folder: `#include "foo/foo_if.hpp"`, `#include "common/queue.hpp"`
 - Header and source file names mirror each other exactly
 
 ---
@@ -67,12 +76,12 @@ Rules:
 Always use include guards (not `#pragma once`):
 
 ```cpp
-#ifndef MAIN_INCLUDE_COMPONENTS_MY_COMPONENT_HPP_
-#define MAIN_INCLUDE_COMPONENTS_MY_COMPONENT_HPP_
+#ifndef COMPONENTS_APP_CORE_MY_COMPONENT_MY_COMPONENT_HPP_
+#define COMPONENTS_APP_CORE_MY_COMPONENT_MY_COMPONENT_HPP_
 
 // ... content ...
 
-#endif // MAIN_INCLUDE_COMPONENTS_MY_COMPONENT_HPP_
+#endif // COMPONENTS_APP_CORE_MY_COMPONENT_MY_COMPONENT_HPP_
 ```
 
 The guard name reflects the full path from the repo root, with `/` replaced by `_` and all uppercase.
@@ -85,7 +94,7 @@ The guard name reflects the full path from the repo root, with `/` replaced by `
 2. C++ standard library headers (`<memory>`, `<variant>`, `<string_view>`)
 3. Other library headers with angle brackets (`<esp_log.h>`, `<freertos/FreeRTOS.h>`)
 4. Library headers with quotes from subdirectories (`"unity/unity.h"`)
-5. Project headers with quotes (`"component_interfaces/logger.hpp"`)
+5. Project headers with quotes (`"logger/logger.hpp"`)
 
 Blank line between each group.
 
@@ -103,7 +112,11 @@ Enforced by `.clang-format` at the root of the repository:
 - **Short functions**: never on single line
 - **Constructor initializers**: break before colon
 
-Run clang-format before committing: `clang-format -i main/src/**/*.cpp main/include/**/*.hpp`
+Run clang-format before committing:
+
+```bash
+find main/ components/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
+```
 
 ---
 

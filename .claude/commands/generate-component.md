@@ -18,18 +18,18 @@ Ask the user:
 
 ## Files to Create
 
-- `main/include/component_interfaces/<snake>_if.hpp`
-- `main/include/components/<snake>.hpp`
-- `main/src/components/<snake>.cpp`
+- `components/app_core/<snake>/<snake>_if.hpp`
+- `components/app_core/<snake>/<snake>.hpp`
+- `components/app_core/<snake>/<snake>.cpp`
 - `tests/host/<snake>_tests.cpp`
 
 ## Files to Update
 
-- `main/CMakeLists.txt` — add source to SRCS
+- `components/app_core/CMakeLists.txt` — add source to SRCS
 - `tests/host/CMakeLists.txt` — add test target
 - `main/main.cpp` — add instantiation and wiring
-- `main/include/app.hpp` — add constructor parameter and member
-- `main/src/app.cpp` — call init on new component
+- `components/app_core/app/app.hpp` — add constructor parameter and member
+- `components/app_core/app/app.cpp` — call init on new component
 
 ## Checklist
 

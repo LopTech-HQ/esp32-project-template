@@ -1,12 +1,12 @@
 #include <memory>
 
-#include "app.hpp"
+#include "app/app.hpp"
 
 // ─── Composition Root ─────────────────────────────────────────────────────────
 //
 // This is the only place in the codebase that knows about concrete
-// implementations. All other code depends on abstract interfaces defined in
-// component_interfaces/.
+// implementations. All other code depends on abstract interfaces: each
+// module's <module>_if.hpp and the shared contracts in common/ (app_core).
 //
 // Wiring steps:
 //   1. Instantiate ESP-IDF wrapper components (concrete implementations)

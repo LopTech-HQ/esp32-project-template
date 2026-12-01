@@ -6,31 +6,52 @@ Reference for ESP-IDF CMake patterns and build configuration used in this templa
 
 ## Component Registration
 
-Every source file must be listed in `main/CMakeLists.txt` via `idf_component_register()`:
+All production code lives in the shared ESP-IDF component `components/app_core` (ADR 0001). ESP-IDF gives
+each app its own `main` component, so keeping production code out of `main/` lets a second app, such as the
+on-target test app, build the same sources by adding `app_core` to its components.
+
+Every production source file must be listed in `components/app_core/CMakeLists.txt` via
+`idf_component_register()`:
+
+```cmake
+idf_component_register(
+    SRCS
+        "app/app.cpp"
+        "gpio_handler/gpio_handler.cpp"
+        "spi_manager/spi_manager.cpp"
+        "logger/logger.cpp"
+    INCLUDE_DIRS
+        ".")
+```
+
+`main/CMakeLists.txt` holds only the composition root and requires `app_core`:
 
 ```cmake
 idf_component_register(
     SRCS
         "main.cpp"
-        "src/app.cpp"
-        "src/components/gpio_handler.cpp"
-        "src/components/spi_manager.cpp"
-        "src/components/logger.cpp"
-    INCLUDE_DIRS
-        "include")
+    REQUIRES
+        app_core)
 ```
 
 When adding a new component:
-1. Create `main/include/component_interfaces/foo_if.hpp`
-2. Create `main/include/components/foo.hpp`
-3. Create `main/src/components/foo.cpp`
-4. Add `"src/components/foo.cpp"` to SRCS in `main/CMakeLists.txt`
+1. Create `components/app_core/foo/foo_if.hpp`
+2. Create `components/app_core/foo/foo.hpp`
+3. Create `components/app_core/foo/foo.cpp`
+4. Add `"foo/foo.cpp"` to SRCS in `components/app_core/CMakeLists.txt`
+
+Unlike `main`, `app_core` does not see every component in the build automatically. If the new code calls an
+ESP-IDF component outside the common set (e.g. `esp_driver_gpio`, `esp_wifi`, `nvs_flash`), add it to
+`PRIV_REQUIRES` in `components/app_core/CMakeLists.txt`, or to `REQUIRES` if a public `app_core` header
+includes its headers.
 
 ---
 
 ## Managed Component Dependencies
 
-External library dependencies declared in `main/idf_component.yml`:
+Declare an external library in the manifest of the component that uses it:
+`components/app_core/idf_component.yml` for production code, `main/idf_component.yml` only for something the
+composition root itself needs:
 
 ```yaml
 dependencies:
@@ -50,7 +71,8 @@ The `managed_components/` directory is gitignored — always run `idf.py reconfi
 
 ## Kconfig Project Configuration
 
-`main/Kconfig.projbuild` defines runtime-configurable options visible in menuconfig:
+`components/app_core/Kconfig.projbuild` defines the options used by production code, visible in menuconfig.
+Options only the composition root needs go in `main/Kconfig.projbuild`.
 
 ```kconfig
 menu "Project Configuration"
@@ -150,11 +172,11 @@ set(UNITY_DIR $ENV{IDF_PATH}/components/unity/unity/src)
 # Each test gets its own executable
 add_executable(foo_tests
     foo_tests.cpp
-    ${CMAKE_SOURCE_DIR}/../../main/src/components/foo.cpp
+    ${CMAKE_SOURCE_DIR}/../../components/app_core/foo/foo.cpp
     utils/src/logger_mock.cpp)
 
 target_include_directories(foo_tests PRIVATE
-    ${CMAKE_SOURCE_DIR}/../../main/include
+    ${CMAKE_SOURCE_DIR}/../../components/app_core
     utils/include
     ${UNITY_DIR})
 ```
