@@ -6,6 +6,7 @@
 #   ./scripts/run_all_tests.sh --host     # Host unit tests only (no hardware)
 #   ./scripts/run_all_tests.sh --esp32    # On-target tests only
 #   ./scripts/run_all_tests.sh --e2e      # E2E tests only
+#   ./scripts/run_all_tests.sh --scripts  # Tests for the Python scripts under scripts/ (no hardware)
 
 set -o pipefail
 
@@ -15,22 +16,24 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 RUN_HOST=false
 RUN_ESP32=false
 RUN_E2E=false
+RUN_SCRIPTS=false
 
 PASS=0
 FAIL=0
 
 # ── Parse arguments ───────────────────────────────────────────────────────────
 if [[ $# -eq 0 ]]; then
-    echo "Usage: $0 [--all | --host | --esp32 | --e2e]"
+    echo "Usage: $0 [--all | --host | --esp32 | --e2e | --scripts]"
     exit 1
 fi
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --all)   RUN_HOST=true; RUN_ESP32=true; RUN_E2E=true; shift ;;
-        --host)  RUN_HOST=true;  shift ;;
-        --esp32) RUN_ESP32=true; shift ;;
-        --e2e)   RUN_E2E=true;   shift ;;
+        --all)     RUN_HOST=true; RUN_ESP32=true; RUN_E2E=true; RUN_SCRIPTS=true; shift ;;
+        --host)    RUN_HOST=true;    shift ;;
+        --esp32)   RUN_ESP32=true;   shift ;;
+        --e2e)     RUN_E2E=true;     shift ;;
+        --scripts) RUN_SCRIPTS=true; shift ;;
         *)
             echo "Unknown argument: $1"
             exit 1
@@ -68,6 +71,10 @@ fi
 
 if [[ "${RUN_E2E}" == true ]]; then
     run_suite "E2E Tests" "cd ${ROOT_DIR}/tests/e2e && pytest --target esp32s3"
+fi
+
+if [[ "${RUN_SCRIPTS}" == true ]]; then
+    run_suite "Script Tests" "python3 -m unittest discover -v -s ${ROOT_DIR}/tests/scripts"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────

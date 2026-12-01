@@ -3,14 +3,21 @@
 # Build and package ESP32 firmware for release or development.
 #
 # Usage:
-#   ./scripts/build_release.sh --type dev                    # Dev build, version from git
-#   ./scripts/build_release.sh --type release                # Release build (secure boot)
-#   ./scripts/build_release.sh --type dev --name my-build    # Dev build with custom name
+#   ./scripts/build_release.sh --type dev                    # Dev build
+#   ./scripts/build_release.sh --type release                # Release build (secure boot), gated
+#   ./scripts/build_release.sh --type dev --name my-build    # Dev build with a custom ZIP name
 #
-# Version / name resolution (in priority order):
-#   1. --name <custom>        User-provided name
-#   2. git tag on HEAD        If current commit is tagged, use the tag
-#   3. git short SHA          Fallback
+# Version (docs/release_process.md, "Versions and changelog"):
+#   - version.txt is the one version source.
+#   - Release builds embed <version> and are named v<version>. They refuse to build unless
+#     scripts/check_release_version.py passes: tag v<version> on HEAD, newest CHANGELOG.md entry is <version>,
+#     [Unreleased] is empty.
+#   - Dev builds embed <version>-dev+<git sha>, set by the top-level CMakeLists.txt. --name only names the
+#     ZIP.
+#
+# Build directory: build_release/ by default, with its own sdkconfig inside it. This script never touches
+# build/ or the root sdkconfig that a plain `idf.py build` uses, so nothing from a release leaks into later
+# dev builds.
 #
 # Requirements:
 #   - ESP-IDF environment must be sourced (IDF_PATH set)
@@ -34,7 +41,7 @@ echo "📌 Detected project root: $TOP_DIR"
 cd "$TOP_DIR"
 
 # Default values
-BUILD_DIR="$TOP_DIR/build"
+BUILD_DIR="$TOP_DIR/build_release"
 SIGNING_KEY="$TOP_DIR/keys/secure_boot_signing_key.pem"
 RELEASE_TYPE="dev"  # Default to dev (safe default)
 RELEASE_NAME=""     # Empty = auto-detect
@@ -65,15 +72,31 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# ── Resolve release name ────────────────────────────────────────────
-if [[ -n "$RELEASE_NAME" ]]; then
-  echo "📌 Using user-provided release name: $RELEASE_NAME"
-elif TAG=$(git describe --tags --exact-match HEAD 2>/dev/null); then
-  RELEASE_NAME="$TAG"
-  echo "📌 Current commit is tagged: $RELEASE_NAME"
+if [[ "$RELEASE_TYPE" != "release" && "$RELEASE_TYPE" != "dev" ]]; then
+  echo "❌ Invalid release type: $RELEASE_TYPE. Use 'release' or 'dev'."
+  exit 1
+fi
+
+# The plain build directory belongs to `idf.py build`. Building here would cache this build's settings in it.
+if [[ "$(realpath -m "$BUILD_DIR")" == "$(realpath -m "$TOP_DIR/build")" ]]; then
+  echo "❌ --build-dir must not be build/: that is the plain 'idf.py build' directory."
+  exit 1
+fi
+
+# ── Resolve version and release name ───────────────────────────────
+if [[ "$RELEASE_TYPE" == "release" ]]; then
+  if [[ -n "$RELEASE_NAME" ]]; then
+    echo "❌ Release builds are named v<version> from version.txt. Drop --name."
+    exit 1
+  fi
+  python3 "$TOP_DIR/scripts/check_release_version.py" --repo "$TOP_DIR"
+  VERSION="$(tr -d '[:space:]' < "$TOP_DIR/version.txt")"
+  RELEASE_NAME="v$VERSION"
+  echo "📌 Release version: $VERSION"
+elif [[ -n "$RELEASE_NAME" ]]; then
+  echo "📌 Using user-provided ZIP name: $RELEASE_NAME (the image reports <version>-dev+<git sha>)"
 else
-  RELEASE_NAME="$(git rev-parse --short HEAD)"
-  echo "📌 No tag on HEAD, using commit SHA: $RELEASE_NAME"
+  echo "📌 Dev build: the image and ZIP name report <version>-dev+<git sha>"
 fi
 
 echo "🚀 Starting ${RELEASE_TYPE^^} Build..."
@@ -96,34 +119,27 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
   fi
 fi
 
-# Clean up previous build configuration
-if [[ -f sdkconfig ]]; then
-  echo "🧹 Removing old sdkconfig..."
-  rm sdkconfig
-fi
-
-# Remove old build directory if it exists
+# Start from a clean build directory; its sdkconfig is generated fresh from the defaults below
 if [[ -d "$BUILD_DIR" ]]; then
   echo "🗑️ Removing old build directory: $BUILD_DIR"
   rm -rf "$BUILD_DIR"
 fi
-
-# Create a new build directory
 mkdir -p "$BUILD_DIR"
 
 # Build the project based on release type
 echo "🛠️ Building project..."
 if [[ "$RELEASE_TYPE" == "release" ]]; then
-  idf.py -B "$BUILD_DIR" -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" -D PROJECT_VER="$RELEASE_NAME" build || { echo "❌ Release build failed!"; exit 1; }
+  idf.py -B "$BUILD_DIR" -D SDKCONFIG="$BUILD_DIR/sdkconfig" \
+    -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" -D PROJECT_VER="$VERSION" build \
+    || { echo "❌ Release build failed!"; exit 1; }
   echo "📦 Running release packaging script..."
   python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --signing-key "$SIGNING_KEY" --name "$RELEASE_NAME" || { echo "❌ Release packaging failed!"; exit 1; }
-elif [[ "$RELEASE_TYPE" == "dev" ]]; then
-  idf.py -B "$BUILD_DIR" -D PROJECT_VER="$RELEASE_NAME" build || { echo "❌ Development build failed!"; exit 1; }
-  echo "📦 Running development packaging script..."
-  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --name "$RELEASE_NAME" || { echo "❌ Development packaging failed!"; exit 1; }
 else
-  echo "❌ Invalid release type: $RELEASE_TYPE. Use 'release' or 'dev'."
-  exit 1
+  idf.py -B "$BUILD_DIR" -D SDKCONFIG="$BUILD_DIR/sdkconfig" build \
+    || { echo "❌ Development build failed!"; exit 1; }
+  echo "📦 Running development packaging script..."
+  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" \
+    ${RELEASE_NAME:+--name "$RELEASE_NAME"} || { echo "❌ Development packaging failed!"; exit 1; }
 fi
 
 echo "🎉 ${RELEASE_TYPE^^} build completed successfully!"

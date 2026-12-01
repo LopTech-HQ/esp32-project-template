@@ -78,14 +78,14 @@ chmod 600 keys/secure_boot_signing_key.pem
 # Dev build (no signing key needed)
 ./scripts/build_release.sh --type dev
 
-# Release build (signing key required)
+# Release build (signing key and the release tag on HEAD required)
 ./scripts/build_release.sh --type release
 
-# Custom name
-./scripts/build_release.sh --type dev --name v1.2.3-beta
+# Custom ZIP name for a dev build
+./scripts/build_release.sh --type dev --name my-feature-test
 ```
 
-Output ZIP is placed in `release/`.
+Output ZIP is placed in `release/`. The script builds in `build_release/` and never touches `build/`.
 
 ---
 
@@ -95,10 +95,10 @@ Workflow: `.github/workflows/esp32_release.yml` — triggered manually from the 
 
 Steps:
 1. Checkout repository
-2. Determine release name (user input → git tag → commit SHA)
+2. Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
 3. Restore signing key from GitHub Secret (release builds only)
-4. Run host tests (`tests/host/run_tests.sh`)
-5. Build and package firmware (`build_release.sh`)
+4. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
+5. Build and package firmware (`build_release.sh`; a release build runs the release check first)
 6. Upload artifact (always — downloadable from Actions tab)
 7. Upload to GitHub Releases (optional checkbox)
 
@@ -120,12 +120,10 @@ Steps:
 
 ## Semantic Versioning
 
-Tags follow `vMAJOR.MINOR.PATCH` (e.g., `v1.0.0`, `v1.2.3`). Use annotated tags:
+`version.txt` is the one version source; `CHANGELOG.md` follows Keep a Changelog. Tags follow
+`vMAJOR.MINOR.PATCH` (e.g., `v1.0.0`, `v1.2.3`) and must match `version.txt` and the newest changelog entry,
+or the release build refuses to run. Full steps: `docs/release_process.md`, "Versions and changelog".
 
-```bash
-git tag -a v1.0.0 -m "Release v1.0.0"
-git push origin v1.0.0
-```
-
-The build version (`PROJECT_VER`) is passed to `idf.py` and embedded in the firmware binary, accessible at
-runtime via `esp_app_get_description()->version`.
+The version is embedded in the firmware binary, accessible at runtime via
+`esp_app_get_description()->version`. A release build reports `<version>`; every other build reports
+`<version>-dev+<git sha>`.
