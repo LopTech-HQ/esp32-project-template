@@ -1,0 +1,19 @@
+# Test overlay for the on-target test app, always applied last, after the production sdkconfig.defaults.
+# Never put release settings here: the app refuses sdkconfig.release in its chain.
+
+# Own partition table (NVS, PHY data, one factory app) with automatic offsets, so it fits any partition
+# table offset the production defaults choose.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_test.csv"
+
+# The test partition table has no core dump partition. A crash prints its backtrace over serial instead,
+# and the runner decodes it.
+CONFIG_ESP_COREDUMP_ENABLE_TO_NONE=y
+
+# Stay in the bootloader after flashing, so the tests run once, after the runner's own reset, while it
+# listens. (After `idf.py flash` by hand, `idf.py monitor` resets the board.)
+CONFIG_ESPTOOLPY_AFTER_NORESET=y
+
+# The runner and the logger tests read plain INFO output.
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_COLORS=n
