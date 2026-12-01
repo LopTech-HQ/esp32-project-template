@@ -89,6 +89,10 @@ For change requests, read `docs/skills/change-management.md` before any other ac
 
 ## Agent skills
 
+These sections configure the [mattpocock-skills](https://github.com/mattpocock/skills) Claude Code plugin
+(`/triage`, `/grill-with-docs`, `/wayfinder` and the other engineering skills). Without the plugin installed
+they have no effect, and the rest of this file applies as usual.
+
 ### Issue tracker
 
 GitHub Issues on this repo, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
