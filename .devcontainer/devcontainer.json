@@ -34,6 +34,8 @@
         "idf.gitPath": "/usr/bin/git",
         "idf.adapterTargetName": "esp32s3",
         "idf.port": "/dev/ttyACM0",
+        // Every build keeps its sdkconfig in its build folder (docs/skills/build-system.md, "Build folders")
+        "idf.sdkconfigFilePath": "${workspaceFolder}/build/sdkconfig",
         // General settings
         "files.autoSave": "onFocusChange",
         "files.insertFinalNewline": true,

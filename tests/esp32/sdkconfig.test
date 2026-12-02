@@ -1,5 +1,6 @@
-# Test overlay for the on-target test app, always applied last, after the production sdkconfig.defaults.
-# Never put release settings here: the app refuses sdkconfig.release in its chain.
+# Test overlay for the on-target test app, always applied last, after the production sdkconfig.defaults and
+# the board file. Never put release settings here: the app refuses the release overlay.
+# Not the firmware's test overlay: that one is the root sdkconfig.test (-D TEST=ON).
 
 # Own partition table (NVS, PHY data, one factory app) with automatic offsets, so it fits any partition
 # table offset the production defaults choose.

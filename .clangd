@@ -1,0 +1,12 @@
+# clangd reads the compile commands of the dev build: run `idf.py build` (or `idf.py reconfigure`) first.
+# The firmware is compiled with GCC. Its flags below have no clang equivalent and make clangd report
+# "unknown argument" errors (found with esp-clang's clangd 19 on ESP-IDF 5.5), so they are removed.
+# For the standard library headers, start clangd with
+# --query-driver=/opt/esp/tools/xtensa-esp-elf/**/bin/xtensa-esp32s3-elf-* (the dev container's toolchain).
+CompileFlags:
+  CompilationDatabase: build
+  Remove:
+    - -mdisable-hardware-atomics
+    - -fstrict-volatile-bitfields
+    - -fno-tree-switch-conversion
+    - -fno-shrink-wrap

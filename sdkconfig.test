@@ -1,0 +1,8 @@
+# Test overlay for the production firmware, applied with -D TEST=ON after sdkconfig.defaults and the board
+# file: the same firmware with its test hooks on, for e2e runs and fault injection. Build it in build_test/:
+#   idf.py -B build_test -D TEST=ON build
+# A release build refuses this overlay. The on-target test app has its own overlay,
+# tests/esp32/sdkconfig.test.
+CONFIG_TEST_HOOK_FAULT_INJECTION=y
+CONFIG_TEST_HOOK_TEST_COMMANDS=y
+CONFIG_TEST_HOOK_VERBOSE_LOG=y

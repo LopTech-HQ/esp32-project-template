@@ -284,10 +284,13 @@ spiffs_image/*
 
 # Default release directory
 release/*
-build_release/
+# Build folders per variant and board: build_test/, build_release/, build_<board>/ ...
+build_*/
 
 # Default directory for signing and encryption keys
 keys*
 
-# Generated sdkconfig (regenerates from sdkconfig.defaults; never commit)
+# Generated sdkconfig. Builds write it to <build dir>/sdkconfig; older ones wrote it here. Never commit it.
+# sdkconfig.chain records the overlay chain it was generated from.
 sdkconfig
+sdkconfig.chain

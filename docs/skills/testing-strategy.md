@@ -155,9 +155,13 @@ All on-target tests run inside the on-target test app: a separate ESP-IDF app in
 every registered test once, in one boot, and prints one Unity summary over serial.
 
 - It builds the production code through the shared `app_core` component (ADR 0001), never a copy of it.
-- Its configuration is the production `sdkconfig.defaults` plus the test overlay `tests/esp32/sdkconfig.test`,
-  always applied last. `SDKCONFIG_DEFAULTS` can replace the production part of the chain (paths relative to
-  `tests/esp32/`). It refuses `sdkconfig.release`.
+- Its configuration chain is the production `sdkconfig.defaults`, then the board file
+  (`boards/<board>.defaults`, `-D BOARD=<name>` or the default board), then the test overlay
+  `tests/esp32/sdkconfig.test`, always last. It refuses `-D PROJECT_RELEASE_BUILD=ON` and a hand-made
+  `SDKCONFIG_DEFAULTS`, so `sdkconfig.release` never reaches it. Its sdkconfig lives in its build folder and
+  gets the same drift check as the firmware (`build-system.md`, "Checking the sdkconfig").
+- It is not the test build of the firmware: `idf.py -B build_test -D TEST=ON build` builds the production
+  firmware with its test hooks on, for e2e tests (`build-system.md`, "Test hooks").
 - It has its own partition table, `partitions_test.csv` (NVS, PHY data, one factory app), with automatic
   offsets. Add a partition only when an on-target test needs one.
 - It is a minimal build: only `main`, `app_core`, `unity`, what they require and ESP-IDF's common

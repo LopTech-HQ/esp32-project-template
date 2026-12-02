@@ -1,3 +1,6 @@
+# Release overlay, applied after sdkconfig.defaults and the board file. Release builds never take the test
+# overlay or a suite overlay (CMake refuses them). Watchdogs are set in sdkconfig.defaults.
+
 # Compiler & Optimization Settings
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=n
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
@@ -10,12 +13,6 @@ CONFIG_LOG_DEFAULT_LEVEL_WARN=n
 CONFIG_LOG_DEFAULT_LEVEL_INFO=n
 CONFIG_LOG_DEFAULT_LEVEL_DEBUG=n
 CONFIG_LOG_DEFAULT_LEVEL_VERBOSE=n
-
-# Enable Watchdogs for Stability
-CONFIG_ESP_INT_WDT=y
-CONFIG_ESP_INT_WDT_TIMEOUT_MS=300
-CONFIG_ESP_TASK_WDT=y
-CONFIG_ESP_TASK_WDT_TIMEOUT_S=5
 
 # Secure Boot v2
 CONFIG_SECURE_SIGNED_ON_BOOT=y
@@ -42,10 +39,17 @@ CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=y
 CONFIG_NVS_ENCRYPTION=n
 
 # Disable GDB Stub & Debug Features
-CONFIG_ESP_GDBSTUB_ENABLED=n
+# (CONFIG_ESP_GDBSTUB_ENABLED is a hidden option that is always y; these two decide whether the stub runs.)
+CONFIG_ESP_SYSTEM_GDBSTUB_RUNTIME=n
 CONFIG_ESP_SYSTEM_PANIC_GDBSTUB=n
 CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 
 # Enable memory protection
 CONFIG_ESP_SYSTEM_MEMPROT_FEATURE=y
 CONFIG_ESP_SYSTEM_MEMPROT_FEATURE_LOCK=y
+
+# Test hooks are always off in a release. CMake and scripts/build_release.sh also fail a release build when
+# any CONFIG_TEST_HOOK_* option is on, so a hook added later is caught even before it is listed here.
+CONFIG_TEST_HOOK_FAULT_INJECTION=n
+CONFIG_TEST_HOOK_TEST_COMMANDS=n
+CONFIG_TEST_HOOK_VERBOSE_LOG=n
