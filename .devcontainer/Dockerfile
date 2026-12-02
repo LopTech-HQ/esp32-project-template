@@ -24,12 +24,6 @@ RUN curl -fsSL "https://github.com/espressif/idf-im-ui/releases/download/${EIM_V
     && chmod +x /usr/local/bin/eim \
     && rm -rf /tmp/eim-cli.zip /tmp/eim
 
-# -- AWS CLI v2 -----------------------------------------------------------
-RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip \
-    && unzip /tmp/awscliv2.zip -d /tmp \
-    && /tmp/aws/install --install-dir /opt/aws-cli --bin-dir /usr/local/bin \
-    && rm -rf /tmp/awscliv2.zip /tmp/aws
-
 # -- QEMU for ESP32 emulation ---------------------------------------------
 RUN wget --no-verbose \
         "https://github.com/espressif/qemu/releases/download/${QEMU_TAG}/qemu-xtensa-softmmu-${QEMU_REL}-x86_64-linux-gnu.tar.xz" \
@@ -90,8 +84,6 @@ RUN id -u "${CONTAINER_USER}" > /dev/null 2>&1 || useradd -m -s /bin/bash "${CON
 
 # ## Copy artifacts from downloads stage ###################################
 COPY --from=downloads /usr/local/bin/eim /usr/local/bin/eim
-COPY --from=downloads /opt/aws-cli /opt/aws-cli
-COPY --from=downloads /usr/local/bin/aws /usr/local/bin/aws
 COPY --from=downloads /opt/qemu /opt/qemu
 
 # ## Install ESP-IDF via EIM CLI ###########################################
@@ -147,6 +139,31 @@ RUN . /opt/esp/python/bin/activate \
         -c "${CONSTRAINTS}" \
         -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
+
+# ## Optional: AWS tooling (off by default) ################################
+# Installs the AWS CLI v2 and boto3. Only needed when the secure boot signing
+# key's master copy is kept in an S3 bucket. To turn it on, set
+# "INSTALL_AWS": "true" under "build.args" in devcontainer.json and rebuild the
+# container. Full guide: docs/cloud-key-storage-aws.md
+ARG INSTALL_AWS=false
+COPY requirements-aws.txt /tmp/
+RUN case "${INSTALL_AWS}" in \
+        true|false) ;; \
+        *) echo "ERROR: INSTALL_AWS must be 'true' or 'false', got '${INSTALL_AWS}'" >&2; exit 1 ;; \
+    esac \
+    && if [ "${INSTALL_AWS}" = "true" ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends unzip \
+        && rm -rf /var/lib/apt/lists/* \
+        && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip \
+        && unzip -q /tmp/awscliv2.zip -d /tmp \
+        && /tmp/aws/install --install-dir /opt/aws-cli --bin-dir /usr/local/bin \
+        && rm -rf /tmp/awscliv2.zip /tmp/aws \
+        && . /opt/esp/python/bin/activate \
+        && CONSTRAINTS="$(find /opt/esp -maxdepth 3 -name 'espidf.constraints.*.txt' | head -n1)" \
+        && pip install --no-cache-dir -c "${CONSTRAINTS}" -r /tmp/requirements-aws.txt; \
+    fi \
+    && rm /tmp/requirements-aws.txt
 
 # ## Environment ###########################################################
 ENV LC_ALL=C.UTF-8 \

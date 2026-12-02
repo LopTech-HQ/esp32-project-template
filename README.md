@@ -31,42 +31,11 @@ for testing BLE provisioning with Python script.
       to generate a new SSH key and add it to your SSH agent.
     - **Add SSH Key to GitHub**: Follow the instructions in the same guide to add your SSH key to GitHub.
 
-4. **Configure AWS Credentials (optional)**
+4. **Cloud tools (optional)**:
 
-    - Install AWS CLI (If Not Installed)
-        ```bash
-        sudo apt update && sudo apt install -y awscli
-        ```
-    - Configure AWS CLI Credentials
-
-        ```bash
-        aws configure
-        ```
-
-        You will be prompted to enter:
-
-        - AWS Access Key ID (e.g., AKIAEXAMPLEKEY)
-        - AWS Secret Access Key (e.g., wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY)
-        - Default Region (e.g., us-east-1, us-west-2)
-        - Default Output Format (e.g., json, table, text)
-
-        This creates two files:
-
-        ```bash
-        ~/.aws/credentials (Stores AWS access and secret keys)
-        ~/.aws/config (Stores default region and output format)
-        ```
-
-    - Verify Configuration
-
-        ```bash
-        aws sts get-caller-identity
-        ```
-
-        This should return information about your AWS account.
-
-    - Add following line in `.devcontainer.json` in `mounts`
-      `"source=${localEnv:HOME}/.aws,target=/home/ubuntu/.aws,type=bind", // Mount AWS credentials`
+    - The dev container needs no cloud account and has no AWS tools by default.
+    - Only if your team keeps the secure boot signing key in AWS S3: follow
+      [docs/cloud-key-storage-aws.md](docs/cloud-key-storage-aws.md) to turn the AWS tools on.
 
 5. **Clone the Repository**:
 

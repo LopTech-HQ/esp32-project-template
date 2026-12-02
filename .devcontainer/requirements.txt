@@ -1,5 +1,4 @@
 bleak
-boto3
 protobuf
 cryptography
 requests

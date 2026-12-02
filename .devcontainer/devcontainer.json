@@ -1,13 +1,21 @@
 {
   "name": "ESP32 Development",
   "build": {
-    "dockerfile": "./Dockerfile"
+    "dockerfile": "./Dockerfile",
+    "args": {
+      // AWS opt-in: set to "true" and rebuild the container to install the AWS CLI and boto3.
+      // Only needed when the signing key is kept in S3. Guide: docs/cloud-key-storage-aws.md
+      "INSTALL_AWS": "false"
+    }
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/project,type=bind",
   "remoteUser": "ubuntu",
   "workspaceFolder": "/workspace/project",
   "mounts": [
     "source=extensionCache,target=/root/.vscode-server/extensions,type=volume",
+    // AWS opt-in: uncomment to share your AWS login (~/.aws) with the container.
+    // ~/.aws must exist on the host first. Guide: docs/cloud-key-storage-aws.md
+    // "source=${localEnv:HOME}/.aws,target=/home/ubuntu/.aws,type=bind",
     "source=${localEnv:HOME}/.ssh,target=/home/ubuntu/.ssh,type=bind,consistency=cached" // Mount SSH keys
   ],
   "containerEnv": {

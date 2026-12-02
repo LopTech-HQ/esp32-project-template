@@ -77,16 +77,15 @@ This uses `sdkconfig.defaults` only. Output ZIP is in `release/`.
 
 ### Release Build (Secure Boot + Encryption)
 
-First, obtain the signing key from S3:
+First, copy the signing key from its master copy (see [Signing Key Management](#signing-key-management)) to
+`keys/secure_boot_signing_key.pem`, then:
 
 ```sh
-# One-time: configure AWS SSO access
-aws configure sso
-
-# Download signing key
-aws s3 cp s3://<S3-storage-path>/keys/secure_boot_signing_key.pem keys/secure_boot_signing_key.pem
 chmod 600 keys/secure_boot_signing_key.pem
 ```
+
+If your team keeps the master copy in AWS S3, download it as described in
+[cloud-key-storage-aws.md](cloud-key-storage-aws.md), "Download the Key for a Local Release Build".
 
 Then, on a commit tagged as described in [Versions and changelog](#versions-and-changelog), build:
 
@@ -97,8 +96,7 @@ Then, on a commit tagged as described in [Versions and changelog](#versions-and-
 This uses `sdkconfig.defaults` + `sdkconfig.release` overlay (enables Secure Boot V2, flash encryption).
 Output ZIP is `release/<ProjectName>_v<version>.zip`.
 
-> **Note:** The signing key is stored on S3 and is **never committed to the repo**. The `keys/` directory is
-> gitignored.
+> **Note:** The signing key is **never committed to the repo**. The `keys/` directory is gitignored.
 
 ### Comparing Local vs CI Output
 
@@ -198,11 +196,14 @@ base64 -w 0 keys/secure_boot_signing_key.pem
 
 ## Signing Key Management
 
-| Location                                       | Purpose                             |
-| ---------------------------------------------- | ----------------------------------- |
-| **S3** (`s3://<S3-storage-path>/keys/`)        | Source of truth for the signing key |
-| **GitHub Secret** (`SECURE_BOOT_SIGNING_KEY`)  | Base64-encoded copy for CI          |
-| **Local** (`keys/secure_boot_signing_key.pem`) | Downloaded from S3, gitignored      |
+| Location                                                         | Purpose                                         |
+| ---------------------------------------------------------------- | ----------------------------------------------- |
+| **Master copy** (password manager or encrypted offline storage)  | Source of truth for the signing key             |
+| **GitHub Secret** (`SECURE_BOOT_SIGNING_KEY`)                    | Base64-encoded copy for CI                      |
+| **Local** (`keys/secure_boot_signing_key.pem`)                   | Copy for a local release build, gitignored      |
+
+No cloud account is needed. To keep the master copy in AWS S3 instead, follow the opt-in guide
+[cloud-key-storage-aws.md](cloud-key-storage-aws.md).
 
 The private key is used at **build time only** to:
 
@@ -216,8 +217,8 @@ The private key is **never** included in the release ZIP. Only `digest.bin` (pub
 ```sh
 espsecure.py generate_signing_key --version 2 keys/secure_boot_signing_key.pem
 
-# Upload to S3
-aws s3 cp keys/secure_boot_signing_key.pem s3://<S3-storage-path>/keys/secure_boot_signing_key.pem --sse AES256
+# Store the master copy first: add the .pem file to the team password manager
+# or to encrypted offline storage (or to S3, with the AWS opt-in).
 
 # Base64 encode for GitHub Secret
 base64 -w 0 keys/secure_boot_signing_key.pem
