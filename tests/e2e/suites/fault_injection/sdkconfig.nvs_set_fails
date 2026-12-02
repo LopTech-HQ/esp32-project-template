@@ -1,0 +1,2 @@
+# Linker wrap: every nvs_set_u32() call fails, so the real boot counter cannot store its count.
+CONFIG_TEST_HOOK_FAULT_NVS_SET=y

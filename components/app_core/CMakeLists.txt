@@ -3,8 +3,11 @@
 idf_component_register(
     SRCS
         "app/app.cpp"
+        "boot_counter/boot_counter.cpp"
         "logger/logger.cpp"
         # TODO: Add each new module's sources here as the project grows, e.g.:
         #   "my_module/my_module.cpp"
     INCLUDE_DIRS
-        ".")
+        "."
+    PRIV_REQUIRES
+        nvs_flash)

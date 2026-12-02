@@ -99,6 +99,10 @@ if(_build_folder STREQUAL "build" AND NOT _variant_folder STREQUAL "build")
 endif()
 sdkconfig_layers_stamp()
 
+# Test-only faults (docs/skills/testing-strategy.md, "Fault injection"). Always listed; the component compiles
+# to nothing unless CONFIG_TEST_HOOK_FAULT_INJECTION and a fault's own option are on.
+list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/tests/fault_injection")
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # Firmware version. version.txt is the one version source (docs/release_process.md, "Versions and changelog").

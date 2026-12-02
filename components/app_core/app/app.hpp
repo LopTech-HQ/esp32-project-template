@@ -13,12 +13,16 @@
 // TODO: Add your component shared_ptrs as constructor parameters and members.
 // ──────────────────────────────────────────────────────────────────────────────
 
+#include <memory>
+
+#include "boot_counter/boot_counter_if.hpp"
+
 class App
 {
 public:
-    // TODO: Add std::shared_ptr<SomeComponentIf> parameters as needed, e.g.:
-    //   explicit App(std::shared_ptr<SomeComponentIf> someComponent);
-    App() = default;
+    // TODO: Add std::shared_ptr<SomeComponentIf> parameters as needed. bootCounter is an example dependency
+    // (boot_counter/), used by the fault-injection example; replace it with your own.
+    explicit App(std::shared_ptr<BootCounterIf> bootCounter);
 
     App(const App &) = delete;
     App &operator=(const App &) = delete;
@@ -32,6 +36,9 @@ public:
 
     /// @brief Enter the main run loop. Blocks until shutdown.
     void run();
+
+private:
+    std::shared_ptr<BootCounterIf> m_bootCounter;
 };
 
 #endif // COMPONENTS_APP_CORE_APP_APP_HPP_

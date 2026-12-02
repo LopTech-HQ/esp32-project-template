@@ -260,8 +260,8 @@ tests/e2e/suites/example/
 - A test picks its image with `@pytest.mark.image("<image>")`; without it, the default image. That image is
   flashed (or booted in QEMU) for the test. `image_path("<image>")` gives another image's app binary without
   flashing it, for example to serve it as an OTA update.
-- `example` boots to App and checks a crash at boot leaves a core dump. `psram` is board only. Copy `example`
-  to start a suite.
+- `example` boots to App and checks a crash at boot leaves a core dump. `fault_injection` forces failures and
+  checks the recovery (see "Fault injection"). `psram` is board only. Copy `example` to start a suite.
 
 ### Board or QEMU
 
@@ -330,6 +330,64 @@ Needs an ESP-IDF environment (`export.sh` sourced, or the dev container).
 - `all` builds every suite and runs them in one pytest run. A suite whose build fails is reported and left
   out, and the run fails.
 - Exit code 0 only when every build succeeded and pytest passed with at least one passed test.
+
+---
+
+## Fault injection
+
+How a test forces a failure (a sensor read error, a full queue, a failed flash write) to check the firmware's
+recovery, without putting test code into production modules or release images.
+
+**Rules**
+
+- Fault code lives only in the test-only component `tests/fault_injection/`, in the `fault_injection`
+  namespace. Never in `app_core` or `main`.
+- The component compiles to nothing unless `CONFIG_TEST_HOOK_FAULT_INJECTION` is on and the fault's own option
+  (`tests/fault_injection/Kconfig`) is on. Each fault option is off by default, because the hook is on in
+  every test build; a suite image turns one on (`sdkconfig.<image>`, see Tier 3).
+- Name fault options `CONFIG_TEST_HOOK_FAULT_<what>`, so the release guards cover them, and pin them off in
+  `sdkconfig.release`. `build_release.sh` also fails on any `fault_injection::` symbol in the ELF.
+- Host tests need none of this: they inject mocks through the constructor interfaces.
+
+**Pattern 1: link-time override** (replace a whole module of your own)
+
+1. Declare a factory in `components/app_core/common/factories.hpp`, for example
+   `std::shared_ptr<BootCounterIf> makeBootCounter();`.
+2. In `main.cpp`, define it weak and return the real module, and create the module through it:
+
+```cpp
+__attribute__((weak)) std::shared_ptr<BootCounterIf> makeBootCounter()
+{
+    return std::make_shared<BootCounter>();
+}
+```
+
+3. In `tests/fault_injection/`, define the same function for real, returning a faulty class in the
+   `fault_injection` namespace (`failing_boot_counter.cpp`). The component links `WHOLE_ARCHIVE`, so the
+   linker takes the strong definition over the weak one.
+
+Add a factory only for a module a device test must replace; every other module stays a plain
+`std::make_shared` in `main.cpp`.
+
+**Pattern 2: linker wrap** (fail one C function you do not own, such as an ESP-IDF call inside a wrapper)
+
+1. In `tests/fault_injection/CMakeLists.txt`, when the fault's option is on, add
+   `target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=nvs_set_u32")`.
+2. Define `extern "C" esp_err_t __wrap_nvs_set_u32(...)` to return the error (`nvs_set_wrap.cpp`). Every call
+   to `nvs_set_u32()` in the firmware now lands there; `__real_nvs_set_u32()` still reaches the original.
+3. Keep the work in a `fault_injection::` function, so the release check finds it.
+
+**Which one**
+
+| You want to fail | Use |
+|---|---|
+| A whole module of your own, with many methods or state | Link-time override |
+| One call into ESP-IDF or another C library, keeping the real module around it | Linker wrap |
+| C++ code inside your own module | Neither: split it behind an interface first |
+
+**Example**: the `fault_injection` e2e suite. Its default image counts boots with `BootCounter`.
+`boot_counter_fails` replaces the module (pattern 1) and `nvs_set_fails` makes `nvs_set_u32()` fail (pattern
+2). In both, the test checks that `App` warns and still reaches "Application running.". It runs in QEMU.
 
 ---
 

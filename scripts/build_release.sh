@@ -23,7 +23,8 @@
 #              sdkconfig drifts from that chain or has a test hook on.
 #   --board <name> picks boards/<name>.defaults; without it, the default board in boards/default.txt.
 # After the build this script checks the final sdkconfig once more and fails, before packaging, if any
-# CONFIG_TEST_HOOK_* option is on.
+# CONFIG_TEST_HOOK_* option is on, and fails if the ELF holds any fault-injection code (fault_injection::
+# symbols, see docs/skills/testing-strategy.md, "Fault injection").
 #
 # Build directory: build_release/ for a release, build_dev/ for a dev package, plus _<board> for a board
 # other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh
@@ -182,18 +183,41 @@ check_test_hooks() {
   echo "Test hooks: all off in $sdkconfig"
 }
 
+# Fault-injection code never ships either: fail if the ELF has any fault_injection:: symbol
+# (tests/fault_injection puts every fault there), whatever the sdkconfig says.
+check_fault_symbols() {
+  local nm elf symbols
+  nm="$(sed -n 's/^CMAKE_NM:FILEPATH=//p' "$BUILD_DIR/CMakeCache.txt")"
+  elf="$BUILD_DIR/$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["app_elf"])' \
+    "$BUILD_DIR/project_description.json")"
+  if [[ ! -x "$nm" || ! -f "$elf" ]]; then
+    echo "Error: cannot check for fault-injection code (nm: '$nm', ELF: '$elf')."
+    exit 1
+  fi
+  symbols="$("$nm" -C "$elf" | grep 'fault_injection::' || true)"
+  if [[ -n "$symbols" ]]; then
+    echo "Error: fault-injection code in $elf:"
+    echo "$symbols" | head -n 10
+    echo "Packaged images never carry test code. Check the fault options in tests/fault_injection."
+    exit 1
+  fi
+  echo "Fault injection: no fault_injection:: symbols in $elf"
+}
+
 # Build the project based on release type
 echo "Building project..."
 if [[ "$RELEASE_TYPE" == "release" ]]; then
   idf.py -B "$BUILD_DIR" -D BOARD="$BOARD" -D PROJECT_VER="$VERSION" -D PROJECT_RELEASE_BUILD=ON build \
     || { echo "Release build failed!"; exit 1; }
   check_test_hooks
+  check_fault_symbols
   echo "Running release packaging script..."
   python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --signing-key "$SIGNING_KEY" --name "$RELEASE_NAME" || { echo "Release packaging failed!"; exit 1; }
 else
   idf.py -B "$BUILD_DIR" -D BOARD="$BOARD" build \
     || { echo "Development build failed!"; exit 1; }
   check_test_hooks
+  check_fault_symbols
   echo "Running development packaging script..."
   python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" \
     ${RELEASE_NAME:+--name "$RELEASE_NAME"} || { echo "Development packaging failed!"; exit 1; }

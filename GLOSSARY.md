@@ -17,6 +17,10 @@ layout or a deliberate variant of it. _Avoid_: system test, HIL test
 **E2E suite**: A folder in `tests/e2e/suites/` with its tests and overlays, run by `tests/e2e/run_e2e.sh`.
 Board only unless its tests carry the `qemu` marker. _Avoid_: test group
 
+**Fault injection**: Forcing a failure in a test build to check the firmware's recovery, from the test-only
+component `tests/fault_injection/`: a link-time override of a module's factory, or a linker wrap of a C
+function. Never in production modules or release images. _Avoid_: mocking (that is host tests)
+
 **Suite image**: One firmware build of an e2e suite: the default image, or an extra one from
 `sdkconfig.<image>`. A test picks it with `@pytest.mark.image`. _Avoid_: variant, flavour
 
