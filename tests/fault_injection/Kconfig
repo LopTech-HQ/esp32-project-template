@@ -1,0 +1,19 @@
+# Faults for e2e and on-target tests (docs/skills/testing-strategy.md, "Fault injection"). Each is off by
+# default, because the fault-injection hook is on in every test build; a suite image turns one on. Keep the
+# CONFIG_TEST_HOOK_ prefix: release builds fail when any option with it is on.
+menu "Fault injection"
+    depends on TEST_HOOK_FAULT_INJECTION
+
+    config TEST_HOOK_FAULT_BOOT_COUNTER
+        bool "Boot counter always fails (link-time override)"
+        default n
+        help
+            Replaces main.cpp's weak makeBootCounter() with one that returns a boot counter that always fails.
+
+    config TEST_HOOK_FAULT_NVS_SET
+        bool "nvs_set_u32() always fails (linker wrap)"
+        default n
+        help
+            Wraps nvs_set_u32() with -Wl,--wrap, so every call in the firmware returns ESP_FAIL.
+
+endmenu

@@ -60,3 +60,17 @@ set(UTILS_SRC_LOGGER  "${CMAKE_SOURCE_DIR}/utils/src/logger_mock.cpp")
 #
 # target_link_libraries(my_component_tests unity_lib)
 # add_test(NAME my_component_tests COMMAND my_component_tests)
+
+# App: counts the boot at init and keeps going when the boot counter fails.
+add_executable(app_tests
+    app_tests.cpp
+    ${APP_CORE_DIR}/app/app.cpp
+    ${UTILS_SRC_LOGGER})
+
+target_include_directories(app_tests PRIVATE
+    ${APP_CORE_DIR}
+    ${UTILS_INCLUDE_DIR}
+    ${UNITY_DIR})
+
+target_link_libraries(app_tests unity_lib)
+add_test(NAME app_tests COMMAND app_tests)

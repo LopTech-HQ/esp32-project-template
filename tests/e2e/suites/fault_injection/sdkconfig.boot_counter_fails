@@ -1,0 +1,2 @@
+# Link-time override: makeBootCounter() returns a boot counter that always fails.
+CONFIG_TEST_HOOK_FAULT_BOOT_COUNTER=y

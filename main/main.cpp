@@ -2,6 +2,8 @@
 #include <memory>
 
 #include "app/app.hpp"
+#include "boot_counter/boot_counter.hpp"
+#include "common/factories.hpp"
 
 #include "sdkconfig.h"
 
@@ -19,6 +21,12 @@
 //
 // TODO: Replace with your actual component wiring.
 // ──────────────────────────────────────────────────────────────────────────────
+
+// Weak, so a test-only component can replace it (common/factories.hpp, tests/fault_injection).
+__attribute__((weak)) std::shared_ptr<BootCounterIf> makeBootCounter()
+{
+    return std::make_shared<BootCounter>();
+}
 
 namespace
 {
@@ -41,8 +49,8 @@ extern "C" void app_main()
     // TODO: Instantiate business-logic components with injected deps, e.g.:
     //   auto manager = std::make_shared<MyManager>(gpio, queue);
 
-    // TODO: Pass the components into App, e.g. std::make_unique<App>(manager).
-    auto app = std::make_unique<App>();
+    // TODO: Pass your components into App, e.g. std::make_unique<App>(manager).
+    auto app = std::make_unique<App>(makeBootCounter());
     app->init();
 
 #if CONFIG_TEST_HOOK_CRASH_AT_BOOT

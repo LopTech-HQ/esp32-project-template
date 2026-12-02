@@ -1,0 +1,2 @@
+# Overlay for every image of the fault_injection suite. The default image has no fault on: its test is the
+# baseline. Each sdkconfig.<image> here turns one fault on (tests/fault_injection/Kconfig).

@@ -204,7 +204,10 @@ chain.
 
 `components/app_core/Kconfig.projbuild` has a "Test hooks" menu: `CONFIG_TEST_HOOK_FAULT_INJECTION`,
 `CONFIG_TEST_HOOK_TEST_COMMANDS` and `CONFIG_TEST_HOOK_VERBOSE_LOG`, all default `n`. `sdkconfig.test` turns
-them on, `sdkconfig.release` pins them off. Every hook is a bool. Wrap test-only code in them:
+them on, `sdkconfig.release` pins them off. Every hook is a bool. Two more stay off even in test builds, and a
+suite image turns them on: `CONFIG_TEST_HOOK_CRASH_AT_BOOT` (the e2e crash example) and each fault's own
+option in `tests/fault_injection/Kconfig` (`testing-strategy.md`, "Fault injection"). Wrap test-only code in
+them:
 
 ```cpp
 #if CONFIG_TEST_HOOK_TEST_COMMANDS
@@ -214,7 +217,8 @@ them on, `sdkconfig.release` pins them off. Every hook is a bool. Wrap test-only
 
 A release build fails when any `CONFIG_TEST_HOOK_*` option is set (any `CONFIG_TEST_HOOK_...=` line): in CMake
 after the configuration is generated, and in `build_release.sh` after the build, before packaging. Give every
-new hook the `CONFIG_TEST_HOOK_` prefix so both checks catch it.
+new hook the `CONFIG_TEST_HOOK_` prefix so both checks catch it. `build_release.sh` also fails when the ELF
+holds any `fault_injection::` symbol, whatever the configuration says.
 
 ---
 
