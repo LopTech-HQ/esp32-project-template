@@ -9,8 +9,9 @@ build types are supported:
 - **Release build** - Secure Boot V2 + flash encryption enabled. For production devices.
 
 Both local and CI builds use the same `build_release.sh` script, producing identical output. The script builds
-in `build_release/` with its own `sdkconfig` inside it, so it never changes `build/`, the folder a plain
-`idf.py build` uses. How the configuration is layered: `docs/skills/build-system.md`, "sdkconfig Layering".
+in `build_release/` (release) or `build_dev/` (dev), with its own `sdkconfig` inside it, so it never
+changes `build/`, the folder a plain `idf.py build` uses. How the configuration is layered:
+`docs/skills/build-system.md`, "sdkconfig Layering".
 
 ---
 
@@ -246,7 +247,7 @@ Steps:
 1. Detects ESP-IDF project root
 2. Runs the release check (release builds only)
 3. Validates signing key (release builds only)
-4. Cleans `build_release/` (never `build/`)
+4. Cleans `build_release/` or `build_dev/` (never `build/`)
 5. Builds with the overlay chain for the build type and board (`--board`)
 6. Fails if any `CONFIG_TEST_HOOK_*` option is on in the final `sdkconfig`
 7. Calls `create_release.py` to package the release ZIP

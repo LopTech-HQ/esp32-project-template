@@ -89,7 +89,8 @@ chmod 600 keys/secure_boot_signing_key.pem
 ./scripts/build_release.sh --type dev --name my-feature-test
 ```
 
-Output ZIP is placed in `release/`. The script builds in `build_release/` and never touches `build/`.
+Output ZIP is placed in `release/`. The script builds in `build_release/` (release) or `build_dev/` (dev)
+and never touches `build/`.
 
 ---
 

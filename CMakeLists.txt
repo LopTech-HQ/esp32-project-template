@@ -7,8 +7,8 @@ cmake_minimum_required(VERSION 3.16)
 #   sdkconfig.test                                -D TEST=ON: the firmware with its test hooks on
 #   tests/e2e/suites/<name>/sdkconfig.suite       -D SUITE=<name>: an e2e suite's overlay
 #   sdkconfig.release                             -D PROJECT_RELEASE_BUILD=ON, never with TEST or SUITE
-# Build folders: build/ (dev), build_test/ (test), build_release/ (release), plus _<board> for a board other
-# than the default. Each keeps its own sdkconfig.
+# Build folders: build/ (dev), build_test/ (test), build_release/ (release), build_dev/ (dev package from
+# scripts/build_release.sh), plus _<board> for a board other than the default. Each keeps its own sdkconfig.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/sdkconfig_layers.cmake")
 sdkconfig_layers_begin()
 

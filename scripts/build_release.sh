@@ -25,9 +25,9 @@
 # After the build this script checks the final sdkconfig once more and fails, before packaging, if any
 # CONFIG_TEST_HOOK_* option is on.
 #
-# Build directory: build_release/ by default, build_release_<board>/ for a board other than the default, with
-# its own sdkconfig inside it. The directory is deleted and configured fresh on every run. This script never
-# touches build/, so nothing from a release leaks into later dev builds.
+# Build directory: build_release/ for a release, build_dev/ for a dev package, plus _<board> for a board
+# other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh
+# on every run. This script never touches build/, so nothing from it leaks into later plain dev builds.
 #
 # Requirements:
 #   - ESP-IDF environment must be sourced (IDF_PATH set)
@@ -51,7 +51,7 @@ echo "Detected project root: $TOP_DIR"
 cd "$TOP_DIR"
 
 # Default values
-BUILD_DIR=""        # Empty = build_release, plus _<board> for a board other than the default
+BUILD_DIR=""        # Empty = build_release or build_dev by type, plus _<board> for another board
 BOARD=""            # Empty = the default board (boards/default.txt)
 SIGNING_KEY="$TOP_DIR/keys/secure_boot_signing_key.pem"
 RELEASE_TYPE="dev"  # Default to dev (safe default)
@@ -100,7 +100,11 @@ if [[ ! -f "$TOP_DIR/boards/$BOARD.defaults" ]]; then
   exit 1
 fi
 if [[ -z "$BUILD_DIR" ]]; then
-  BUILD_DIR="$TOP_DIR/build_release"
+  if [[ "$RELEASE_TYPE" == "release" ]]; then
+    BUILD_DIR="$TOP_DIR/build_release"
+  else
+    BUILD_DIR="$TOP_DIR/build_dev"
+  fi
   if [[ "$BOARD" != "$DEFAULT_BOARD" ]]; then
     BUILD_DIR="${BUILD_DIR}_$BOARD"
   fi

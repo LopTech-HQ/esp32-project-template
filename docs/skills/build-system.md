@@ -164,6 +164,7 @@ share one:
 | Dev | `build/` | `idf.py build` |
 | Test | `build_test/` | `idf.py -B build_test -D TEST=ON build` |
 | Release | `build_release/` | `./scripts/build_release.sh --type release` |
+| Dev package (ZIP) | `build_dev/` | `./scripts/build_release.sh --type dev` |
 
 A board other than the default appends `_<board>`: `idf.py -B build_<board> -D BOARD=<board> build`. The
 switches stay in each folder's CMake cache, so later builds in that folder keep the variant. `build/` belongs
@@ -177,7 +178,7 @@ the folder to start over.
 
 The release build goes through `build_release.sh`, which deletes `build_release/` and configures it fresh,
 with `-D PROJECT_RELEASE_BUILD=ON` and the version (`--board <name>` for another board). Its dev packages
-(`--type dev`) use the same folder, also emptied first:
+(`--type dev`) build the same way in `build_dev/`:
 
 ```bash
 # Dev: version comes from version.txt as <version>-dev+<git sha> (top-level CMakeLists.txt)

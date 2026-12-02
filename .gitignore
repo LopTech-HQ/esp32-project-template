@@ -284,7 +284,7 @@ spiffs_image/*
 
 # Default release directory
 release/*
-# Build folders per variant and board: build_test/, build_release/, build_<board>/ ...
+# Build folders per variant and board: build_test/, build_release/, build_dev/, build_<board>/ ...
 build_*/
 
 # Default directory for signing and encryption keys
