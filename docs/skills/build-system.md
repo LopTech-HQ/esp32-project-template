@@ -125,45 +125,163 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="custom_partitions.csv"
 
 ## sdkconfig Layering
 
-Two config layers are merged at build time:
+The top-level `CMakeLists.txt` assembles the configuration from overlay files before ESP-IDF's `project.cmake`
+runs (shared code: `cmake/sdkconfig_layers.cmake`). This list of files is the overlay chain; later files win:
 
-| File | Purpose |
-|---|---|
-| `sdkconfig.defaults` | Base config: flash size, PSRAM, partition table, core dump |
-| `sdkconfig.release` | Release overlay: optimization, secure boot, flash encryption, watchdogs |
+| File | Applied | Holds |
+|---|---|---|
+| `sdkconfig.defaults` | Every build | Partition table, core dump, main task stack, watchdogs |
+| `boards/<board>.defaults` | Every build (`-D BOARD=<name>`, else `boards/default.txt`) | Chip, flash size, PSRAM |
+| `sdkconfig.test` | Test builds (`-D TEST=ON`) | Test hooks on, for e2e and fault injection |
+| `tests/e2e/suites/<name>/sdkconfig.suite` | `-D SUITE=<name>` | One e2e suite's settings |
+| `sdkconfig.release` | Release builds (`-D PROJECT_RELEASE_BUILD=ON`) | Optimization, logging, secure boot, flash encryption, hooks off |
 
-Dev build (default): only `sdkconfig.defaults` is applied.
-Release build: `sdkconfig.defaults` + `sdkconfig.release` merged.
+- **Dev**: defaults, board. **Test**: defaults, board, `sdkconfig.test`, then the suite overlay if any.
+  **Release**: defaults, board, `sdkconfig.release`.
+- A release configure with `-D TEST=ON` or `-D SUITE=` fails. So does a hand-made `SDKCONFIG_DEFAULTS` (`-D`
+  or environment), in this project and in the on-target test app: the switches are the only way in.
+- The on-target test app (`tests/esp32/`) has its own chain: defaults, board, `tests/esp32/sdkconfig.test`. It
+  refuses `-D PROJECT_RELEASE_BUILD=ON`.
 
-This is how `build_release.sh` controls it, always in `build_release/` with the `sdkconfig` inside it, so a
-release never changes `build/` or the root `sdkconfig`:
+### Boards
+
+A board file holds what belongs to the hardware: `CONFIG_IDF_TARGET`, the flash size and the PSRAM block.
+`boards/esp32s3-n16r8.defaults` (16 MB flash, 8 MB octal PSRAM) is the default, named in `boards/default.txt`.
+The partition table stays in `sdkconfig.defaults`; a board with another flash size overrides it in its own
+file.
+
+CMake takes the build target from the board file. An `IDF_TARGET` from the environment, from
+`idf.py set-target` or from an IDE that differs from the board's chip fails the configure. To build for
+another chip, add `boards/<name>.defaults` and pass `-D BOARD=<name>`.
+
+### Build folders
+
+Every build writes its configuration to `<build dir>/sdkconfig`, never to the project root, so variants never
+share one:
+
+| Variant | Folder | Command |
+|---|---|---|
+| Dev | `build/` | `idf.py build` |
+| Test | `build_test/` | `idf.py -B build_test -D TEST=ON build` |
+| Release | `build_release/` | `./scripts/build_release.sh --type release` |
+| Dev package (ZIP) | `build_dev/` | `./scripts/build_release.sh --type dev` |
+
+A board other than the default appends `_<board>`: `idf.py -B build_<board> -D BOARD=<board> build`. The
+switches stay in each folder's CMake cache, so later builds in that folder keep the variant. `build/` belongs
+to the plain `idf.py build` and the IDE: configuring any other variant there fails and names the right folder.
+
+A build folder keeps one variant. Next to `<build dir>/sdkconfig`, `sdkconfig.chain` records the overlay chain
+it was generated from, and a configure that asks for another chain fails. This matters because idf.py deletes
+the CMake cache after any failed configure: without the record, the next plain `idf.py -B build_release build`
+would quietly configure a dev build on top of the release sdkconfig. Pass the same switches again, or delete
+the folder to start over.
+
+The release build goes through `build_release.sh`, which deletes `build_release/` and configures it fresh,
+with `-D PROJECT_RELEASE_BUILD=ON` and the version (`--board <name>` for another board). Its dev packages
+(`--type dev`) build the same way in `build_dev/`:
+
 ```bash
 # Dev: version comes from version.txt as <version>-dev+<git sha> (top-level CMakeLists.txt)
-idf.py -B build_release -D SDKCONFIG=build_release/sdkconfig build
+./scripts/build_release.sh --type dev
 
 # Release: only after scripts/check_release_version.py passes
-idf.py -B build_release -D SDKCONFIG=build_release/sdkconfig \
-    -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" -D PROJECT_VER="<version>" build
+./scripts/build_release.sh --type release
 ```
 
 Never pass `-D PROJECT_VER` to a plain `idf.py build`: CMake caches it in `build/`, and every later build
 there reports that version. Versions and the release check: `docs/release_process.md`, "Versions and
 changelog".
 
-The generated `sdkconfig` is gitignored. Never commit it.
+Older versions of this template wrote `sdkconfig` to the project root. Delete one if it is still there:
+nothing uses it, but `idf.py` still reads it for its target check when a build folder is new. Never commit a
+generated `sdkconfig`. Do not run `idf.py save-defconfig`: it overwrites `sdkconfig.defaults` with the whole
+chain.
+
+### Test hooks
+
+`components/app_core/Kconfig.projbuild` has a "Test hooks" menu: `CONFIG_TEST_HOOK_FAULT_INJECTION`,
+`CONFIG_TEST_HOOK_TEST_COMMANDS` and `CONFIG_TEST_HOOK_VERBOSE_LOG`, all default `n`. `sdkconfig.test` turns
+them on, `sdkconfig.release` pins them off. Every hook is a bool. Wrap test-only code in them:
+
+```cpp
+#if CONFIG_TEST_HOOK_TEST_COMMANDS
+    registerTestCommands();
+#endif
+```
+
+A release build fails when any `CONFIG_TEST_HOOK_*` option is set (any `CONFIG_TEST_HOOK_...=` line): in CMake
+after the configuration is generated, and in `build_release.sh` after the build, before packaging. Give every
+new hook the `CONFIG_TEST_HOOK_` prefix so both checks catch it.
+
+---
+
+## Checking the sdkconfig
+
+ESP-IDF loads the overlay files first and then lets an existing `sdkconfig` override them. A value changed
+with menuconfig, by hand or by an IDE therefore stays in `<build dir>/sdkconfig`, and so does an old value
+after an overlay file changes. To catch that, CMake runs `scripts/check_sdkconfig.py` on every configure. It
+regenerates a clean configuration from the same chain with ESP-IDF's own generator, in a temp folder, and
+compares:
+
+- **Drift**: a key whose value in `<build dir>/sdkconfig` differs from the clean configuration, with the value
+  found and the value the chain gives.
+- **UNRESOLVED**: a key an overlay file sets that does not take effect, judged against the chain up to that
+  file: an unmet dependency, or an option this ESP-IDF does not have (a typo, a removed option), even one
+  pinned to `n`. A later overlay may still override it.
+- **Board**: the chip and the flash size, compared with the board file itself, so neither menuconfig nor a
+  later overlay can change them.
+
+Editing an overlay file reruns CMake and the check (the chain files are in `CMAKE_CONFIGURE_DEPENDS`).
+
+| Build | Drift or UNRESOLVED | Chip or flash size differs from the board file |
+|---|---|---|
+| Dev, test | One `WARNING` line per key; the build continues | Fails |
+| Release, and any build with `CI` set | Fails | Fails |
+
+Dev builds only warn, so menuconfig still works for a quick experiment:
+
+```
+WARNING: sdkconfig drift: CONFIG_FREERTOS_HZ is 1000, the overlay chain gives 100
+```
+
+To clear the warning, either:
+
+- delete `<build dir>/sdkconfig` (for example `build/sdkconfig`) and build again, which goes back to the
+  chain; or
+- move the value into the overlay file it belongs to, with the maintainer's OK, and then delete
+  `<build dir>/sdkconfig`.
+
+Release builds fail on drift because a release must be exactly what the committed files describe; a value
+from someone's menuconfig session must never reach a signed image. `build_release.sh` starts each release from
+an empty folder, so a release only drifts when something edits the configuration during the build. There is
+no committed snapshot of the generated `sdkconfig`: every ESP-IDF update would turn it into a noisy diff.
+
+`scripts/check_variants.sh` configures dev, test and release one after another, then each alone in a fresh
+folder, and fails unless each variant comes out the same both ways (it runs with `CI=1`, so any drift or
+UNRESOLVED key also fails it).
 
 ---
 
 ## Building the Project
 
 ```bash
-idf.py build                     # Dev build
-idf.py -p /dev/ttyACM0 flash    # Flash to device
-idf.py -p /dev/ttyACM0 monitor  # Serial monitor
-idf.py fullclean                 # Clean everything
+idf.py build                                  # Dev build in build/
+idf.py -B build_test -D TEST=ON build         # Test build (test hooks on) in build_test/
+idf.py -p /dev/ttyACM0 flash                  # Flash to device
+idf.py -p /dev/ttyACM0 monitor                # Serial monitor
+idf.py fullclean                              # Clean everything
 ```
 
-Via VS Code: use the ESP-IDF extension tasks defined in `.vscode/tasks.json`.
+Via VS Code: use the ESP-IDF extension tasks defined in `.vscode/tasks.json`. The dev container points the
+extension at `build/sdkconfig` (`idf.sdkconfigFilePath`).
+
+### clangd
+
+`.clangd` reads `build/compile_commands.json` from a dev build and removes the GCC-only flags clangd rejects
+(`-mdisable-hardware-atomics`, `-fstrict-volatile-bitfields`, `-fno-tree-switch-conversion`,
+`-fno-shrink-wrap`). Run `idf.py build` (or `idf.py reconfigure`) once before opening the project. To find the
+standard library headers, start clangd with
+`--query-driver=/opt/esp/tools/xtensa-esp-elf/**/bin/xtensa-esp32s3-elf-*` (in VS Code: `clangd.arguments`).
 
 ---
 

@@ -5,28 +5,23 @@ cmake_minimum_required(VERSION 3.16)
 
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../components")
 
-# Production defaults, then the test overlay last. A caller can replace the production part of the chain
-# with -D SDKCONFIG_DEFAULTS=... or the SDKCONFIG_DEFAULTS environment variable (relative paths resolve from
-# this directory); the test overlay is still appended.
-if(DEFINED SDKCONFIG_DEFAULTS)
-    set(BASE_DEFAULTS ${SDKCONFIG_DEFAULTS})
-elseif(DEFINED ENV{SDKCONFIG_DEFAULTS})
-    set(BASE_DEFAULTS $ENV{SDKCONFIG_DEFAULTS})
-else()
-    set(BASE_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/../../sdkconfig.defaults")
-endif()
+# sdkconfig chain: the production sdkconfig.defaults, then the board file (-D BOARD=<name>, else the default
+# board), then the test overlay last. The build folder keeps its own sdkconfig, so deleting it also resets the
+# configuration (cmake/sdkconfig_layers.cmake).
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/sdkconfig_layers.cmake")
+sdkconfig_layers_begin()
 
 # Test images never carry release settings (secure boot, flash encryption).
-if("${BASE_DEFAULTS}" MATCHES "sdkconfig\\.release")
-    message(FATAL_ERROR "The on-target test app never uses the release overlay (sdkconfig.release).")
+if(PROJECT_RELEASE_BUILD)
+    sdkconfig_layers_fail("The on-target test app never uses the release overlay (sdkconfig.release)."
+        UNSET PROJECT_RELEASE_BUILD)
 endif()
 
-set(SDKCONFIG_DEFAULTS ${BASE_DEFAULTS} "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.test")
-
-# Keep the generated sdkconfig in the build directory, so deleting build/ also resets the configuration.
-if(NOT DEFINED SDKCONFIG)
-    set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig")
-endif()
+set(SDKCONFIG_DEFAULTS
+    "${SDKCONFIG_LAYERS_ROOT}/sdkconfig.defaults"
+    "${SDKCONFIG_BOARD_FILE}"
+    "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.test")
+sdkconfig_layers_stamp()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
@@ -35,3 +30,5 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(MINIMAL_BUILD ON)
 
 project(on_target_tests)
+
+sdkconfig_layers_check()

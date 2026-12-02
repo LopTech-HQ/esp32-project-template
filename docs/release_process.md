@@ -9,8 +9,9 @@ build types are supported:
 - **Release build** - Secure Boot V2 + flash encryption enabled. For production devices.
 
 Both local and CI builds use the same `build_release.sh` script, producing identical output. The script builds
-in `build_release/` with its own `sdkconfig` inside it, so it never changes `build/` or the root `sdkconfig`
-that a plain `idf.py build` uses.
+in `build_release/` (release) or `build_dev/` (dev), with its own `sdkconfig` inside it, so it never
+changes `build/`, the folder a plain `idf.py build` uses. How the configuration is layered:
+`docs/skills/build-system.md`, "sdkconfig Layering".
 
 ---
 
@@ -73,7 +74,7 @@ yanked number is never reused.
 ./scripts/build_release.sh --type dev --name my-build   # Custom ZIP name; the image still reports -dev+<sha>
 ```
 
-This uses `sdkconfig.defaults` only. Output ZIP is in `release/`.
+This uses `sdkconfig.defaults` and the board file. Output ZIP is in `release/`.
 
 ### Release Build (Secure Boot + Encryption)
 
@@ -93,8 +94,11 @@ Then, on a commit tagged as described in [Versions and changelog](#versions-and-
 ./scripts/build_release.sh --type release
 ```
 
-This uses `sdkconfig.defaults` + `sdkconfig.release` overlay (enables Secure Boot V2, flash encryption).
-Output ZIP is `release/<ProjectName>_v<version>.zip`.
+This uses `sdkconfig.defaults`, the board file and the `sdkconfig.release` overlay (enables Secure Boot V2,
+flash encryption, turns every test hook off). CMake fails the build if the generated configuration drifts
+from those files or has a test hook on, and the script checks the hooks again before packaging. Output ZIP is
+`release/<ProjectName>_v<version>.zip`. For a board other than the default, add `--board <name>`; it builds in
+`build_release_<name>/`.
 
 > **Note:** The signing key is **never committed to the repo**. The `keys/` directory is gitignored.
 
@@ -243,9 +247,10 @@ Steps:
 1. Detects ESP-IDF project root
 2. Runs the release check (release builds only)
 3. Validates signing key (release builds only)
-4. Cleans `build_release/` (never `build/` or the root `sdkconfig`)
-5. Builds with appropriate config overlay
-6. Calls `create_release.py` to package the release ZIP
+4. Cleans `build_release/` or `build_dev/` (never `build/`)
+5. Builds with the overlay chain for the build type and board (`--board`)
+6. Fails if any `CONFIG_TEST_HOOK_*` option is on in the final `sdkconfig`
+7. Calls `create_release.py` to package the release ZIP
 
 ### `check_release_version.py`
 

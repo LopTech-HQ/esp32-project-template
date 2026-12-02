@@ -7,3 +7,28 @@ menu "Project Configuration"
             The name of the hardware platform the application is running on.
 
 endmenu
+
+# Switches for test-only code. All default to n; the root sdkconfig.test turns them on (-D TEST=ON) and
+# sdkconfig.release pins them off. Keep the CONFIG_TEST_HOOK_ prefix on every new hook: a release build fails
+# when any option with that prefix is on. Every hook is a bool.
+menu "Test hooks"
+
+    config TEST_HOOK_FAULT_INJECTION
+        bool "Fault injection"
+        default n
+        help
+            Compile in the fault-injection points that e2e tests use to force errors. Test builds only.
+
+    config TEST_HOOK_TEST_COMMANDS
+        bool "Test commands"
+        default n
+        help
+            Compile in the commands that only tests send to the device. Test builds only.
+
+    config TEST_HOOK_VERBOSE_LOG
+        bool "Verbose test logging"
+        default n
+        help
+            Compile in the extra log lines that tests read to follow the firmware. Test builds only.
+
+endmenu

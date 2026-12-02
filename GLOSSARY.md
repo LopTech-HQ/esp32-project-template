@@ -21,7 +21,26 @@ overlay (secure boot, flash encryption). The only build whose image reports a pl
 production build, prod build
 
 **Dev build**: Any firmware build that is not a release build. Its image reports `<version>-dev+<git sha>`.
-_Avoid_: debug build, test build
+_Avoid_: debug build
+
+**Test build**: A dev build of the production firmware with the root `sdkconfig.test` (`-D TEST=ON`), so its
+test hooks are on. Built in `build_test/` for e2e tests and fault injection. Not the on-target test app.
+_Avoid_: debug build
 
 **Release check**: `scripts/check_release_version.py`, which refuses a release unless the tag on HEAD,
 `version.txt` and `CHANGELOG.md` agree. _Avoid_: release gate
+
+## Configuration
+
+**Overlay chain**: The ordered list of sdkconfig files a build is generated from: `sdkconfig.defaults`, the
+board file, then `sdkconfig.test` and a suite overlay, or `sdkconfig.release`. A later file wins. _Avoid_:
+config stack, sdkconfig layers
+
+**Board file**: `boards/<board>.defaults`, the overlay that holds the chip, the flash size and the PSRAM
+settings of one hardware board. _Avoid_: target file, hardware config
+
+**Test hook**: A `CONFIG_TEST_HOOK_*` option that compiles test-only code into the firmware. Off by default,
+on in a test build, and a release build fails when one is on. _Avoid_: debug flag, test flag
+
+**Drift**: A difference between a build folder's `sdkconfig` and a clean config generated from its overlay
+chain, such as a value changed in menuconfig. _Avoid_: config mismatch
