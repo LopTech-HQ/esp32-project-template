@@ -104,11 +104,16 @@ The default partition table is `custom_partitions.csv` — a 16MB OTA layout:
 nvs,      data, nvs,     ,        24K,
 otadata,  data, ota,     ,        8K,
 phy_init, data, phy,     ,        4K,
+nvs_keys, data, nvs_keys,,        4K,  encrypted
 ota_0,    app,  ota_0,   0x20000, 4M,
-ota_1,    app,  ota_1,   ,        4M,
-storage,  data, spiffs,  ,        7M,
-coredump, data, coredump,,        64K,
+ota_1,    app,  ota_1,   0x420000, 4M,
+storage,  data, spiffs,  0x820000, 7M,
+coredump, data, coredump,0xF20000, 64K,
 ```
+
+`nvs_keys` holds the NVS encryption keys. It stays unused until `CONFIG_NVS_ENCRYPTION` is turned on in
+`sdkconfig.release`, and it sits in the free space below `ota_0`, so turning encryption on later does not move
+any partition.
 
 Configured in `sdkconfig.defaults`:
 ```

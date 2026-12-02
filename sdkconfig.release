@@ -37,7 +37,9 @@ CONFIG_SECURE_FLASH_CHECK_ENC_EN_IN_APP=y
 CONFIG_SECURE_ROM_DL_MODE_ENABLED=y
 CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=y
 
-CONFIG_NVS_ENCRYPTION=n # Can be enabled in future
+# NVS encryption is off for now. The partition table already has the encrypted nvs_keys partition it
+# needs, so turning it on later does not change the flash layout.
+CONFIG_NVS_ENCRYPTION=n
 
 # Disable GDB Stub & Debug Features
 CONFIG_ESP_GDBSTUB_ENABLED=n
