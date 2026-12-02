@@ -5,7 +5,7 @@
 #   ./scripts/run_all_tests.sh --all      # All tiers
 #   ./scripts/run_all_tests.sh --host     # Host unit tests only (no hardware)
 #   ./scripts/run_all_tests.sh --esp32    # On-target tests only
-#   ./scripts/run_all_tests.sh --e2e      # E2E tests only
+#   ./scripts/run_all_tests.sh --e2e      # E2E suites on a board (tests/e2e/run_e2e.sh all)
 #   ./scripts/run_all_tests.sh --scripts  # Tests for the Python scripts under scripts/ (no hardware)
 
 set -o pipefail
@@ -70,7 +70,7 @@ if [[ "${RUN_ESP32}" == true ]]; then
 fi
 
 if [[ "${RUN_E2E}" == true ]]; then
-    run_suite "E2E Tests" "cd ${ROOT_DIR}/tests/e2e && pytest --target esp32s3"
+    run_suite "E2E Tests" "${ROOT_DIR}/tests/e2e/run_e2e.sh all"
 fi
 
 if [[ "${RUN_SCRIPTS}" == true ]]; then

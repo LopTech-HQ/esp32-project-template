@@ -27,13 +27,14 @@ Without `--port` or `ESPPORT`, the runner uses the only ESP device connected. Wi
 terminal and fails elsewhere. On a panic it prints the decoded backtrace. Decode any saved serial log with
 `./scripts/decode_backtrace.py <elf> <log>`.
 
-## Tier 3: E2E / Integration Tests (`tests/e2e/`)
+## Tier 3: E2E Tests (`tests/e2e/`)
 
-Require a flashed ESP32 and the full hardware setup. The verification approach depends on the project's
-external interfaces (serial output, HTTP, BLE, UART, etc.).
+Suites in `tests/e2e/suites/`, each with its own firmware images. `run_e2e.sh` builds them and runs the tests
+on a board, or in the dev container's QEMU for suites marked `qemu`. Needs an ESP-IDF environment.
 
 ```bash
-cd tests/e2e && pytest --target esp32s3
+./tests/e2e/run_e2e.sh example            # build, flash and run on the board
+./tests/e2e/run_e2e.sh all --qemu         # every suite in QEMU; board-only suites are skipped
 ```
 
 ## Run All
@@ -42,5 +43,5 @@ cd tests/e2e && pytest --target esp32s3
 ./scripts/run_all_tests.sh --all      # All tiers
 ./scripts/run_all_tests.sh --host     # Host only (CI-safe, no hardware)
 ./scripts/run_all_tests.sh --esp32    # On-target only
-./scripts/run_all_tests.sh --e2e      # E2E only
+./scripts/run_all_tests.sh --e2e      # E2E suites on a board
 ```

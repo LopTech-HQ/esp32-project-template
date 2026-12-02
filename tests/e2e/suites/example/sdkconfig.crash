@@ -1,0 +1,7 @@
+# The example suite's "crash" image, applied after sdkconfig.suite (-D SUITE_IMAGE=crash). Tests pick it with
+# @pytest.mark.image("crash").
+CONFIG_TEST_HOOK_CRASH_AT_BOOT=y
+
+# Halt after the panic instead of rebooting. Without this the image crashes on every boot and rewrites the
+# core dump each time, so a read can catch it half-erased.
+CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT=y
