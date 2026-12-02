@@ -34,8 +34,6 @@
         "idf.gitPath": "/usr/bin/git",
         "idf.adapterTargetName": "esp32s3",
         "idf.port": "/dev/ttyACM0",
-        // In multi-root workspaces, set the project directory for ESP-IDF extension
-        "idf.projectDir": "${workspaceFolder}/code/esp32",
         // General settings
         "files.autoSave": "onFocusChange",
         "files.insertFinalNewline": true,
