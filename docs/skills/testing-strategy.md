@@ -10,7 +10,7 @@ every new component. This document describes each tier, when to use it, and the 
 ```
 Tier 1: Host Tests       Fast, no hardware, no ESP-IDF — run on every commit
 Tier 2: On-Target Tests  Require ESP32 hardware — run before releases
-Tier 3: E2E Tests        Require full hardware setup — run before releases
+Tier 3: E2E Tests        Board, or QEMU for some suites — run before releases
 ```
 
 Each tier increases confidence but also cost (time, hardware). The goal is to:
@@ -222,87 +222,114 @@ any saved serial log too, and picks the Xtensa or RISC-V `addr2line` from the EL
 
 ---
 
-## Tier 3: E2E / Integration Tests
+## Tier 3: E2E Tests
 
 **Location**: `tests/e2e/`
-**Framework**: pytest + pytest-embedded
-**Hardware required**: Full hardware setup with the device flashed
+**Framework**: pytest + pytest-embedded (the version ESP-IDF pins, with its QEMU backend)
+**Hardware required**: a board, or none in the dev container's QEMU for suites marked `qemu`
 
-E2E tests exercise the firmware through its **real external interfaces** — whatever those are for the
-specific project. The verification strategy is not fixed:
+E2E tests exercise the production firmware through its **real external interfaces**: serial output, and
+whatever else the project has (HTTP, BLE, UART commands). They run the firmware with its test hooks on (the
+root `sdkconfig.test`, see `build-system.md`, "Test hooks").
 
 | Project type | E2E verification approach |
 |---|---|
 | HTTP REST API device | Send HTTP requests, parse JSON responses |
 | BLE device | Use `bleak` library to connect, send commands, read characteristics |
 | UART command device | Send/receive over serial (`dut.write_line()`, `dut.expect()`) |
-| Autonomous device | Parse serial log output (`dut.expect(pattern)`) |
+| Autonomous device | Parse serial log output (`expect_in_order`, `dut.expect()`) |
 | GPIO-triggered device | Monitor GPIO states, trigger inputs |
 
-The base `conftest.py` provides the device-under-test via pytest-embedded serial. Each project adds its own
-protocol-specific fixtures on top.
+### Suites and images
 
-### Base conftest.py Pattern
+Each suite is a folder in `tests/e2e/suites/`:
 
-```python
-# tests/e2e/conftest.py
-import pytest
-
-@pytest.fixture(scope="session")
-def build_firmware(request):
-    """Build firmware before running E2E tests."""
-    import subprocess
-    subprocess.run(["idf.py", "build"], check=True)
-
-@pytest.fixture
-def dut(request):
-    """Device under test via pytest-embedded serial connection."""
-    # pytest-embedded provides the `dut` fixture automatically when configured
-    # in pytest.ini. This fixture exists to document the dependency.
-    return request.getfixturevalue("dut")
 ```
+tests/e2e/suites/example/
+    test_example.py     # the tests
+    sdkconfig.suite     # overlay for every image of the suite (required, may set nothing)
+    sdkconfig.crash     # optional: one extra image, "crash"
+```
+
+- The **default image** is built from `sdkconfig.defaults`, the board file, `sdkconfig.test` and
+  `sdkconfig.suite`. Each `sdkconfig.<image>` adds one more image on top (`-D SUITE_IMAGE=<image>`).
+- Prefer one image and switch behaviour at runtime through test commands (`CONFIG_TEST_HOOK_TEST_COMMANDS`).
+  Add an image only for what cannot change at runtime: a compile-time fault, OTA's second version, a crash at
+  boot.
+- Images build in `build_e2e/<board>/<suite>/<image>/`, from their overlay chain every time.
+- A test picks its image with `@pytest.mark.image("<image>")`; without it, the default image. That image is
+  flashed (or booted in QEMU) for the test. `image_path("<image>")` gives another image's app binary without
+  flashing it, for example to serve it as an OTA update.
+- `example` boots to App and checks a crash at boot leaves a core dump. `psram` is board only. Copy `example`
+  to start a suite.
+
+### Board or QEMU
+
+- A suite runs in QEMU only when its test modules carry `pytestmark = pytest.mark.qemu`. Without it, QEMU
+  skips the suite and says why. Mark a suite `qemu` only when it needs no radio, sensor or other real
+  peripheral: boot, crash and core dump, OTA rollback, NVS.
+- QEMU is the board `boards/esp32s3-qemu.defaults`: the default chip and flash, PSRAM off (QEMU 9.2.2 does not
+  boot octal PSRAM).
+- The template's `main.cpp` boots in QEMU as it is. A product whose `main.cpp` starts Wi-Fi or sensors at
+  boot needs fakes behind the same interfaces before its firmware boots in QEMU: add a QEMU board file, a
+  `CONFIG_` option it sets, and wire the fakes in `main.cpp` under that option. Add them only when a QEMU
+  suite is worth it.
+
+### Helpers and guards
+
+`tests/e2e/e2e_helpers.py` and `tests/e2e/conftest.py`:
+
+- `expect_in_order(dut, markers, timeout)` waits for each marker (exact text or a compiled regex) in turn,
+  each wait with its own deadline. Out of order or missing, the test fails with the expected order, the order
+  seen in the log and the missing markers.
+- A panic (Guru Meditation, `abort()`, failed assert, stack overflow, heap corruption) fails a test unless it
+  is marked `expect_crash`. The decoded core dump is saved as `coredump.txt` in the test's log folder.
+- `read_coredump(dut)` reads the core dump from flash (over the serial port on a board, from QEMU's flash
+  image in QEMU), decodes it against the ELF and returns the text.
+- Device tests are off unless `E2E_TARGET` is `board` or `qemu`; plain `pytest` skips them and says why.
+- A device run where zero tests passed fails, also when every test was skipped or deselected.
+- Each test's serial log is saved in `build_e2e/<board>/logs/`.
 
 ### E2E Test Pattern
 
 ```python
-# test_my_feature.py
+# tests/e2e/suites/my_suite/test_my_suite.py
 import pytest
 
-@pytest.mark.esp32s3
-def test_boot_message(dut):
-    """Verify device logs expected boot message."""
-    dut.expect("Application running", timeout=10)
+from e2e_helpers import expect_in_order, read_coredump
 
-@pytest.mark.esp32s3
-def test_sensor_reading(dut):
-    """Verify device logs sensor readings periodically."""
-    dut.expect(r"Temperature: \d+\.\d+ C", timeout=30)
+pytestmark = pytest.mark.qemu  # only if the suite needs no real peripheral
 
-@pytest.mark.esp32s3
-def test_uart_command_response(dut):
-    """Verify device responds to UART command."""
-    dut.write_line("GET_STATUS")
-    dut.expect("STATUS:OK", timeout=5)
+
+def test_boots(dut):
+    expect_in_order(dut, ["main_task: Calling app_main()", "App: Application running."], timeout=15)
+
+
+@pytest.mark.image("crash")
+@pytest.mark.expect_crash
+def test_crash_leaves_a_core_dump(dut):
+    expect_in_order(dut, ["abort() was called", "Core dump has been saved to flash."], timeout=15)
+    assert "testHookCrashAtBoot" in read_coredump(dut)
 ```
 
-### Adding Project-Specific Fixtures
-
-If your project has HTTP, BLE, or another protocol, add fixture files alongside `conftest.py`:
-
-```python
-# fixtures/http_client.py — for HTTP REST API projects
-import pytest, requests
-
-@pytest.fixture
-def http_client(esp32_ip):
-    return requests.Session()
-```
+Project-specific fixtures (an HTTP client, a BLE client) go in `tests/e2e/conftest.py` or a suite's own
+`conftest.py`.
 
 ### Running E2E Tests
 
+Needs an ESP-IDF environment (`export.sh` sourced, or the dev container).
+
 ```bash
-cd tests/e2e && pytest --target esp32s3 -m esp32s3
+./tests/e2e/run_e2e.sh example                 # build, flash and run on the board
+./tests/e2e/run_e2e.sh example --qemu          # in QEMU, no board
+./tests/e2e/run_e2e.sh all --qemu              # every suite; board-only suites are skipped
+./tests/e2e/run_e2e.sh example -- -k boots     # pass arguments to pytest
 ```
+
+- **Port**: `--port`, else `ESPPORT`, else the only ESP board connected (the on-target runner's rule).
+- `all` builds every suite and runs them in one pytest run. A suite whose build fails is reported and left
+  out, and the run fails.
+- Exit code 0 only when every build succeeded and pytest passed with at least one passed test.
 
 ---
 
@@ -312,5 +339,5 @@ cd tests/e2e && pytest --target esp32s3 -m esp32s3
 ./scripts/run_all_tests.sh --all     # Host + on-target + E2E
 ./scripts/run_all_tests.sh --host    # Host only (no hardware needed)
 ./scripts/run_all_tests.sh --esp32   # On-target only
-./scripts/run_all_tests.sh --e2e     # E2E only
+./scripts/run_all_tests.sh --e2e     # E2E suites on a board (tests/e2e/run_e2e.sh all)
 ```

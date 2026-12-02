@@ -134,9 +134,11 @@ runs (shared code: `cmake/sdkconfig_layers.cmake`). This list of files is the ov
 | `boards/<board>.defaults` | Every build (`-D BOARD=<name>`, else `boards/default.txt`) | Chip, flash size, PSRAM |
 | `sdkconfig.test` | Test builds (`-D TEST=ON`) | Test hooks on, for e2e and fault injection |
 | `tests/e2e/suites/<name>/sdkconfig.suite` | `-D SUITE=<name>` | One e2e suite's settings |
+| `tests/e2e/suites/<name>/sdkconfig.<image>` | `-D SUITE_IMAGE=<image>`, with `-D SUITE=` | One extra image of that suite |
 | `sdkconfig.release` | Release builds (`-D PROJECT_RELEASE_BUILD=ON`) | Optimization, logging, secure boot, flash encryption, hooks off |
 
-- **Dev**: defaults, board. **Test**: defaults, board, `sdkconfig.test`, then the suite overlay if any.
+- **Dev**: defaults, board. **Test**: defaults, board, `sdkconfig.test`, then the suite and image overlays if
+  any (e2e images, built by `tests/e2e/run_e2e.sh`).
   **Release**: defaults, board, `sdkconfig.release`.
 - A release configure with `-D TEST=ON` or `-D SUITE=` fails. So does a hand-made `SDKCONFIG_DEFAULTS` (`-D`
   or environment), in this project and in the on-target test app: the switches are the only way in.
@@ -165,6 +167,7 @@ share one:
 | Test | `build_test/` | `idf.py -B build_test -D TEST=ON build` |
 | Release | `build_release/` | `./scripts/build_release.sh --type release` |
 | Dev package (ZIP) | `build_dev/` | `./scripts/build_release.sh --type dev` |
+| E2E suite image | `build_e2e/<board>/<suite>/<image>/` | `./tests/e2e/run_e2e.sh <suite> [--qemu]` |
 
 A board other than the default appends `_<board>`: `idf.py -B build_<board> -D BOARD=<board> build`. The
 switches stay in each folder's CMake cache, so later builds in that folder keep the variant. `build/` belongs

@@ -6,6 +6,7 @@ cmake_minimum_required(VERSION 3.16)
 #   sdkconfig.defaults, boards/<board>.defaults   every build (-D BOARD=<name>, else boards/default.txt)
 #   sdkconfig.test                                -D TEST=ON: the firmware with its test hooks on
 #   tests/e2e/suites/<name>/sdkconfig.suite       -D SUITE=<name>: an e2e suite's overlay
+#   tests/e2e/suites/<name>/sdkconfig.<image>     -D SUITE_IMAGE=<image>: one of the suite's extra images
 #   sdkconfig.release                             -D PROJECT_RELEASE_BUILD=ON, never with TEST or SUITE
 # Build folders: build/ (dev), build_test/ (test), build_release/ (release), build_dev/ (dev package from
 # scripts/build_release.sh), plus _<board> for a board other than the default. Each keeps its own sdkconfig.
@@ -29,6 +30,18 @@ if(DEFINED SUITE AND NOT "${SUITE}" STREQUAL "")
             UNSET SUITE)
     endif()
 endif()
+set(_project_suite_image "")
+if(DEFINED SUITE_IMAGE AND NOT "${SUITE_IMAGE}" STREQUAL "")
+    set(_project_suite_image "${SUITE_IMAGE}")
+    if(NOT _project_suite_image MATCHES "^[A-Za-z0-9_-]+$" OR _project_suite_image STREQUAL "suite")
+        sdkconfig_layers_fail("SUITE_IMAGE=${SUITE_IMAGE}: an image name has only letters, digits, '_' and "
+            "'-', and is not 'suite'." UNSET SUITE_IMAGE)
+    endif()
+    if(_project_suite STREQUAL "")
+        sdkconfig_layers_fail("SUITE_IMAGE=${SUITE_IMAGE} needs the suite it belongs to: -D SUITE=<suite>."
+            UNSET SUITE_IMAGE)
+    endif()
+endif()
 
 set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults" "${SDKCONFIG_BOARD_FILE}")
 if(PROJECT_RELEASE_BUILD)
@@ -49,6 +62,16 @@ else()
         endif()
         list(APPEND SDKCONFIG_DEFAULTS "${_suite_overlay}")
     endif()
+    if(NOT _project_suite_image STREQUAL "")
+        set(_image_overlay
+            "${CMAKE_CURRENT_LIST_DIR}/tests/e2e/suites/${_project_suite}/sdkconfig.${_project_suite_image}")
+        if(NOT EXISTS "${_image_overlay}")
+            sdkconfig_layers_fail("No overlay for image ${_project_suite_image} of suite ${_project_suite}: "
+                "tests/e2e/suites/${_project_suite}/sdkconfig.${_project_suite_image} does not exist."
+                UNSET SUITE_IMAGE)
+        endif()
+        list(APPEND SDKCONFIG_DEFAULTS "${_image_overlay}")
+    endif()
 endif()
 
 # build/ belongs to the plain `idf.py build` and the IDE: the dev build for the default board. Any other
@@ -62,6 +85,9 @@ endif()
 if(NOT _project_suite STREQUAL "")
     string(APPEND _variant_folder "_${_project_suite}")
 endif()
+if(NOT _project_suite_image STREQUAL "")
+    string(APPEND _variant_folder "_${_project_suite_image}")
+endif()
 if(NOT SDKCONFIG_BOARD STREQUAL SDKCONFIG_DEFAULT_BOARD)
     string(APPEND _variant_folder "_${SDKCONFIG_BOARD}")
 endif()
@@ -69,7 +95,7 @@ get_filename_component(_build_folder "${CMAKE_BINARY_DIR}" NAME)
 if(_build_folder STREQUAL "build" AND NOT _variant_folder STREQUAL "build")
     sdkconfig_layers_fail("build/ is the plain dev build folder for the default board. Configure this "
         "variant in its own folder: idf.py -B ${_variant_folder} ..."
-        UNSET BOARD TEST SUITE PROJECT_RELEASE_BUILD)
+        UNSET BOARD TEST SUITE SUITE_IMAGE PROJECT_RELEASE_BUILD)
 endif()
 sdkconfig_layers_stamp()
 

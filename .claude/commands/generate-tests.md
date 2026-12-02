@@ -23,7 +23,12 @@ For each component, generate `tests/host/<snake>_tests.cpp`:
 
 ## E2E Tests (if applicable)
 
-Generate `tests/e2e/test_<feature>.py`:
-- Serial log verification: `dut.expect(pattern, timeout=N)`
-- Protocol fixtures (HTTP/BLE/UART) added to `tests/e2e/conftest.py`
-- Markers added to `tests/e2e/pytest.ini`
+Add the tests to a suite, `tests/e2e/suites/<suite>/test_<feature>.py` (a new suite: copy
+`tests/e2e/suites/example/`, including its `sdkconfig.suite`). See `docs/skills/testing-strategy.md`, Tier 3.
+- Serial log verification: `expect_in_order(dut, markers, timeout=N)` from `e2e_helpers`, or
+  `dut.expect(pattern, timeout=N)`
+- `pytestmark = pytest.mark.qemu` only when the suite needs no radio, sensor or other real peripheral
+- An extra firmware image only for what cannot change at runtime: `sdkconfig.<image>` in the suite, picked
+  with `@pytest.mark.image("<image>")`
+- Protocol fixtures (HTTP/BLE/UART) added to `tests/e2e/conftest.py` or the suite's own `conftest.py`
+- Run with `./tests/e2e/run_e2e.sh <suite>` (`--qemu` for QEMU)

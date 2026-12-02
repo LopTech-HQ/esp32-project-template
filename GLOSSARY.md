@@ -14,6 +14,12 @@ summary over serial. _Avoid_: test project, aggregator, test firmware
 **E2E test**: A test of the whole production firmware image through its external interfaces, on the real flash
 layout or a deliberate variant of it. _Avoid_: system test, HIL test
 
+**E2E suite**: A folder in `tests/e2e/suites/` with its tests and overlays, run by `tests/e2e/run_e2e.sh`.
+Board only unless its tests carry the `qemu` marker. _Avoid_: test group
+
+**Suite image**: One firmware build of an e2e suite: the default image, or an extra one from
+`sdkconfig.<image>`. A test picks it with `@pytest.mark.image`. _Avoid_: variant, flavour
+
 ## Releases
 
 **Release build**: The image `build_release.sh --type release` builds from a tagged commit with the release

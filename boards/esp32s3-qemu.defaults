@@ -1,0 +1,8 @@
+# Board: Espressif's QEMU (qemu-system-xtensa -machine esp32s3), for e2e runs without a board
+# (tests/e2e/run_e2e.sh --qemu). The same chip and flash size as the default board, with PSRAM off: QEMU 9.2.2
+# does not boot with octal PSRAM. QEMU has no radio and no sensors, so only suites marked `qemu` run on it.
+CONFIG_IDF_TARGET="esp32s3"
+
+# Flash configuration
+CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

@@ -1,6 +1,9 @@
+#include <cstdlib>
 #include <memory>
 
 #include "app/app.hpp"
+
+#include "sdkconfig.h"
 
 // ─── Composition Root ─────────────────────────────────────────────────────────
 //
@@ -17,6 +20,18 @@
 // TODO: Replace with your actual component wiring.
 // ──────────────────────────────────────────────────────────────────────────────
 
+namespace
+{
+#if CONFIG_TEST_HOOK_CRASH_AT_BOOT
+// Test hook, e2e crash image only (sdkconfig.release pins it off): aborts from a named function, so the crash
+// test can find this name in the decoded core dump.
+[[noreturn]] __attribute__((noinline)) void testHookCrashAtBoot()
+{
+    std::abort();
+}
+#endif
+} // namespace
+
 extern "C" void app_main()
 {
     // TODO: Instantiate concrete ESP-IDF wrapper components, e.g.:
@@ -26,8 +41,13 @@ extern "C" void app_main()
     // TODO: Instantiate business-logic components with injected deps, e.g.:
     //   auto manager = std::make_shared<MyManager>(gpio, queue);
 
-    // TODO: Wire into App, e.g.:
-    //   auto app = std::make_unique<App>(manager);
-    //   app->init();
-    //   app->run();
+    // TODO: Pass the components into App, e.g. std::make_unique<App>(manager).
+    auto app = std::make_unique<App>();
+    app->init();
+
+#if CONFIG_TEST_HOOK_CRASH_AT_BOOT
+    testHookCrashAtBoot();
+#endif
+
+    app->run();
 }

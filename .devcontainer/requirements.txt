@@ -9,12 +9,13 @@ requests>=2.28.0
 pytest-html>=3.1.0
 pytest-timeout>=2.1.0
 
-# ESP-IDF pytest-embedded for E2E tests
-# Pinned to 1.x to stay compatible with ESP-IDF's esptool constraint (~=4.12.dev1).
-# The 2.x series requires esptool>=5.1 which conflicts with ESP-IDF v5.5.2.
-pytest-embedded>=1.5.0,<2.0.0
-pytest-embedded-serial-esp>=1.5.0,<2.0.0
-pytest-embedded-idf>=1.5.0,<2.0.0
+# pytest-embedded for the e2e suites (tests/e2e), with its QEMU backend. No versions here: the Dockerfile
+# installs this file with ESP-IDF's constraints file, which pins every pytest-embedded package to the version
+# this ESP-IDF supports (1.18.2 for v5.5.2, the last line that works with ESP-IDF's esptool 4.x).
+pytest-embedded
+pytest-embedded-serial-esp
+pytest-embedded-idf
+pytest-embedded-qemu
 
 # Logging
 colorlog>=6.7.0
