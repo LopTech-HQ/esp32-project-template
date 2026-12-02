@@ -1,0 +1,3 @@
+# Optional AWS Python packages. Installed only when the dev container is built
+# with INSTALL_AWS=true (see docs/cloud-key-storage-aws.md).
+boto3

@@ -22,7 +22,7 @@
 # Requirements:
 #   - ESP-IDF environment must be sourced (IDF_PATH set)
 #   - For release builds: signing key at keys/secure_boot_signing_key.pem
-#     (download from S3: aws s3 cp s3://<bucket>/keys/secure_boot_signing_key.pem keys/)
+#     (copied from its master copy, see docs/release_process.md "Signing Key Management")
 
 set -e  # Exit immediately if a command fails
 set -o pipefail  # Catch errors in piped commands
@@ -117,8 +117,8 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
   echo "Using signing key: $SIGNING_KEY"
   if [[ ! -f "$SIGNING_KEY" ]]; then
     echo "Signing key not found: $SIGNING_KEY"
-    echo "Download it from S3:"
-    echo "   aws s3 cp s3://<bucket>/keys/secure_boot_signing_key.pem keys/secure_boot_signing_key.pem"
+    echo "Copy it from the key's master copy to keys/secure_boot_signing_key.pem."
+    echo "See docs/release_process.md, \"Signing Key Management\"."
     exit 1
   fi
 fi

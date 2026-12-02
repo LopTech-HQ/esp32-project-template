@@ -11,7 +11,14 @@ Ask the user:
 2. Team GitHub usernames (for CODEOWNERS)
 3. ESP-IDF version (default: v5.5.2)
 4. Secure Boot + flash encryption needed?
-5. S3 bucket name for signing key?
+5. Where is the master copy of the signing key kept?
+   - **Default**: a password manager or encrypted offline storage. No cloud questions follow, and
+     `INSTALL_AWS` in `.devcontainer/devcontainer.json` stays `"false"`.
+   - **AWS S3** (opt-in): ask for the bucket name and its region. Then set `"INSTALL_AWS": "true"` under
+     `build.args` in `.devcontainer/devcontainer.json`, uncomment the `~/.aws` mount line there, and point the
+     user to `docs/cloud-key-storage-aws.md` for the login, bucket and access-rights steps.
+
+CI reads the key from the `SECURE_BOOT_SIGNING_KEY` GitHub secret in both cases.
 
 ## Files to Create / Update
 

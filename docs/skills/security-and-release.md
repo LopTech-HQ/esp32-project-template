@@ -44,29 +44,33 @@ Once flash encryption is enabled on a device, all future firmware must be flashe
 
 | Location | Purpose |
 |---|---|
-| **S3 bucket** | Source of truth — never deleted |
+| **Master copy** (password manager or encrypted offline storage) | Source of truth, never deleted |
 | **GitHub Secret** (`SECURE_BOOT_SIGNING_KEY`) | Base64-encoded for CI |
-| **Local** (`keys/secure_boot_signing_key.pem`) | Downloaded from S3, gitignored |
+| **Local** (`keys/secure_boot_signing_key.pem`) | Copied from the master copy for a local release build, gitignored |
 
-The `keys/` directory is gitignored. Never commit signing keys.
+The `keys/` directory is gitignored. Never commit signing keys. No cloud account is needed.
+
+Keeping the master copy in AWS S3 instead is an opt-in: `docs/cloud-key-storage-aws.md` turns on the AWS tools
+in the dev container and covers the bucket, access rights and every command.
 
 ### Generating a New Key
 
 ```bash
 espsecure.py generate_signing_key --version 2 keys/secure_boot_signing_key.pem
 
-# Upload to S3
-aws s3 cp keys/secure_boot_signing_key.pem s3://<bucket>/keys/secure_boot_signing_key.pem --sse AES256
+# Store the master copy first: add the .pem file to the team password manager
+# or to encrypted offline storage.
 
 # Encode for GitHub Secret
 base64 -w 0 keys/secure_boot_signing_key.pem
 # Paste into: GitHub repo → Settings → Secrets → SECURE_BOOT_SIGNING_KEY
 ```
 
-### Downloading Key for Local Release Build
+### Getting the Key for a Local Release Build
+
+Copy the key from the master copy to `keys/secure_boot_signing_key.pem`, then:
 
 ```bash
-aws s3 cp s3://<bucket>/keys/secure_boot_signing_key.pem keys/secure_boot_signing_key.pem
 chmod 600 keys/secure_boot_signing_key.pem
 ```
 

@@ -250,8 +250,11 @@ Project name: TemperatureMonitor
 Team: @alice, @bob
 ESP-IDF version: v5.5.2
 Secure Boot: yes (for production)
-S3 bucket: my-company-firmware-keys
+Signing key master copy: team password manager (default, no cloud)
 ```
+
+To keep the master copy in AWS S3 instead, answer with the bucket and region. The command then turns on the
+optional AWS tools; see `docs/cloud-key-storage-aws.md`.
 
 ---
 
