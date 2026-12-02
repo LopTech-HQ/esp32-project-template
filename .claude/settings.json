@@ -1,8 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Read(*)",
-      "Write(*)",
+      "Write(/**)",
       "Bash(find:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
