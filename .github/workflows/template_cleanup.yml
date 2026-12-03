@@ -1,0 +1,39 @@
+name: Template cleanup
+
+# Runs in a new repository made from this template ("Use this template"), on its first push to main. It strips
+# the template's example code (scripts/strip_template_examples.py) and pushes the result to main as one commit.
+# The strip deletes this workflow in that same commit, so it runs once.
+#
+# It never runs in the template itself (its name, and GitHub's template flag) or in a fork. The push only
+# deletes workflow files and never edits one: GitHub refuses a workflow edit pushed with the default token.
+# If the push fails anyway, strip locally instead: ./scripts/strip_template_examples.py, then commit.
+
+on:
+    push:
+        branches: [main]
+
+permissions:
+    contents: write
+
+jobs:
+    cleanup:
+        name: Template cleanup
+        if: >-
+            github.repository != 'LopTech-HQ/esp32-project-template'
+            && !github.event.repository.is_template
+            && !github.event.repository.fork
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            # Stages its result, and fails without changing anything if an example name would be left behind.
+            - name: Strip the template examples
+              run: ./scripts/strip_template_examples.py
+
+            - name: Commit and push the result
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git commit -m "chore: Strip the template examples"
+                  git push
