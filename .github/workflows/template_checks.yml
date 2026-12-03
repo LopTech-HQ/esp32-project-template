@@ -1,0 +1,21 @@
+name: Template checks
+
+# Template only: the strip deletes this workflow (scripts/template_examples.txt). It runs every PR check again
+# on the template with its examples stripped, the state a new project starts from, so an example added without
+# markers fails here. The checks themselves live in pr_checks.yml; this only passes the strip as the setup
+# command. Its jobs show up as "Examples stripped / <check>".
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    stripped:
+        name: Examples stripped
+        uses: ./.github/workflows/pr_checks.yml
+        with:
+            setup: ./scripts/strip_template_examples.py

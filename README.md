@@ -6,7 +6,11 @@ This is a template for ESP32 based projects.
 ## Start a New Project
 
 The template ships example code that proves its tooling works: a boot counter module, two sample faults with
-their e2e suite, and a board-only PSRAM suite. A new project removes it first:
+their e2e suite, and a board-only PSRAM suite. A new project removes it first.
+
+A repository made with GitHub's "Use this template" does that by itself: the Template cleanup workflow runs on
+its first push to `main` and pushes the stripped result as one commit. Pull before you start. Anywhere else,
+or if that workflow failed, strip by hand:
 
 ```bash
 ./scripts/strip_template_examples.py --dry-run   # list what would change
@@ -14,8 +18,8 @@ their e2e suite, and a board-only PSRAM suite. A new project removes it first:
 git commit -m "chore: Strip the template examples"
 ```
 
-`/scaffold-project` runs the same script as its first step. The script needs a clean git tree, fails if any
-example name is left behind, and removes itself, this section included.
+`/scaffold-project` runs the same script as its first step when it is still there. The script needs a clean
+git tree, fails if any example name is left behind, and removes itself, this section included.
 
 <!-- TEMPLATE-EXAMPLE-END strip -->
 

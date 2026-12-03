@@ -23,7 +23,9 @@
 # 3. List the example's names under [names]. The strip fails when one is still found, so a mention you forgot
 #    to mark is caught.
 #
-# The PR checks run every check on a stripped copy too (.github/workflows/pr_checks.yml).
+# Workflow files may only be listed here, never marked: a new repository strips itself in CI
+# (.github/workflows/template_cleanup.yml), and GitHub refuses a workflow edit pushed with the default token.
+# .github/workflows/template_checks.yml runs every PR check on a stripped copy too.
 
 [remove]
 # The boot counter: App's example dependency, which the faults replace or break.
@@ -38,8 +40,10 @@ tests/e2e/suites/fault_injection/
 # A board-only suite: the default board's octal PSRAM.
 tests/e2e/suites/psram/
 
-# The strip itself.
+# The strip itself, and the workflows that run it.
 scripts/strip_template_examples.py
+.github/workflows/template_checks.yml
+.github/workflows/template_cleanup.yml
 scripts/template_examples.txt
 tests/scripts/test_strip_template_examples.py
 
