@@ -31,6 +31,34 @@ jobs:
             - name: Check formatting
               run: ./scripts/check_format.sh
 
+    lint:
+        name: Lint
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            # shellcheck from Ubuntu's packages. ruff pinned, the version .githooks/pre-commit names.
+            - name: Install shellcheck and ruff
+              run: |
+                  if ! command -v shellcheck >/dev/null; then
+                      sudo apt-get update && sudo apt-get install -y shellcheck
+                  fi
+                  pipx install ruff==0.17.6
+
+            - name: Lint shell and Python
+              run: ./scripts/lint.sh
+
+    agent-docs:
+        name: Agent docs
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            - name: Check agent doc references
+              run: ./scripts/check_agent_docs.py
+
     esp-idf:
         name: ${{ matrix.check.name }}
         runs-on: ubuntu-latest
