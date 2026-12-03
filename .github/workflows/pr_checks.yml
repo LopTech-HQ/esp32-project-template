@@ -2,18 +2,27 @@ name: PR checks
 
 # Runs on every pull request and on every push to main. Each check is its own job, so branch protection can
 # require them by name (CONTRIBUTING.md, "Pull Request Checks") and one failure does not hide the others.
+# Another workflow may call it with a setup command, which every job runs right after the checkout.
 
 on:
     pull_request:
     push:
         branches: [main]
+    workflow_call:
+        inputs:
+            setup:
+                description: A shell command every job runs after the checkout, before its check.
+                type: string
+                default: ""
 
 permissions:
     contents: read
 
 # A new push to a pull request cancels the run still going for the old commit. Runs on main always finish.
+# The group starts with the workflow's name (the caller's, when called), so a calling workflow never cancels
+# this one.
 concurrency:
-    group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -24,6 +33,13 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v6
 
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
+
             # The version scripts/check_format.sh names. Other major versions format some code differently.
             - name: Install clang-format
               run: pipx install clang-format==18.1.3
@@ -31,22 +47,19 @@ jobs:
             - name: Check formatting
               run: ./scripts/check_format.sh
 
-            # TEMPLATE-EXAMPLE-BEGIN strip
-            # The same check on a project made from the template: its examples stripped (README, "Start a New
-            # Project"). The strip fails by itself when an example name is left behind.
-            - name: Strip the template examples
-              run: ./scripts/strip_template_examples.py
-
-            - name: Check formatting, examples stripped
-              run: ./scripts/check_format.sh
-            # TEMPLATE-EXAMPLE-END strip
-
     lint:
         name: Lint
         runs-on: ubuntu-latest
         steps:
             - name: Checkout repository
               uses: actions/checkout@v6
+
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
 
             # shellcheck from Ubuntu's packages. ruff pinned, the version .githooks/pre-commit names.
             - name: Install shellcheck and ruff
@@ -59,14 +72,6 @@ jobs:
             - name: Lint shell and Python
               run: ./scripts/lint.sh
 
-            # TEMPLATE-EXAMPLE-BEGIN strip
-            - name: Strip the template examples
-              run: ./scripts/strip_template_examples.py
-
-            - name: Lint shell and Python, examples stripped
-              run: ./scripts/lint.sh
-            # TEMPLATE-EXAMPLE-END strip
-
     agent-docs:
         name: Agent docs
         runs-on: ubuntu-latest
@@ -74,31 +79,22 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v6
 
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
+
             - name: Check agent doc references
               run: ./scripts/check_agent_docs.py
 
-            # TEMPLATE-EXAMPLE-BEGIN strip
-            - name: Strip the template examples
-              run: ./scripts/strip_template_examples.py
-
-            - name: Check agent doc references, examples stripped
-              run: ./scripts/check_agent_docs.py
-            # TEMPLATE-EXAMPLE-END strip
-
     esp-idf:
-        # TEMPLATE-EXAMPLE-BEGIN strip
-        name: ${{ matrix.check.name }}${{ matrix.tree == 'stripped' && ' (examples stripped)' || '' }}
-        # TEMPLATE-EXAMPLE-ELSE strip
-        # name: ${{ matrix.check.name }}
-        # TEMPLATE-EXAMPLE-END strip
+        name: ${{ matrix.check.name }}
         runs-on: ubuntu-latest
         strategy:
             fail-fast: false
             matrix:
-                # TEMPLATE-EXAMPLE-BEGIN strip
-                # Every check runs on the template and on a copy with its examples stripped.
-                tree: [template, stripped]
-                # TEMPLATE-EXAMPLE-END strip
                 # The action runs the command inside single quotes: no single quote in a command.
                 check:
                     # CI=1: sdkconfig drift or an UNRESOLVED key fails the build (docs/skills/build-system.md)
@@ -116,12 +112,13 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v6
 
-            # TEMPLATE-EXAMPLE-BEGIN strip
-            - name: Strip the template examples
-              if: matrix.tree == 'stripped'
-              run: ./scripts/strip_template_examples.py
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
 
-            # TEMPLATE-EXAMPLE-END strip
             # Same action and ESP-IDF version as the release workflow. The version must match IDF_VERSION in
             # .devcontainer/Dockerfile.
             - name: ${{ matrix.check.name }}

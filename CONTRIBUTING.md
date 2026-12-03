@@ -123,8 +123,8 @@ Every command in the table also runs locally in the dev container.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 In the template itself every check also runs with the examples stripped (`scripts/strip_template_examples.py`):
-each ESP-IDF check as its own job, named `<check> (examples stripped)`, and `Format`, `Lint` and `Agent docs`
-as extra steps in their own job. Require the stripped jobs too. The strip removes this paragraph.
+`.github/workflows/template_checks.yml` calls these checks with the strip as their setup command, and its jobs
+are named `Examples stripped / <check>`. Require them too. The strip removes this paragraph and that workflow.
 <!-- TEMPLATE-EXAMPLE-END strip -->
 
 ### Formatting

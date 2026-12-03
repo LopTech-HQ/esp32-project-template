@@ -334,6 +334,15 @@ class SafetyTests(StripTestCase):
 
 
 class TemplateTests(unittest.TestCase):
+    def test_the_strip_never_edits_a_workflow_file(self):
+        """A new repository strips itself in CI, and GitHub refuses a workflow edit pushed with the default token.
+
+        Deleting a workflow file is allowed, so template-only workflows are listed in the manifest instead.
+        """
+        plan = strip.make_plan(REPO_ROOT, strip.read_manifest(REPO_ROOT))
+        edited = [path for path in plan.changed if path.startswith(".github/workflows/")]
+        self.assertEqual([], edited)
+
     def test_this_template_strips_cleanly(self):
         """Dry run on the template itself: manifest paths exist, markers balance, no example name is left."""
         self.assertTrue((REPO_ROOT / MANIFEST).is_file(), f"{MANIFEST} is missing from the template")
