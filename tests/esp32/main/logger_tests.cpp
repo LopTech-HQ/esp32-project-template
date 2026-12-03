@@ -10,6 +10,7 @@
 #include "logger/logger.hpp"
 
 #include "unity.h"
+#error "Deliberate test app break for the PR checks proof (#14)"
 
 // ─── Logger on-target tests ───────────────────────────────────────────────────
 //
