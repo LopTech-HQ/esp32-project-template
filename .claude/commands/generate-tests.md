@@ -19,7 +19,9 @@ For each component, generate `tests/host/<snake>_tests.cpp`:
 - Hand-written mock for each `*If` dependency
 - Happy path + failure/timeout test cases
 - Use `X86Queue` for queue deps, `StdThreadRunner` for task runner deps
-- Update `tests/host/CMakeLists.txt`
+- Register it in `tests/host/CMakeLists.txt` with one call: `add_host_test(<snake> SRCS ...)`
+- Never fake ESP-IDF on the host: mock the module's interfaces; a wrapper that calls ESP-IDF gets an
+  on-target test
 
 ## E2E Tests (if applicable)
 

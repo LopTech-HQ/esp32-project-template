@@ -38,6 +38,18 @@ Platform-specific replacements in `tests/host/utils/`:
 - `std_thread_runner.hpp` — `TaskRunner` backed by `std::thread`
 - `logger_mock.cpp` — `logger::*` free functions using `printf`
 
+### No ESP-IDF on the Host
+
+Host tests never fake ESP-IDF: there are no shims or stand-in ESP-IDF headers. ESP-IDF calls live only in
+wrappers, the concrete classes whose `.cpp` calls the SDK, behind an interface. Business logic gets host tests
+with a mock of that interface; the wrapper itself gets an on-target test (Tier 2), because only the real SDK
+proves it works.
+
+Time works the same way. Code with a timeout depends on a clock or timer interface; the wrapper reads
+`esp_timer`, and the host test injects a fake that the test moves forward by hand, so no test sleeps.
+Configuration also comes in through constructors, set in `main.cpp`, so business logic never reads
+`sdkconfig.h`.
+
 ### Mock Pattern
 
 ```cpp
@@ -113,22 +125,16 @@ extern "C" void app_main(void)
 
 ### Adding a New Test Target
 
-In `tests/host/CMakeLists.txt`, add a new executable:
+One helper call in `tests/host/CMakeLists.txt` per `tests/host/<name>_tests.cpp`
+(`tests/host/cmake/host_tests.cmake`):
 
 ```cmake
-add_executable(my_component_tests
-    my_component_tests.cpp
-    ${PROJECT_ROOT}/components/app_core/my_component/my_component.cpp
-    utils/src/logger_mock.cpp)
-
-target_include_directories(my_component_tests PRIVATE
-    ${PROJECT_ROOT}/components/app_core
-    utils/include
-    ${UNITY_DIR})
-
-target_link_libraries(my_component_tests unity_lib)
-add_test(NAME my_component_tests COMMAND my_component_tests)
+add_host_test(my_component SRCS ${APP_CORE_DIR}/my_component/my_component.cpp)
 ```
+
+It links Unity, the shared test utilities and the logger mock, and registers the test with CTest as
+`<name>_tests`. A `*_tests.cpp` file with no helper call fails the host test run: a test that is not
+registered passes by not existing.
 
 ### Running Host Tests
 
