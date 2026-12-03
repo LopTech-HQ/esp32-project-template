@@ -36,6 +36,7 @@ CHANGELOG_1_2_0 = """# Changelog
 
 class VersionKeyTests(unittest.TestCase):
     def test_semver_precedence(self):
+        self.fail("Deliberate script test break for the PR checks proof (#14)")
         ordered = [
             "1.0.0-alpha",
             "1.0.0-alpha.1",
