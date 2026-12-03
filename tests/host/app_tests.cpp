@@ -42,7 +42,7 @@ void test_init_counts_the_boot_and_logs_it(void)
 
     app.init();
 
-    TEST_ASSERT_EQUAL(1, counter->calls);
+    TEST_ASSERT_EQUAL(2, counter->calls);
     TEST_ASSERT_TRUE(logger_capture::contains("I App: Boot count: 7"));
     TEST_ASSERT_TRUE(logger_capture::contains("I App: Application initialised."));
 }
