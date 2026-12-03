@@ -24,7 +24,7 @@ Always update:
 - `components/app_core/app/app.hpp` — constructor params for all top-level components
 - `components/app_core/app/app.cpp` — init() and run() implementations
 - `components/app_core/CMakeLists.txt` — SRCS list
-- `tests/host/CMakeLists.txt` — test targets
+- `tests/host/CMakeLists.txt` — one `add_logic_test()` or `add_unit_test()` call per test
 - `components/app_core/common/commands.hpp` — if queued messaging needed
 
 ## Quality Checklist

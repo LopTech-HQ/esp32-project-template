@@ -19,7 +19,8 @@ For each component, generate `tests/host/<snake>_tests.cpp`:
 - Hand-written mock for each `*If` dependency
 - Happy path + failure/timeout test cases
 - Use `X86Queue` for queue deps, `StdThreadRunner` for task runner deps
-- Update `tests/host/CMakeLists.txt`
+- Register it in `tests/host/CMakeLists.txt` with one call: `add_logic_test(<snake> SRCS ...)`, or
+  `add_unit_test(...)` when the code uses the `esp_timer.h`, `esp_err.h` or `sdkconfig.h` shims
 
 ## E2E Tests (if applicable)
 

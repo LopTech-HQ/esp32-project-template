@@ -81,7 +81,7 @@ Production code lives in the shared `components/app_core` component; `main/` hol
 
 Update:
 - `components/app_core/CMakeLists.txt` — add source to SRCS
-- `tests/host/CMakeLists.txt` — add test target
+- `tests/host/CMakeLists.txt` — one `add_logic_test()` or `add_unit_test()` call
 
 Or use the Claude Code command `/generate-component`.
 
