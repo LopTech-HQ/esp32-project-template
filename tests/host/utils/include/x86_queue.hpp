@@ -66,7 +66,7 @@ public:
     }
 
 private:
-    std::queue<T> m_queue;
+    std::queue<T>  m_queue;
     mutable std::mutex m_mutex;
     std::condition_variable m_cv;
 };
