@@ -7,20 +7,22 @@
 
 #include "sdkconfig.h"
 
-// ─── Composition Root ─────────────────────────────────────────────────────────
-//
-// This is the only place in the codebase that knows about concrete
-// implementations. All other code depends on abstract interfaces: each
-// module's <module>_if.hpp and the shared contracts in common/ (app_core).
-//
-// Wiring steps:
-//   1. Instantiate ESP-IDF wrapper components (concrete implementations)
-//   2. Create inter-task queues
-//   3. Pass everything into business-logic components via constructor injection
-//   4. Hand off to App::init() and App::run()
-//
-// TODO: Replace with your actual component wiring.
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief Composition Root
+ *
+ * This is the only place in the codebase that knows about concrete
+ * implementations. All other code depends on abstract interfaces: each
+ * module's <module>_if.hpp and the shared contracts in common/ (app_core).
+ *
+ * Wiring steps:
+ *   1. Instantiate ESP-IDF wrapper components (concrete implementations)
+ *   2. Create inter-task queues
+ *   3. Pass everything into business-logic components via constructor injection
+ *   4. Hand off to App::init() and App::run()
+ *
+ * TODO: Replace with your actual component wiring.
+ */
 
 // Weak, so a test-only component can replace it (common/factories.hpp, tests/fault_injection).
 __attribute__((weak)) std::shared_ptr<BootCounterIf> makeBootCounter()

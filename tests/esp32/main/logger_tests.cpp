@@ -11,11 +11,13 @@
 
 #include "unity.h"
 
-// ─── Logger on-target tests ───────────────────────────────────────────────────
-//
-// The production logger hands each message to ESP-IDF's log output. These tests capture that output through
-// esp_log_set_vprintf() and check the exact characters printed after "<tag>: ".
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief Logger on-target tests
+ *
+ * The production logger hands each message to ESP-IDF's log output. These tests capture that output through
+ * esp_log_set_vprintf() and check the exact characters printed after "<tag>: ".
+ */
 
 namespace
 {

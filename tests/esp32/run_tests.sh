@@ -31,7 +31,7 @@ usage() {
     sed -n '2,16s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
-# ── Parse arguments ───────────────────────────────────────────────────────────
+# --- Parse arguments ---
 while [[ $# -gt 0 ]]; do
     case $1 in
         --port)
@@ -62,7 +62,7 @@ if ! command -v idf.py >/dev/null 2>&1; then
     exit 2
 fi
 
-# ── Build ─────────────────────────────────────────────────────────────────────
+# --- Build ---
 echo "Building the on-target test app..."
 idf.py -C "${SCRIPT_DIR}" -B "${BUILD_DIR}" build || exit 1
 
@@ -71,7 +71,7 @@ if [[ "${BUILD_ONLY}" == true ]]; then
     exit 0
 fi
 
-# ── Flash ─────────────────────────────────────────────────────────────────────
+# --- Flash ---
 if [[ -z "${PORT}" ]]; then
     PORT="$(python "${SCRIPT_DIR}/serial_runner.py" select-port)" || exit 1
 fi
@@ -79,7 +79,7 @@ fi
 echo "Flashing the on-target test app to ${PORT}..."
 idf.py -C "${SCRIPT_DIR}" -B "${BUILD_DIR}" -p "${PORT}" flash || exit 1
 
-# ── Run ───────────────────────────────────────────────────────────────────────
+# --- Run ---
 # Console baud rate as the build configured it (CONFIG_ESP_CONSOLE_UART_BAUDRATE).
 BAUD="$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["monitor_baud"])' \
     "${BUILD_DIR}/project_description.json")" || BAUD=115200

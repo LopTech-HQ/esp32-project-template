@@ -127,6 +127,10 @@ No emojis anywhere in the repository: code, comments, log and script output, doc
 text. Write the word instead (`Error:`, `PASSED`, `WARNING`). Plain text survives every terminal, CI log
 and grep.
 
+No box-drawing separator lines (`─`, `═`) either. A file's description in C and C++ is a Doxygen block
+(`/** @file @brief ... */`); a section comment in shell, CMake and Python is `# --- Title ---`. Directory
+trees in docs are fine.
+
 ---
 
 ## Class Structure Order

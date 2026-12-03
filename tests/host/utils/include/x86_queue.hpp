@@ -8,14 +8,16 @@
 
 #include "common/queue.hpp"
 
-// ─── X86Queue ─────────────────────────────────────────────────────────────────
-//
-// Host-test replacement for RtosQueue<T>. Implements QueueIf<T> using
-// std::queue + std::mutex + std::condition_variable instead of FreeRTOS.
-//
-// Allows all producer-consumer patterns to be tested on host without any
-// FreeRTOS dependency.
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief X86Queue
+ *
+ * Host-test replacement for RtosQueue<T>. Implements QueueIf<T> using
+ * std::queue + std::mutex + std::condition_variable instead of FreeRTOS.
+ *
+ * Allows all producer-consumer patterns to be tested on host without any
+ * FreeRTOS dependency.
+ */
 
 template<typename T>
 class X86Queue : public QueueIf<T>

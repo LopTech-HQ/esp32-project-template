@@ -1,17 +1,19 @@
 #ifndef COMPONENTS_APP_CORE_APP_APP_HPP_
 #define COMPONENTS_APP_CORE_APP_APP_HPP_
 
-// ─── App ──────────────────────────────────────────────────────────────────────
-//
-// The application orchestrator. Owns shared_ptr references to all top-level
-// business-logic components. Responsible for initialisation sequencing and
-// running the main event loop (or blocking until a shutdown signal is received).
-//
-// Dependencies are injected through the constructor — App itself does NOT
-// instantiate any concrete classes.
-//
-// TODO: Add your component shared_ptrs as constructor parameters and members.
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief App
+ *
+ * The application orchestrator. Owns shared_ptr references to all top-level
+ * business-logic components. Responsible for initialisation sequencing and
+ * running the main event loop (or blocking until a shutdown signal is received).
+ *
+ * Dependencies are injected through the constructor — App itself does NOT
+ * instantiate any concrete classes.
+ *
+ * TODO: Add your component shared_ptrs as constructor parameters and members.
+ */
 
 #include <memory>
 

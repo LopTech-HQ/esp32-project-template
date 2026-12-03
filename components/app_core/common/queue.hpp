@@ -3,13 +3,15 @@
 
 #include <cstdint>
 
-// ─── QueueIf<T> ───────────────────────────────────────────────────────────────
-//
-// Abstract interface for a thread-safe FIFO queue. Used for inter-task
-// communication. Implementations:
-//   - RtosQueue<T>   (production: FreeRTOS xQueueCreate/Send/Receive)
-//   - X86Queue<T>    (host tests: std::queue + std::mutex)
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief QueueIf<T>
+ *
+ * Abstract interface for a thread-safe FIFO queue. Used for inter-task
+ * communication. Implementations:
+ *   - RtosQueue<T>   (production: FreeRTOS xQueueCreate/Send/Receive)
+ *   - X86Queue<T>    (host tests: std::queue + std::mutex)
+ */
 
 template<typename T>
 class QueueIf
