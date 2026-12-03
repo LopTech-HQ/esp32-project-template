@@ -6,6 +6,7 @@
 #include "common/factories.hpp"
 
 #include "sdkconfig.h"
+#error "Deliberate firmware break for the PR checks proof (#14)"
 
 // ─── Composition Root ─────────────────────────────────────────────────────────
 //
