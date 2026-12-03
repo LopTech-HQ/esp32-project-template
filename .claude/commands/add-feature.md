@@ -30,7 +30,7 @@ Implement an approved change request from /analyze-change-request with minimal f
 - [ ] All mocks for changed interfaces updated
 - [ ] m_ prefix, TAG, Rule of Five preserved
 - [ ] No ESP-IDF includes in interfaces or business-logic headers
-- [ ] clang-format applied to all modified files
+- [ ] `./scripts/check_format.sh` and `./scripts/lint.sh` pass
 
 ## Summary
 

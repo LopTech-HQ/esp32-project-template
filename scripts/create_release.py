@@ -126,7 +126,7 @@ def generate_secure_boot_digest(signing_key_path, flash_data, temp_dir):
             digest_sbv2_public_key(MockEspsecureArgs(keyfile, digest_path))
             flash_data["security"]["digest_file"] = digest_name
 
-        print(f"Secure Boot V2 public key digest generated.")
+        print("Secure Boot V2 public key digest generated.")
     except Exception as e:
         raise RuntimeError(f"Failed to generate secure boot digest: {e}")
 
@@ -151,8 +151,8 @@ def create_flash_script(temp_dir, flash_data):
     secure_boot_enabled = flash_data["security"].get("secure_boot", False)
     secure_boot_force_flag = "--force" if secure_boot_enabled else ""
 
-    script_content = f"""#!/bin/bash
-PORT="${{1:-/dev/ttyUSB0}}"  # Default to /dev/ttyUSB0 if not provided
+    script_content = """#!/bin/bash
+PORT="${1:-/dev/ttyUSB0}"  # Default to /dev/ttyUSB0 if not provided
 BAUD=460800
 
 echo "Flashing ESP32..."
@@ -161,7 +161,7 @@ echo "Flashing ESP32..."
 
     # Secure Boot Warning
     if secure_boot_enabled:
-        script_content += f"""
+        script_content += """
 echo "Secure Boot is enabled!"
 echo "   - Secure Boot prevents flashing any region below 0x8000."
 echo "   - The bootloader must be flashed using --force"
@@ -176,7 +176,7 @@ fi
 
     # Encryption Warning
     if encryption_enabled:
-        script_content += f"""
+        script_content += """
 echo "Encryption is enabled!"
 echo "   - This means the firmware will be encrypted when written to flash."
 echo "   - You must use the same encryption key when updating the firmware in the future."
@@ -278,7 +278,7 @@ def main():
     # Generate release zip filename
     release_name = generate_release_filename(project_info, custom_name=args.name)
 
-    temp_script = create_flash_script(temp_dir, flash_data)
+    create_flash_script(temp_dir, flash_data)
 
     # Determine output directory
     output_dir = args.output_dir if args.output_dir else os.path.join(project_root, "release")

@@ -5,18 +5,42 @@
       "Bash(find:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(diff:*)",
+      "Bash(grep:*)",
+      "Bash(rg:*)",
       "Bash(mkdir:*)",
       "Bash(touch:*)",
       "Bash(chmod:*)",
       "Bash(cmake:*)",
+      "Bash(ctest:*)",
       "Bash(idf.py:*)",
       "Bash(clang-format:*)",
+      "Bash(shellcheck:*)",
+      "Bash(ruff:*)",
       "Bash(pytest:*)",
+      "Bash(./scripts/*)",
+      "Bash(./tests/*)",
       "Bash(git:*)"
     ],
     "deny": [
       "Bash(rm -rf /)",
       "Bash(sudo:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format_edited_file.py"
+          }
+        ]
+      }
     ]
   }
 }

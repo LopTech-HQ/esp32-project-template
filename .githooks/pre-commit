@@ -1,0 +1,88 @@
+#!/bin/bash
+# Pre-commit check: formatting and lint of the staged files. A finding refuses the commit and names the fix.
+#
+# Turn on once per clone (the dev container does it when it is created):
+#   git config core.hooksPath .githooks
+# Skip once: git commit --no-verify. CI runs the same checks on every pull request (Format and Lint).
+#
+# It checks the staged content, not the working tree: the staged files are copied to a temp folder with the
+# tool configs. A tool missing on this machine is skipped with a warning; CI still runs it.
+#   C and C++   clang-format (CLANG_FORMAT, else clang-format on PATH; CI pins 18.1.3)
+#   Shell       shellcheck
+#   Python      ruff (rules in ruff.toml; CI pins 0.17.6)
+
+set -o pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)" || exit 1
+cd "${ROOT_DIR}" || exit 1
+
+C_FILES=()
+SH_FILES=()
+PY_FILES=()
+while IFS= read -r -d '' file; do
+    case "${file}" in
+        managed_components/*) ;;
+        *.c | *.h | *.cpp | *.hpp) C_FILES+=("${file}") ;;
+        *.sh | .githooks/*) SH_FILES+=("${file}") ;;
+        *.py) PY_FILES+=("${file}") ;;
+    esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [[ $((${#C_FILES[@]} + ${#SH_FILES[@]} + ${#PY_FILES[@]})) -eq 0 ]]; then
+    exit 0
+fi
+
+STAGED_DIR="$(mktemp -d)"
+trap 'rm -rf "${STAGED_DIR}"' EXIT
+git checkout-index --prefix="${STAGED_DIR}/" -- "${C_FILES[@]}" "${SH_FILES[@]}" "${PY_FILES[@]}" || exit 1
+for config in .clang-format ruff.toml .shellcheckrc; do
+    if [[ -f "${config}" ]]; then
+        cp "${config}" "${STAGED_DIR}/"
+    fi
+done
+
+FAILED=0
+
+skip() {
+    echo "WARNING: $1 not found, $2 skipped for this commit (CI still checks it). Install: $3" >&2
+}
+
+if [[ ${#C_FILES[@]} -gt 0 ]]; then
+    CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
+    if command -v "${CLANG_FORMAT}" >/dev/null 2>&1; then
+        if ! (cd "${STAGED_DIR}" && "${CLANG_FORMAT}" --dry-run --Werror "${C_FILES[@]}"); then
+            echo "Fix: ./scripts/check_format.sh --fix, then git add the files." >&2
+            FAILED=1
+        fi
+    else
+        skip clang-format "the format check" "pipx install clang-format==18.1.3"
+    fi
+fi
+
+if [[ ${#SH_FILES[@]} -gt 0 ]]; then
+    if command -v shellcheck >/dev/null 2>&1; then
+        if ! (cd "${STAGED_DIR}" && shellcheck "${SH_FILES[@]}"); then
+            echo "Fix the shellcheck findings above, then git add the files." >&2
+            FAILED=1
+        fi
+    else
+        skip shellcheck "the shell lint" "sudo apt install shellcheck"
+    fi
+fi
+
+if [[ ${#PY_FILES[@]} -gt 0 ]]; then
+    if command -v ruff >/dev/null 2>&1; then
+        if ! (cd "${STAGED_DIR}" && ruff check --no-cache "${PY_FILES[@]}"); then
+            echo "Fix: ruff check --fix <file> (or by hand), then git add the files." >&2
+            FAILED=1
+        fi
+    else
+        skip ruff "the Python lint" "pipx install ruff==0.17.6"
+    fi
+fi
+
+if [[ "${FAILED}" -ne 0 ]]; then
+    echo "Commit refused. To skip the check once: git commit --no-verify" >&2
+    exit 1
+fi
+exit 0

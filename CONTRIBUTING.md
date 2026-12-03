@@ -91,8 +91,10 @@ Or use the Claude Code command `/generate-component`.
 # Host tests (no hardware needed — run these always)
 ./scripts/run_all_tests.sh --host
 
-# Formatting of every tracked C and C++ file
+# Formatting of every tracked C and C++ file, lint of shell and Python, agent doc references
 ./scripts/check_format.sh
+./scripts/lint.sh
+./scripts/check_agent_docs.py
 
 # All tests (requires hardware)
 ./scripts/run_all_tests.sh --all
@@ -107,6 +109,8 @@ protection (Settings, Branches, "Require status checks to pass"):
 | Check | Runs | Fails when |
 |---|---|---|
 | `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
+| `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding |
+| `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist |
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
@@ -119,12 +123,25 @@ Every command in the table also runs locally in the dev container.
 
 ### Formatting
 
-Before committing, format every tracked C and C++ file:
+Formatting is automatic: the devcontainer formats on save, and a Claude Code hook
+(`.claude/hooks/format_edited_file.py`) formats each C and C++ file an agent edits. To format everything:
 
 ```bash
 ./scripts/check_format.sh --fix
 ```
 
 The `Format` check uses clang-format 18.1.3. Other major versions format a few constructs differently; when
-the check and your editor disagree, install the same version with `pipx install clang-format==18.1.3`. The
-devcontainer formats on save automatically.
+the check and your editor disagree, install the same version with `pipx install clang-format==18.1.3`.
+
+### Commit Hook
+
+`.githooks/pre-commit` checks the staged C, C++, shell and Python files with the same tools as the `Format`
+and `Lint` checks, and refuses the commit with the fix command on a finding. The devcontainer turns it on when
+it is created. In a clone used outside the devcontainer, turn it on once:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has all
+three (clang-format, shellcheck, ruff). Skip the hook once with `git commit --no-verify`.

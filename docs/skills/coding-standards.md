@@ -88,38 +88,11 @@ The guard name reflects the full path from the repo root, with `/` replaced by `
 
 ---
 
-## Include Ordering (enforced by .clang-format)
-
-1. C system headers (`<stdio.h>`, `<string.h>`)
-2. C++ standard library headers (`<memory>`, `<variant>`, `<string_view>`)
-3. Other library headers with angle brackets (`<esp_log.h>`, `<freertos/FreeRTOS.h>`)
-4. Library headers with quotes from subdirectories (`"unity/unity.h"`)
-5. Project headers with quotes (`"logger/logger.hpp"`)
-
-Blank line between each group.
-
----
-
 ## Formatting
 
-Enforced by `.clang-format` at the root of the repository:
-
-- **Column limit**: 110 characters
-- **Indent**: 4 spaces (no tabs)
-- **Brace style**: Allman (opening brace on new line for classes, functions, control flow, namespaces)
-- **Pointer alignment**: Right (`int *ptr`, not `int* ptr`)
-- **Short lambdas**: always on single line
-- **Short functions**: never on single line
-- **Constructor initializers**: break before colon
-
-Format every tracked C and C++ file before committing:
-
-```bash
-./scripts/check_format.sh --fix
-```
-
-Without `--fix` the script only checks; the `Format` pull request check runs it with clang-format 18.1.3
-(`CONTRIBUTING.md`, "Pull Request Checks").
+`.clang-format` decides layout and include order; nobody formats by hand. A Claude Code hook formats each C
+and C++ file an agent edits, and the pre-commit hook and the `Format` PR check refuse unformatted files. To
+format everything: `./scripts/check_format.sh --fix`.
 
 ### No Emojis
 

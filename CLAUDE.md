@@ -64,7 +64,7 @@ For every change that modifies system behavior:
 4. Every member variable: `m_` prefix
 5. All interface methods: pure virtual (`= 0`), virtual destructor `= default`
 6. Use `logger::info(TAG, msg)` — never `ESP_LOGI` in business logic
-7. Follow `.clang-format` (110 col, 4-space, Allman braces)
+7. Formatting is automatic: a hook runs clang-format on every C and C++ file you edit
 8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
 ## Available Commands

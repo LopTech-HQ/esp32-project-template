@@ -165,6 +165,17 @@ RUN case "${INSTALL_AWS}" in \
     fi \
     && rm /tmp/requirements-aws.txt
 
+# ## Format and lint tools #################################################
+# For .githooks/pre-commit, scripts/check_format.sh and scripts/lint.sh. Same versions as CI: Ubuntu 24.04's
+# clang-format is 18.1.3, and ruff is pinned here. ruff is linked onto PATH so the git hook finds it without
+# activating the ESP-IDF environment. A late layer, so adding it does not rebuild the ESP-IDF install.
+ARG RUFF_VERSION=0.17.6
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends clang-format shellcheck \
+    && rm -rf /var/lib/apt/lists/* \
+    && /opt/esp/python/bin/pip install --no-cache-dir "ruff==${RUFF_VERSION}" \
+    && ln -sf /opt/esp/python/bin/ruff /usr/local/bin/ruff
+
 # ## Environment ###########################################################
 ENV LC_ALL=C.UTF-8 \
     LANG=C.UTF-8 \
