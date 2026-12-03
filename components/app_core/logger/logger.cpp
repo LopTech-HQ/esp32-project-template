@@ -7,19 +7,21 @@
 
 #include <esp_log.h>
 
-// ─── Production logger implementation ─────────────────────────────────────────
-//
-// Wraps ESP-IDF ESP_LOGx macros. This is the only file in the business-logic
-// layer that is allowed to include <esp_log.h>.
-//
-// std::string_view is not guaranteed to be null-terminated, so the message is
-// printed with an explicit length ("%.*s") and the tag is copied into a
-// null-terminated buffer (ESP-IDF uses the tag as a C string for per-tag level
-// filtering). Tags longer than MAX_TAG_LENGTH are truncated.
-//
-// The host-test counterpart is tests/host/utils/src/logger_mock.cpp which uses
-// printf instead, keeping all other source files ESP-IDF-free.
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief Production logger implementation
+ *
+ * Wraps ESP-IDF ESP_LOGx macros. This is the only file in the business-logic
+ * layer that is allowed to include <esp_log.h>.
+ *
+ * std::string_view is not guaranteed to be null-terminated, so the message is
+ * printed with an explicit length ("%.*s") and the tag is copied into a
+ * null-terminated buffer (ESP-IDF uses the tag as a C string for per-tag level
+ * filtering). Tags longer than MAX_TAG_LENGTH are truncated.
+ *
+ * The host-test counterpart is tests/host/utils/src/logger_mock.cpp which uses
+ * printf instead, keeping all other source files ESP-IDF-free.
+ */
 
 namespace
 {

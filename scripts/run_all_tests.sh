@@ -21,7 +21,7 @@ RUN_SCRIPTS=false
 PASS=0
 FAIL=0
 
-# ── Parse arguments ───────────────────────────────────────────────────────────
+# --- Parse arguments ---
 if [[ $# -eq 0 ]]; then
     echo "Usage: $0 [--all | --host | --esp32 | --e2e | --scripts]"
     exit 1
@@ -41,15 +41,13 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# ── Helper ────────────────────────────────────────────────────────────────────
+# --- Helper ---
 run_suite() {
     local name="$1"
     local cmd="$2"
 
     echo ""
-    echo "════════════════════════════════════════"
-    echo "  Running: ${name}"
-    echo "════════════════════════════════════════"
+    echo "=== Running: ${name}"
 
     if eval "${cmd}"; then
         echo "${name} PASSED"
@@ -60,7 +58,7 @@ run_suite() {
     fi
 }
 
-# ── Run selected tiers ────────────────────────────────────────────────────────
+# --- Run selected tiers ---
 if [[ "${RUN_HOST}" == true ]]; then
     run_suite "Host Unit Tests" "${ROOT_DIR}/tests/host/run_tests.sh"
 fi
@@ -77,14 +75,11 @@ if [[ "${RUN_SCRIPTS}" == true ]]; then
     run_suite "Script Tests" "python3 -m unittest discover -v -s ${ROOT_DIR}/tests/scripts"
 fi
 
-# ── Summary ───────────────────────────────────────────────────────────────────
+# --- Summary ---
 echo ""
-echo "════════════════════════════════════════"
-echo "  Test Summary"
-echo "════════════════════════════════════════"
+echo "=== Test summary"
 echo "  Passed: ${PASS}"
 echo "  Failed: ${FAIL}"
-echo "════════════════════════════════════════"
 
 if [[ "${FAIL}" -gt 0 ]]; then
     exit 1

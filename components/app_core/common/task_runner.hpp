@@ -3,13 +3,15 @@
 
 #include <functional>
 
-// ─── TaskRunner ───────────────────────────────────────────────────────────────
-//
-// Abstract interface for executing a task function in a background context.
-// Implementations:
-//   - RtosTaskRunner    (production: FreeRTOS xTaskCreate)
-//   - StdThreadRunner   (host tests: std::thread)
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief TaskRunner
+ *
+ * Abstract interface for executing a task function in a background context.
+ * Implementations:
+ *   - RtosTaskRunner    (production: FreeRTOS xTaskCreate)
+ *   - StdThreadRunner   (host tests: std::thread)
+ */
 
 class TaskRunner
 {

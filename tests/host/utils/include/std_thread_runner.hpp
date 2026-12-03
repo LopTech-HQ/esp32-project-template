@@ -1,19 +1,21 @@
 #ifndef TESTS_HOST_UTILS_INCLUDE_STD_THREAD_RUNNER_HPP_
 #define TESTS_HOST_UTILS_INCLUDE_STD_THREAD_RUNNER_HPP_
 
-#include "common/task_runner.hpp"
-
 #include <functional>
 #include <thread>
 
-// ─── StdThreadRunner ──────────────────────────────────────────────────────────
-//
-// Host-test replacement for RtosTaskRunner. Implements TaskRunner using
-// std::thread instead of FreeRTOS xTaskCreate.
-//
-// Useful when testing components that spawn background tasks — the task runs
-// as a std::thread on host, exercising the same code path without FreeRTOS.
-// ──────────────────────────────────────────────────────────────────────────────
+#include "common/task_runner.hpp"
+
+/**
+ * @file
+ * @brief StdThreadRunner
+ *
+ * Host-test replacement for RtosTaskRunner. Implements TaskRunner using
+ * std::thread instead of FreeRTOS xTaskCreate.
+ *
+ * Useful when testing components that spawn background tasks — the task runs
+ * as a std::thread on host, exercising the same code path without FreeRTOS.
+ */
 
 class StdThreadRunner : public TaskRunner
 {

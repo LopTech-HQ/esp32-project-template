@@ -1,0 +1,64 @@
+name: PR checks
+
+# Runs on every pull request and on every push to main. Each check is its own job, so branch protection can
+# require them by name (CONTRIBUTING.md, "Pull Request Checks") and one failure does not hide the others.
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+# A new push to a pull request cancels the run still going for the old commit. Runs on main always finish.
+concurrency:
+    group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    format:
+        name: Format
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            # The version scripts/check_format.sh names. Other major versions format some code differently.
+            - name: Install clang-format
+              run: pipx install clang-format==18.1.3
+
+            - name: Check formatting
+              run: ./scripts/check_format.sh
+
+    esp-idf:
+        name: ${{ matrix.check.name }}
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                # The action runs the command inside single quotes: no single quote in a command.
+                check:
+                    # CI=1: sdkconfig drift or an UNRESOLVED key fails the build (docs/skills/build-system.md)
+                    - name: Firmware build
+                      command: CI=1 idf.py build
+                    - name: On-target test app build
+                      command: CI=1 ./tests/esp32/run_tests.sh --build-only
+                    - name: Host tests
+                      command: ./tests/host/run_tests.sh
+                    - name: Script tests
+                      command: ./scripts/run_all_tests.sh --scripts
+                    - name: Build variants
+                      command: ./scripts/check_variants.sh
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            # Same action and ESP-IDF version as the release workflow. The version must match IDF_VERSION in
+            # .devcontainer/Dockerfile.
+            - name: ${{ matrix.check.name }}
+              uses: espressif/esp-idf-ci-action@v1.2.0
+              with:
+                  esp_idf_version: v5.5.2
+                  target: esp32s3
+                  command: ${{ matrix.check.command }}

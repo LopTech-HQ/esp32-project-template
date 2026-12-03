@@ -66,7 +66,7 @@ class PortError(Exception):
     pass
 
 
-# ─── Port selection ───────────────────────────────────────────────────────────
+# --- Port selection ---
 
 
 def describe(port):
@@ -110,7 +110,7 @@ def _ask_on_stderr(prompt):
     return sys.stdin.readline()
 
 
-# ─── Test run ─────────────────────────────────────────────────────────────────
+# --- Test run ---
 
 
 class RunState:

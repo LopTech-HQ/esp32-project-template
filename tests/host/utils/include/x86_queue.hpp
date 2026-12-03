@@ -1,27 +1,31 @@
 #ifndef TESTS_HOST_UTILS_INCLUDE_X86_QUEUE_HPP_
 #define TESTS_HOST_UTILS_INCLUDE_X86_QUEUE_HPP_
 
-#include "common/queue.hpp"
-
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <queue>
 
-// ─── X86Queue ─────────────────────────────────────────────────────────────────
-//
-// Host-test replacement for RtosQueue<T>. Implements QueueIf<T> using
-// std::queue + std::mutex + std::condition_variable instead of FreeRTOS.
-//
-// Allows all producer-consumer patterns to be tested on host without any
-// FreeRTOS dependency.
-// ──────────────────────────────────────────────────────────────────────────────
+#include "common/queue.hpp"
+
+/**
+ * @file
+ * @brief X86Queue
+ *
+ * Host-test replacement for RtosQueue<T>. Implements QueueIf<T> using
+ * std::queue + std::mutex + std::condition_variable instead of FreeRTOS.
+ *
+ * Allows all producer-consumer patterns to be tested on host without any
+ * FreeRTOS dependency.
+ */
 
 template<typename T>
 class X86Queue : public QueueIf<T>
 {
 public:
-    explicit X86Queue(size_t /* maxSize */) { }
+    explicit X86Queue(size_t /* maxSize */)
+    {
+    }
 
     X86Queue(const X86Queue &) = delete;
     X86Queue &operator=(const X86Queue &) = delete;
@@ -40,8 +44,8 @@ public:
     bool receive(T &item, uint32_t timeoutMs) override
     {
         std::unique_lock<std::mutex> lock(m_mutex);
-        bool ready = m_cv.wait_for(lock, std::chrono::milliseconds(timeoutMs), [this]
-                                   { return !m_queue.empty(); });
+        bool ready = m_cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
+                                   [this] { return !m_queue.empty(); });
         if (!ready)
         {
             return false;
@@ -64,8 +68,8 @@ public:
     }
 
 private:
-    std::queue<T>           m_queue;
-    mutable std::mutex      m_mutex;
+    std::queue<T> m_queue;
+    mutable std::mutex m_mutex;
     std::condition_variable m_cv;
 };
 

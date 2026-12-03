@@ -91,16 +91,40 @@ Or use the Claude Code command `/generate-component`.
 # Host tests (no hardware needed — run these always)
 ./scripts/run_all_tests.sh --host
 
+# Formatting of every tracked C and C++ file
+./scripts/check_format.sh
+
 # All tests (requires hardware)
 ./scripts/run_all_tests.sh --all
 ```
 
+### Pull Request Checks
+
+`.github/workflows/pr_checks.yml` runs on every pull request and on every push to `main`. Each check is its
+own job, so one failure does not hide the others. To make them required, add these names under branch
+protection (Settings, Branches, "Require status checks to pass"):
+
+| Check | Runs | Fails when |
+|---|---|---|
+| `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
+| `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
+| `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
+| `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
+| `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
+| `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
+
+The ESP-IDF jobs run in Espressif's `esp-idf-ci-action` with the same ESP-IDF version as the dev container and
+the release workflow. When `IDF_VERSION` in `.devcontainer/Dockerfile` changes, change both workflows too.
+Every command in the table also runs locally in the dev container.
+
 ### Formatting
 
-Before committing, run clang-format:
+Before committing, format every tracked C and C++ file:
 
 ```bash
-find main/ components/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
+./scripts/check_format.sh --fix
 ```
 
-The devcontainer formats on save automatically.
+The `Format` check uses clang-format 18.1.3. Other major versions format a few constructs differently; when
+the check and your editor disagree, install the same version with `pipx install clang-format==18.1.3`. The
+devcontainer formats on save automatically.

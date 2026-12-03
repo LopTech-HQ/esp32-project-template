@@ -112,17 +112,24 @@ Enforced by `.clang-format` at the root of the repository:
 - **Short functions**: never on single line
 - **Constructor initializers**: break before colon
 
-Run clang-format before committing:
+Format every tracked C and C++ file before committing:
 
 ```bash
-find main/ components/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
+./scripts/check_format.sh --fix
 ```
+
+Without `--fix` the script only checks; the `Format` pull request check runs it with clang-format 18.1.3
+(`CONTRIBUTING.md`, "Pull Request Checks").
 
 ### No Emojis
 
 No emojis anywhere in the repository: code, comments, log and script output, docs, commit messages and PR
 text. Write the word instead (`Error:`, `PASSED`, `WARNING`). Plain text survives every terminal, CI log
 and grep.
+
+No box-drawing separator lines (`─`, `═`) either. A file's description in C and C++ is a Doxygen block
+(`/** @file @brief ... */`); a section comment in shell, CMake and Python is `# --- Title ---`. Directory
+trees in docs are fine.
 
 ---
 

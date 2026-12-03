@@ -6,14 +6,16 @@
 
 #include "logger_capture.hpp"
 
-// ─── Host-test logger implementation ──────────────────────────────────────────
-//
-// Platform replacement for the production logger (components/app_core/logger/logger.cpp).
-// Uses printf instead of ESP_LOGx macros so host unit tests compile without
-// the ESP-IDF toolchain. It also records each line for logger_capture.hpp.
-//
-// This file is linked into every host test executable via CMakeLists.txt.
-// ──────────────────────────────────────────────────────────────────────────────
+/**
+ * @file
+ * @brief Host-test logger implementation
+ *
+ * Platform replacement for the production logger (components/app_core/logger/logger.cpp).
+ * Uses printf instead of ESP_LOGx macros so host unit tests compile without
+ * the ESP-IDF toolchain. It also records each line for logger_capture.hpp.
+ *
+ * This file is linked into every host test executable via CMakeLists.txt.
+ */
 
 namespace
 {

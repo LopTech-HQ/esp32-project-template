@@ -7,7 +7,7 @@ set(CMAKE_BUILD_TYPE Debug)
 add_compile_options(-g -O0 -Wall -Wextra)
 enable_testing()
 
-# ── Unity test framework (from ESP-IDF) ───────────────────────────────────────
+# --- Unity test framework (from ESP-IDF) ---
 # Requires IDF_PATH environment variable to be set.
 # Inside devcontainer or after sourcing export.sh, IDF_PATH is always set.
 if(NOT DEFINED ENV{IDF_PATH})
@@ -25,11 +25,11 @@ set(APP_CORE_DIR "${PROJECT_ROOT}/components/app_core")
 add_library(unity_lib STATIC ${UNITY_DIR}/unity.c)
 target_include_directories(unity_lib PUBLIC ${UNITY_DIR})
 
-# ── Shared test utilities ─────────────────────────────────────────────────────
+# --- Shared test utilities ---
 set(UTILS_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/utils/include")
 set(UTILS_SRC_LOGGER  "${CMAKE_SOURCE_DIR}/utils/src/logger_mock.cpp")
 
-# ── Test targets ──────────────────────────────────────────────────────────────
+# --- Test targets ---
 # Add one block per component under test.
 #
 # Pattern:

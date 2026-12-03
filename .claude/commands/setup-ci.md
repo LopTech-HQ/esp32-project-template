@@ -36,6 +36,15 @@ CI reads the key from the `SECURE_BOOT_SIGNING_KEY` GitHub secret in both cases.
 - Verify host test step
 - Verify signing key handling
 
+**`.github/workflows/pr_checks.yml`**
+- Verify the ESP-IDF version matches `IDF_VERSION` in `.devcontainer/Dockerfile` and the release workflow
+- Verify the `target` matches the default board (`boards/default.txt`)
+
+## Branch Protection
+
+Tell the user to require the pull request checks on `main`: the check names are in `CONTRIBUTING.md`, "Pull
+Request Checks". Repository settings are the user's to change; do not change them yourself.
+
 ## GitHub Secrets
 
 For release builds, instruct user to add:

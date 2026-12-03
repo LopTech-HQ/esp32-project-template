@@ -118,7 +118,7 @@ if [[ "$(abs_path "$BUILD_DIR")" == "$(abs_path "$TOP_DIR/build")" ]]; then
   exit 1
 fi
 
-# ── Resolve version and release name ───────────────────────────────
+# --- Resolve version and release name ---
 if [[ "$RELEASE_TYPE" == "release" ]]; then
   if [[ -n "$RELEASE_NAME" ]]; then
     echo "Release builds are named v<version> from version.txt. Drop --name."
