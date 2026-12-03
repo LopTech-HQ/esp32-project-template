@@ -4,6 +4,11 @@ Generate the complete project scaffold from the approved Phase 2 architecture.
 
 ## Steps
 
+<!-- TEMPLATE-EXAMPLE-BEGIN strip -->
+First, strip the template's example code: run `./scripts/strip_template_examples.py`, then commit the staged
+result as `chore: Strip the template examples`. It refuses a tree with uncommitted changes.
+
+<!-- TEMPLATE-EXAMPLE-END strip -->
 1. Read ALL docs/skills/*.md files
 2. Ask user to confirm/paste the approved architecture
 

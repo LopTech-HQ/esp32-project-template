@@ -33,7 +33,7 @@ Suites in `tests/e2e/suites/`, each with its own firmware images. `run_e2e.sh` b
 on a board, or in the dev container's QEMU for suites marked `qemu`. Needs an ESP-IDF environment.
 
 ```bash
-./tests/e2e/run_e2e.sh example            # build, flash and run on the board
+./tests/e2e/run_e2e.sh smoke              # build, flash and run on the board
 ./tests/e2e/run_e2e.sh all --qemu         # every suite in QEMU; board-only suites are skipped
 ```
 

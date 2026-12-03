@@ -1,0 +1,8 @@
+# Overlay for every image of the smoke suite, applied after sdkconfig.defaults, the board file and
+# sdkconfig.test (tests/e2e/run_e2e.sh builds it with -D TEST=ON -D SUITE=smoke).
+#
+# A suite sets here what its tests need from the firmware, for example:
+#   CONFIG_LOG_DEFAULT_LEVEL_DEBUG=y        # more log lines to wait for
+#   CONFIG_ESP_TASK_WDT_TIMEOUT_S=2         # a shorter watchdog, to test that it fires
+#
+# The smoke suite needs nothing beyond the test overlay, so this file sets nothing.

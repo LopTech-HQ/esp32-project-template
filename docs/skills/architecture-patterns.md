@@ -166,7 +166,7 @@ extern "C" void app_main()
 
 A module that an on-target or e2e test must replace in the real firmware is created through a factory instead
 of `std::make_shared`: `common/factories.hpp` declares it, and `main.cpp` defines it as a weak function that
-returns the real module (`makeBootCounter()` is the example). A test-only component then links a faulty one in
+returns the real module (`makeFoo()` for a module `Foo`). A test-only component then links a faulty one in
 its place (`testing-strategy.md`, "Fault injection"). Add a factory only for such a module; host tests inject
 mocks through the constructor and need none.
 

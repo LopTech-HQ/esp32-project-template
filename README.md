@@ -2,6 +2,23 @@
 
 This is a template for ESP32 based projects.
 
+<!-- TEMPLATE-EXAMPLE-BEGIN strip -->
+## Start a New Project
+
+The template ships example code that proves its tooling works: a boot counter module, two sample faults with
+their e2e suite, and a board-only PSRAM suite. A new project removes it first:
+
+```bash
+./scripts/strip_template_examples.py --dry-run   # list what would change
+./scripts/strip_template_examples.py             # remove the examples and stage the result
+git commit -m "chore: Strip the template examples"
+```
+
+`/scaffold-project` runs the same script as its first step. The script needs a clean git tree, fails if any
+example name is left behind, and removes itself, this section included.
+
+<!-- TEMPLATE-EXAMPLE-END strip -->
+
 # Development Environment Setup
 
 **Note**: We recommend using a Linux host for development. One key reason is that attaching BLE devices to the

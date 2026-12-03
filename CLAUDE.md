@@ -67,6 +67,14 @@ For every change that modifies system behavior:
 7. Formatting is automatic: a hook runs clang-format on every C and C++ file you edit
 8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
+<!-- TEMPLATE-EXAMPLE-BEGIN strip -->
+## Template Examples
+
+`scripts/template_examples.txt` lists the template's example code, and `scripts/strip_template_examples.py`
+removes it from a new project. A new example goes in files of its own, listed there; mark lines in a shared
+file only where it must change (the manifest's header shows how).
+
+<!-- TEMPLATE-EXAMPLE-END strip -->
 ## Available Commands
 
 Run these with `/command-name` in Claude Code:

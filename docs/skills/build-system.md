@@ -205,7 +205,7 @@ chain.
 `components/app_core/Kconfig.projbuild` has a "Test hooks" menu: `CONFIG_TEST_HOOK_FAULT_INJECTION`,
 `CONFIG_TEST_HOOK_TEST_COMMANDS` and `CONFIG_TEST_HOOK_VERBOSE_LOG`, all default `n`. `sdkconfig.test` turns
 them on, `sdkconfig.release` pins them off. Every hook is a bool. Two more stay off even in test builds, and a
-suite image turns them on: `CONFIG_TEST_HOOK_CRASH_AT_BOOT` (the e2e crash example) and each fault's own
+suite image turns them on: `CONFIG_TEST_HOOK_CRASH_AT_BOOT` (the smoke suite's crash image) and each fault's own
 option in `tests/fault_injection/Kconfig` (`testing-strategy.md`, "Fault injection"). Wrap test-only code in
 them:
 

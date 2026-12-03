@@ -4,6 +4,8 @@
 menu "Fault injection"
     depends on TEST_HOOK_FAULT_INJECTION
 
+    # One bool per fault: config TEST_HOOK_FAULT_<WHAT>, default n.
+    # TEMPLATE-EXAMPLE-BEGIN faults
     config TEST_HOOK_FAULT_BOOT_COUNTER
         bool "Boot counter always fails (link-time override)"
         default n
@@ -15,5 +17,6 @@ menu "Fault injection"
         default n
         help
             Wraps nvs_set_u32() with -Wl,--wrap, so every call in the firmware returns ESP_FAIL.
+    # TEMPLATE-EXAMPLE-END faults
 
 endmenu

@@ -1,4 +1,4 @@
-# The example suite's "crash" image, applied after sdkconfig.suite (-D SUITE_IMAGE=crash). Tests pick it with
+# The smoke suite's "crash" image, applied after sdkconfig.suite (-D SUITE_IMAGE=crash). Tests pick it with
 # @pytest.mark.image("crash").
 CONFIG_TEST_HOOK_CRASH_AT_BOOT=y
 

@@ -2,8 +2,10 @@
 #include <memory>
 
 #include "app/app.hpp"
+// TEMPLATE-EXAMPLE-BEGIN boot_counter
 #include "boot_counter/boot_counter.hpp"
 #include "common/factories.hpp"
+// TEMPLATE-EXAMPLE-END boot_counter
 
 #include "sdkconfig.h"
 
@@ -24,12 +26,14 @@
  * TODO: Replace with your actual component wiring.
  */
 
+// TEMPLATE-EXAMPLE-BEGIN boot_counter
 // Weak, so a test-only component can replace it (common/factories.hpp, tests/fault_injection).
 __attribute__((weak)) std::shared_ptr<BootCounterIf> makeBootCounter()
 {
     return std::make_shared<BootCounter>();
 }
 
+// TEMPLATE-EXAMPLE-END boot_counter
 namespace
 {
 #if CONFIG_TEST_HOOK_CRASH_AT_BOOT
@@ -52,7 +56,11 @@ extern "C" void app_main()
     //   auto manager = std::make_shared<MyManager>(gpio, queue);
 
     // TODO: Pass your components into App, e.g. std::make_unique<App>(manager).
+    // TEMPLATE-EXAMPLE-BEGIN boot_counter
     auto app = std::make_unique<App>(makeBootCounter());
+    // TEMPLATE-EXAMPLE-ELSE boot_counter
+    // auto app = std::make_unique<App>();
+    // TEMPLATE-EXAMPLE-END boot_counter
     app->init();
 
 #if CONFIG_TEST_HOOK_CRASH_AT_BOOT

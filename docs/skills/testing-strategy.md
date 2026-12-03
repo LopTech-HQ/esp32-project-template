@@ -251,8 +251,8 @@ root `sdkconfig.test`, see `build-system.md`, "Test hooks").
 Each suite is a folder in `tests/e2e/suites/`:
 
 ```
-tests/e2e/suites/example/
-    test_example.py     # the tests
+tests/e2e/suites/smoke/
+    test_smoke.py       # the tests
     sdkconfig.suite     # overlay for every image of the suite (required, may set nothing)
     sdkconfig.crash     # optional: one extra image, "crash"
 ```
@@ -266,8 +266,12 @@ tests/e2e/suites/example/
 - A test picks its image with `@pytest.mark.image("<image>")`; without it, the default image. That image is
   flashed (or booted in QEMU) for the test. `image_path("<image>")` gives another image's app binary without
   flashing it, for example to serve it as an OTA update.
-- `example` boots to App and checks a crash at boot leaves a core dump. `fault_injection` forces failures and
-  checks the recovery (see "Fault injection"). `psram` is board only. Copy `example` to start a suite.
+- `smoke` boots to App and checks that a crash at boot leaves a core dump. Copy it to start a suite.
+<!-- TEMPLATE-EXAMPLE-BEGIN faults -->
+- The template's example suites: `fault_injection` forces failures and checks the recovery (see "Fault
+  injection"), and `psram` is board only. A new project removes them with
+  `scripts/strip_template_examples.py`.
+<!-- TEMPLATE-EXAMPLE-END faults -->
 
 ### Board or QEMU
 
@@ -326,10 +330,10 @@ Project-specific fixtures (an HTTP client, a BLE client) go in `tests/e2e/confte
 Needs an ESP-IDF environment (`export.sh` sourced, or the dev container).
 
 ```bash
-./tests/e2e/run_e2e.sh example                 # build, flash and run on the board
-./tests/e2e/run_e2e.sh example --qemu          # in QEMU, no board
+./tests/e2e/run_e2e.sh smoke                   # build, flash and run on the board
+./tests/e2e/run_e2e.sh smoke --qemu            # in QEMU, no board
 ./tests/e2e/run_e2e.sh all --qemu              # every suite; board-only suites are skipped
-./tests/e2e/run_e2e.sh example -- -k boots     # pass arguments to pytest
+./tests/e2e/run_e2e.sh smoke -- -k boots       # pass arguments to pytest
 ```
 
 - **Port**: `--port`, else `ESPPORT`, else the only ESP board connected (the on-target runner's rule).
@@ -358,19 +362,19 @@ recovery, without putting test code into production modules or release images.
 **Pattern 1: link-time override** (replace a whole module of your own)
 
 1. Declare a factory in `components/app_core/common/factories.hpp`, for example
-   `std::shared_ptr<BootCounterIf> makeBootCounter();`.
+   `std::shared_ptr<FooIf> makeFoo();`.
 2. In `main.cpp`, define it weak and return the real module, and create the module through it:
 
 ```cpp
-__attribute__((weak)) std::shared_ptr<BootCounterIf> makeBootCounter()
+__attribute__((weak)) std::shared_ptr<FooIf> makeFoo()
 {
-    return std::make_shared<BootCounter>();
+    return std::make_shared<Foo>();
 }
 ```
 
 3. In `tests/fault_injection/`, define the same function for real, returning a faulty class in the
-   `fault_injection` namespace (`failing_boot_counter.cpp`). The component links `WHOLE_ARCHIVE`, so the
-   linker takes the strong definition over the weak one.
+   `fault_injection` namespace. The component links `WHOLE_ARCHIVE`, so the linker takes the strong
+   definition over the weak one.
 
 Add a factory only for a module a device test must replace; every other module stays a plain
 `std::make_shared` in `main.cpp`.
@@ -378,9 +382,9 @@ Add a factory only for a module a device test must replace; every other module s
 **Pattern 2: linker wrap** (fail one C function you do not own, such as an ESP-IDF call inside a wrapper)
 
 1. In `tests/fault_injection/CMakeLists.txt`, when the fault's option is on, add
-   `target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=nvs_set_u32")`.
-2. Define `extern "C" esp_err_t __wrap_nvs_set_u32(...)` to return the error (`nvs_set_wrap.cpp`). Every call
-   to `nvs_set_u32()` in the firmware now lands there; `__real_nvs_set_u32()` still reaches the original.
+   `target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=<function>")`.
+2. Define `extern "C" __wrap_<function>(...)`, with the function's own signature, to return the error. Every
+   call to `<function>()` in the firmware now lands there; `__real_<function>()` still reaches the original.
 3. Keep the work in a `fault_injection::` function, so the release check finds it.
 
 **Which one**
@@ -391,9 +395,15 @@ Add a factory only for a module a device test must replace; every other module s
 | One call into ESP-IDF or another C library, keeping the real module around it | Linker wrap |
 | C++ code inside your own module | Neither: split it behind an interface first |
 
+<!-- TEMPLATE-EXAMPLE-BEGIN faults -->
 **Example**: the `fault_injection` e2e suite. Its default image counts boots with `BootCounter`.
-`boot_counter_fails` replaces the module (pattern 1) and `nvs_set_fails` makes `nvs_set_u32()` fail (pattern
-2). In both, the test checks that `App` warns and still reaches "Application running.". It runs in QEMU.
+`boot_counter_fails` replaces the module (pattern 1, `tests/fault_injection/failing_boot_counter.cpp`) and
+`nvs_set_fails` makes `nvs_set_u32()` fail (pattern 2, `tests/fault_injection/nvs_set_wrap.cpp`). In both, the
+test checks that `App` warns and still reaches "Application running.". It runs in QEMU.
+<!-- TEMPLATE-EXAMPLE-ELSE faults
+**Example**: the template this project started from has a worked example of both patterns, with its e2e
+suite: https://github.com/LopTech-HQ/esp32-project-template
+TEMPLATE-EXAMPLE-END faults -->
 
 ---
 

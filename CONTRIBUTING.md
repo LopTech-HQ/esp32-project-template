@@ -121,6 +121,12 @@ The ESP-IDF jobs run in Espressif's `esp-idf-ci-action` with the same ESP-IDF ve
 the release workflow. When `IDF_VERSION` in `.devcontainer/Dockerfile` changes, change both workflows too.
 Every command in the table also runs locally in the dev container.
 
+<!-- TEMPLATE-EXAMPLE-BEGIN strip -->
+In the template itself every check also runs with the examples stripped (`scripts/strip_template_examples.py`):
+each ESP-IDF check as its own job, named `<check> (examples stripped)`, and `Format`, `Lint` and `Agent docs`
+as extra steps in their own job. Require the stripped jobs too. The strip removes this paragraph.
+<!-- TEMPLATE-EXAMPLE-END strip -->
+
 ### Formatting
 
 Formatting is automatic: the devcontainer formats on save, and a Claude Code hook

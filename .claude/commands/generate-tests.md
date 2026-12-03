@@ -26,7 +26,7 @@ For each component, generate `tests/host/<snake>_tests.cpp`:
 ## E2E Tests (if applicable)
 
 Add the tests to a suite, `tests/e2e/suites/<suite>/test_<feature>.py` (a new suite: copy
-`tests/e2e/suites/example/`, including its `sdkconfig.suite`). See `docs/skills/testing-strategy.md`, Tier 3.
+`tests/e2e/suites/smoke/`, including its `sdkconfig.suite`). See `docs/skills/testing-strategy.md`, Tier 3.
 - Serial log verification: `expect_in_order(dut, markers, timeout=N)` from `e2e_helpers`, or
   `dut.expect(pattern, timeout=N)`
 - `pytestmark = pytest.mark.qemu` only when the suite needs no radio, sensor or other real peripheral

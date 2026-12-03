@@ -36,7 +36,7 @@ menu "Test hooks"
         default n
         help
             Abort right after boot, from a function the decoded core dump names. Only for e2e images that
-            test crash and core dump handling (tests/e2e/suites/example/sdkconfig.crash). Never turn it on in
+            test crash and core dump handling (tests/e2e/suites/smoke/sdkconfig.crash). Never turn it on in
             sdkconfig.test, or every test build would crash.
 
 endmenu
