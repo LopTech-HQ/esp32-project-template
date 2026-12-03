@@ -1,10 +1,10 @@
 #ifndef TESTS_HOST_UTILS_INCLUDE_STD_THREAD_RUNNER_HPP_
 #define TESTS_HOST_UTILS_INCLUDE_STD_THREAD_RUNNER_HPP_
 
-#include "common/task_runner.hpp"
-
 #include <functional>
 #include <thread>
+
+#include "common/task_runner.hpp"
 
 // ─── StdThreadRunner ──────────────────────────────────────────────────────────
 //
