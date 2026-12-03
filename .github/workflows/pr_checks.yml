@@ -31,6 +31,16 @@ jobs:
             - name: Check formatting
               run: ./scripts/check_format.sh
 
+            # TEMPLATE-EXAMPLE-BEGIN strip
+            # The same check on a project made from the template: its examples stripped (README, "Start a New
+            # Project"). The strip fails by itself when an example name is left behind.
+            - name: Strip the template examples
+              run: ./scripts/strip_template_examples.py
+
+            - name: Check formatting, examples stripped
+              run: ./scripts/check_format.sh
+            # TEMPLATE-EXAMPLE-END strip
+
     lint:
         name: Lint
         runs-on: ubuntu-latest
@@ -49,6 +59,14 @@ jobs:
             - name: Lint shell and Python
               run: ./scripts/lint.sh
 
+            # TEMPLATE-EXAMPLE-BEGIN strip
+            - name: Strip the template examples
+              run: ./scripts/strip_template_examples.py
+
+            - name: Lint shell and Python, examples stripped
+              run: ./scripts/lint.sh
+            # TEMPLATE-EXAMPLE-END strip
+
     agent-docs:
         name: Agent docs
         runs-on: ubuntu-latest
@@ -59,12 +77,28 @@ jobs:
             - name: Check agent doc references
               run: ./scripts/check_agent_docs.py
 
+            # TEMPLATE-EXAMPLE-BEGIN strip
+            - name: Strip the template examples
+              run: ./scripts/strip_template_examples.py
+
+            - name: Check agent doc references, examples stripped
+              run: ./scripts/check_agent_docs.py
+            # TEMPLATE-EXAMPLE-END strip
+
     esp-idf:
-        name: ${{ matrix.check.name }}
+        # TEMPLATE-EXAMPLE-BEGIN strip
+        name: ${{ matrix.check.name }}${{ matrix.tree == 'stripped' && ' (examples stripped)' || '' }}
+        # TEMPLATE-EXAMPLE-ELSE strip
+        # name: ${{ matrix.check.name }}
+        # TEMPLATE-EXAMPLE-END strip
         runs-on: ubuntu-latest
         strategy:
             fail-fast: false
             matrix:
+                # TEMPLATE-EXAMPLE-BEGIN strip
+                # Every check runs on the template and on a copy with its examples stripped.
+                tree: [template, stripped]
+                # TEMPLATE-EXAMPLE-END strip
                 # The action runs the command inside single quotes: no single quote in a command.
                 check:
                     # CI=1: sdkconfig drift or an UNRESOLVED key fails the build (docs/skills/build-system.md)
@@ -82,6 +116,12 @@ jobs:
             - name: Checkout repository
               uses: actions/checkout@v6
 
+            # TEMPLATE-EXAMPLE-BEGIN strip
+            - name: Strip the template examples
+              if: matrix.tree == 'stripped'
+              run: ./scripts/strip_template_examples.py
+
+            # TEMPLATE-EXAMPLE-END strip
             # Same action and ESP-IDF version as the release workflow. The version must match IDF_VERSION in
             # .devcontainer/Dockerfile.
             - name: ${{ matrix.check.name }}

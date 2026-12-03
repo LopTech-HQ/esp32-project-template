@@ -27,7 +27,7 @@ set(APP_CORE_DIR "${CMAKE_SOURCE_DIR}/../../components/app_core")
 # One add_host_test(<name> SRCS ...) call per <name>_tests.cpp (cmake/host_tests.cmake).
 include(cmake/host_tests.cmake)
 
-# App: counts the boot at init and keeps going when the boot counter fails.
+# App: init and run, with a mock for each dependency.
 add_host_test(app SRCS ${APP_CORE_DIR}/app/app.cpp)
 
 # Last: fails the configure when a *_tests.cpp file above has no helper call.

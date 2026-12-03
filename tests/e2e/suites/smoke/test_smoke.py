@@ -1,4 +1,4 @@
-"""Example suite: the firmware boots to App, and a crash leaves a core dump that names the crashing function.
+"""Smoke suite: the firmware boots to App, and a crash leaves a core dump that names the crashing function.
 
 Runs on a board and in QEMU. Copy this folder to start a suite: tests here, sdkconfig.suite for every image,
 sdkconfig.<image> for each extra image (see docs/skills/testing-strategy.md, Tier 3).

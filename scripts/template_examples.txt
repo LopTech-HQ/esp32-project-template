@@ -1,0 +1,59 @@
+# The template's example code: what scripts/strip_template_examples.py removes from a new project.
+#
+# The examples prove the template's machinery works: a module with a real dependency, a fault of each kind,
+# their e2e suite, and a board-only suite. A project made from the template strips them first, with
+# ./scripts/strip_template_examples.py (/scaffold-project runs it). Machinery stays: the overlay chain, boards,
+# guards, test runners, the smoke suite with its crash test, and the empty fault_injection component.
+#
+# Adding an example to the template:
+#
+# 1. Put it in files of its own and list them under [remove].
+# 2. Only where a shared file must change, mark the lines in that file's comment style. The strip deletes the
+#    block; an optional ELSE part, kept commented out, takes its place:
+#
+#        // TEMPLATE-EXAMPLE-BEGIN <name>
+#        auto app = std::make_unique<App>(makeFoo());
+#        // TEMPLATE-EXAMPLE-ELSE <name>
+#        // auto app = std::make_unique<App>();
+#        // TEMPLATE-EXAMPLE-END <name>
+#
+#    CMake, Kconfig, sdkconfig, Python and YAML use # instead of //. In Markdown, BEGIN is one comment,
+#    <!-- TEMPLATE-EXAMPLE-BEGIN <name> -->; an ELSE line opens a comment (<!-- TEMPLATE-EXAMPLE-ELSE <name>)
+#    and the END line closes it (TEMPLATE-EXAMPLE-END <name> -->).
+# 3. List the example's names under [names]. The strip fails when one is still found, so a mention you forgot
+#    to mark is caught.
+#
+# The PR checks run every check on a stripped copy too (.github/workflows/pr_checks.yml).
+
+[remove]
+# The boot counter: App's example dependency, which the faults replace or break.
+components/app_core/boot_counter/
+tests/esp32/main/boot_counter_tests.cpp
+
+# The two example faults (link-time override and linker wrap) and their e2e suite.
+tests/fault_injection/failing_boot_counter.cpp
+tests/fault_injection/nvs_set_wrap.cpp
+tests/e2e/suites/fault_injection/
+
+# A board-only suite: the default board's octal PSRAM.
+tests/e2e/suites/psram/
+
+# The strip itself.
+scripts/strip_template_examples.py
+scripts/template_examples.txt
+tests/scripts/test_strip_template_examples.py
+
+[names]
+BootCounter
+boot_counter
+BOOT_COUNTER
+nvs_set_wrap
+nvs_set_fails
+FAULT_NVS_SET
+failNvsSet
+suites/fault_injection
+test_fault_injection
+suites/psram
+test_psram
+template_examples
+TEMPLATE-EXAMPLE

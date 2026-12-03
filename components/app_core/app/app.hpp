@@ -17,14 +17,20 @@
 
 #include <memory>
 
+// TEMPLATE-EXAMPLE-BEGIN boot_counter
 #include "boot_counter/boot_counter_if.hpp"
 
+// TEMPLATE-EXAMPLE-END boot_counter
 class App
 {
 public:
-    // TODO: Add std::shared_ptr<SomeComponentIf> parameters as needed. bootCounter is an example dependency
-    // (boot_counter/), used by the fault-injection example; replace it with your own.
+    // TODO: Add std::shared_ptr<SomeComponentIf> parameters as needed.
+    // TEMPLATE-EXAMPLE-BEGIN boot_counter
+    // bootCounter is an example dependency (boot_counter/), used by the fault-injection example.
     explicit App(std::shared_ptr<BootCounterIf> bootCounter);
+    // TEMPLATE-EXAMPLE-ELSE boot_counter
+    // App() = default;
+    // TEMPLATE-EXAMPLE-END boot_counter
 
     App(const App &) = delete;
     App &operator=(const App &) = delete;
@@ -40,7 +46,10 @@ public:
     void run();
 
 private:
+    // TODO: One member per constructor parameter, e.g. std::shared_ptr<SomeComponentIf> m_someComponent;
+    // TEMPLATE-EXAMPLE-BEGIN boot_counter
     std::shared_ptr<BootCounterIf> m_bootCounter;
+    // TEMPLATE-EXAMPLE-END boot_counter
 };
 
 #endif // COMPONENTS_APP_CORE_APP_APP_HPP_
