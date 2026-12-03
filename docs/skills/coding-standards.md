@@ -112,11 +112,14 @@ Enforced by `.clang-format` at the root of the repository:
 - **Short functions**: never on single line
 - **Constructor initializers**: break before colon
 
-Run clang-format before committing:
+Format every tracked C and C++ file before committing:
 
 ```bash
-find main/ components/ -name "*.cpp" -o -name "*.hpp" | xargs clang-format -i
+./scripts/check_format.sh --fix
 ```
+
+Without `--fix` the script only checks; the `Format` pull request check runs it with clang-format 18.1.3
+(`CONTRIBUTING.md`, "Pull Request Checks").
 
 ### No Emojis
 
