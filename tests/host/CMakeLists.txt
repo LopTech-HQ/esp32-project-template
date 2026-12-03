@@ -24,16 +24,11 @@ target_include_directories(unity_lib PUBLIC ${UNITY_DIR})
 set(APP_CORE_DIR "${CMAKE_SOURCE_DIR}/../../components/app_core")
 
 # --- Test registration ---
-# One helper call per <name>_tests.cpp (cmake/host_tests.cmake):
-#   add_logic_test(<name> SRCS ...)                 pure logic, no ESP-IDF header
-#   add_unit_test(<name> SRCS ... STUB_SRCS ...)    uses the esp_err.h, esp_timer.h or sdkconfig.h shims
+# One add_host_test(<name> SRCS ...) call per <name>_tests.cpp (cmake/host_tests.cmake).
 include(cmake/host_tests.cmake)
 
 # App: counts the boot at init and keeps going when the boot counter fails.
-add_logic_test(app SRCS ${APP_CORE_DIR}/app/app.cpp)
-
-# The fake esp_timer clock that add_unit_test() targets link.
-add_unit_test(fake_esp_timer)
+add_host_test(app SRCS ${APP_CORE_DIR}/app/app.cpp)
 
 # Last: fails the configure when a *_tests.cpp file above has no helper call.
 check_host_tests_registered()

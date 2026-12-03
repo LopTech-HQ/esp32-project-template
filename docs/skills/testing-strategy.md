@@ -37,25 +37,18 @@ Platform-specific replacements in `tests/host/utils/`:
 - `x86_queue.hpp` — `QueueIf<T>` backed by `std::queue` + `std::mutex`
 - `std_thread_runner.hpp` — `TaskRunner` backed by `std::thread`
 - `logger_mock.cpp` — `logger::*` free functions using `printf`
-- `fake_esp_timer.hpp` — control of the fake `esp_timer` clock (below)
 
-### ESP-IDF Shims
+### No ESP-IDF on the Host
 
-`tests/host/shims/` holds stand-ins for a small, fixed set of ESP-IDF headers: `esp_err.h`, `esp_timer.h` and
-`sdkconfig.h`. A shim has the real header's name, types and return codes, so a production `.cpp` that uses
-only these compiles on the host unchanged. No real ESP-IDF include folder is ever on a host test's path.
+Host tests never fake ESP-IDF: there are no shims or stand-in ESP-IDF headers. ESP-IDF calls live only in
+wrappers, the concrete classes whose `.cpp` calls the SDK, behind an interface. Business logic gets host tests
+with a mock of that interface; the wrapper itself gets an on-target test (Tier 2), because only the real SDK
+proves it works.
 
-- **`esp_timer.h`** runs on a fake clock. Time stands still until the test calls
-  `fake_esp_timer::advance_ms()` (or `advance_us()`); every timer due on the way then runs its callback, in
-  time order, on the test's thread. A timeout test never sleeps. Call `fake_esp_timer::reset()` in `setUp()`.
-  `tests/host/fake_esp_timer_tests.cpp` shows the pattern.
-- **`sdkconfig.h`** gives the default of each Kconfig option production code reads, each in `#ifndef`, so a
-  test overrides one option with `DEFINES` (a bool option that is off stays undefined, as in the real file).
-
-The list is closed on purpose. Code that needs real ESP-IDF behaviour (NVS, Wi-Fi, drivers, partitions) gets
-an on-target test (Tier 2), never a fake. Adding a shim is a deliberate change to this list. There are no
-FreeRTOS shims: business logic reaches queues and tasks through `QueueIf<T>` and `TaskRunner`, which host
-tests replace with `X86Queue` and `StdThreadRunner`.
+Time works the same way. Code with a timeout depends on a clock or timer interface; the wrapper reads
+`esp_timer`, and the host test injects a fake that the test moves forward by hand, so no test sleeps.
+Configuration also comes in through constructors, set in `main.cpp`, so business logic never reads
+`sdkconfig.h`.
 
 ### Mock Pattern
 
@@ -136,15 +129,10 @@ One helper call in `tests/host/CMakeLists.txt` per `tests/host/<name>_tests.cpp`
 (`tests/host/cmake/host_tests.cmake`):
 
 ```cmake
-# Pure logic: no ESP-IDF header at all
-add_logic_test(my_component SRCS ${APP_CORE_DIR}/my_component/my_component.cpp)
-
-# Uses esp_err.h, esp_timer.h or sdkconfig.h: adds the shims and the fake esp_timer
-add_unit_test(my_timeout SRCS ${APP_CORE_DIR}/my_timeout/my_timeout.cpp
-    STUB_SRCS my_stub.cpp DEFINES CONFIG_TEST_HOOK_FAULT_INJECTION=1)
+add_host_test(my_component SRCS ${APP_CORE_DIR}/my_component/my_component.cpp)
 ```
 
-Both link Unity, the shared test utilities and the logger mock, and register the test with CTest as
+It links Unity, the shared test utilities and the logger mock, and registers the test with CTest as
 `<name>_tests`. A `*_tests.cpp` file with no helper call fails the host test run: a test that is not
 registered passes by not existing.
 

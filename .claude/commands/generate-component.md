@@ -26,7 +26,7 @@ Ask the user:
 ## Files to Update
 
 - `components/app_core/CMakeLists.txt` — add source to SRCS
-- `tests/host/CMakeLists.txt` — one `add_logic_test()` or `add_unit_test()` call
+- `tests/host/CMakeLists.txt` — one `add_host_test()` call
 - `main/main.cpp` — add instantiation and wiring
 - `components/app_core/app/app.hpp` — add constructor parameter and member
 - `components/app_core/app/app.cpp` — call init on new component

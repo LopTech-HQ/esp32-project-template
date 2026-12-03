@@ -43,8 +43,7 @@ Before generating ANY code, read all documents in `docs/skills/`:
 For every new component you generate, also create:
 
 - `tests/host/<name>_tests.cpp` with hand-written mocks
-- Register it in `tests/host/CMakeLists.txt` with `add_logic_test()` or `add_unit_test()`; an unregistered
-  test fails the host run
+- Register it in `tests/host/CMakeLists.txt` with `add_host_test()`; an unregistered test fails the host run
 
 ## Always Update Requirements
 
