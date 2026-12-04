@@ -9,7 +9,8 @@ first boot burns":
   2. the Secure Boot digest in the chip is the digest of the key the image was signed with;
   3. esptool.py get_security_info reports the flags in EXPECTED_FLAGS, a flash read is refused, and so is
      a plain flash write;
-  4. the bootloader and the app are no longer in flash as plain text.
+  4. the bootloader, the app and every partition flagged `encrypted` (nvs_keys, coredump) are no longer in
+     flash as plain text.
 
 So a change to sdkconfig.release that alters what a release unit burns fails here, and the guide's table has
 to change with it.
@@ -154,6 +155,25 @@ def flash_layout(build_dir):
     return config["CONFIG_ESPTOOLPY_FLASHSIZE"], sorted(files.items()), app
 
 
+def parse_partitions(csv_text):
+    """Returns [(name, offset, flags)] from the CSV that gen_esp32part.py prints for a partition table."""
+    partitions = []
+    for line in csv_text.splitlines():
+        columns = [column.strip() for column in line.split(",")]
+        if line.startswith("#") or len(columns) < 5:
+            continue
+        flags = columns[5].split(":") if len(columns) > 5 and columns[5] else []
+        partitions.append((columns[0], int(columns[3], 0), flags))
+    return partitions
+
+
+def encrypted_partitions(build):
+    """Offsets of the partitions flagged `encrypted` in the build's partition table, by name."""
+    tool = Path(os.environ["IDF_PATH"]) / "components" / "partition_table" / "gen_esp32part.py"
+    csv_text = run([sys.executable, str(tool), str(Path(build) / "partition_table" / "partition-table.bin")])
+    return {name: offset for name, offset, flags in parse_partitions(csv_text) if "encrypted" in flags}
+
+
 def run(command, log=None, **kwargs):
     """Runs a build-side command (no chip involved). On failure raises RunError with the end of its output."""
     result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -271,14 +291,20 @@ def check(work, build, tcp_port, out=print):
                        f"{output}")
     out("    A plain write_flash is refused: \"Flashing plaintext binary may brick your device!\"")
 
+    flagged = encrypted_partitions(build)
+    regions = [(offset, name) for offset, name in files if name.startswith("bootloader/") or name == app_file]
+    regions += [(offset, f"partition {name}") for name, offset in flagged.items()]
     with open(flash, "rb") as now, open(plain, "rb") as before:
-        for offset, name in files:
-            if name.startswith("bootloader/") or name == app_file:
-                now.seek(offset)
-                before.seek(offset)
-                if now.read(4096) == before.read(4096):
-                    raise RunError(f"{name} at {offset:#x} is still in flash as plain text.")
-    out("[4/4] The bootloader and the app are encrypted in flash.")
+        for offset, name in regions:
+            now.seek(offset)
+            before.seek(offset)
+            if now.read(4096) == before.read(4096):
+                raise RunError(f"{name} at {offset:#x} is still in flash as plain text.")
+    out(f"[4/4] Encrypted in flash: the bootloader, the app, and the partitions flagged encrypted "
+        f"({', '.join(sorted(flagged))}).")
+    for expected in ("nvs_keys", "coredump"):
+        if expected not in flagged:
+            raise RunError(f"The {expected} partition is not flagged encrypted in the partition table.")
 
     _, reason = qemu_efuse.boot(efuse, flash, APP_START_TIMEOUT, echo=False,
                                 done=lambda: all(decoded().get(name) == value

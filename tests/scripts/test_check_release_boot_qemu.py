@@ -171,6 +171,27 @@ class CopyProjectTest(unittest.TestCase):
         self.assertFalse((REPO_ROOT / "docs" / "rb").exists())
 
 
+class PartitionTableTest(unittest.TestCase):
+    def test_flags_and_offsets_are_read_from_the_tool_output(self):
+        text = (
+            "# ESP-IDF Partition Table\n# Name, Type, SubType, Offset, Size, Flags\n"
+            "nvs,data,nvs,0x11000,24K,\nnvs_keys,data,nvs_keys,0x1a000,4K,encrypted\n"
+            "ota_0,app,ota_0,0x20000,4M,\ncoredump,data,coredump,0xf20000,64K,encrypted\n")
+        self.assertEqual(check.parse_partitions(text), [
+            ("nvs", 0x11000, []), ("nvs_keys", 0x1A000, ["encrypted"]), ("ota_0", 0x20000, []),
+            ("coredump", 0xF20000, ["encrypted"])])
+
+    def test_the_partitions_that_hold_private_data_are_flagged_encrypted(self):
+        rows = {}
+        for line in (REPO_ROOT / "custom_partitions.csv").read_text(encoding="utf-8").splitlines():
+            columns = [column.strip() for column in line.split(",")]
+            if not line.startswith("#") and len(columns) >= 5:
+                rows[columns[0]] = columns[5] if len(columns) > 5 else ""
+        self.assertEqual(rows["nvs_keys"], "encrypted")
+        self.assertEqual(rows["coredump"], "encrypted")
+        self.assertEqual(rows["nvs"], "")  # NVS encrypts itself; the flag would break it
+
+
 class FlashLayoutTest(unittest.TestCase):
     def test_the_bootloader_is_added_to_the_files_of_flasher_args(self):
         build = Path(tempfile.mkdtemp())

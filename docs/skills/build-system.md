@@ -108,11 +108,13 @@ nvs_keys, data, nvs_keys,,        4K,  encrypted
 ota_0,    app,  ota_0,   0x20000, 4M,
 ota_1,    app,  ota_1,   0x420000, 4M,
 storage,  data, spiffs,  0x820000, 7M,
-coredump, data, coredump,0xF20000, 64K,
+coredump, data, coredump,0xF20000, 64K,  encrypted
 ```
 
 `nvs_keys` holds the NVS encryption keys of a release build (`CONFIG_NVS_ENCRYPTION` in `sdkconfig.release`).
 Dev and test builds leave it empty. How the keys get there: `docs/security_hardening.md`, "NVS encryption".
+`coredump` is flagged `encrypted` too, so a release unit stores its core dumps encrypted; without flash
+encryption the flag does nothing.
 
 Configured in `sdkconfig.defaults`:
 ```

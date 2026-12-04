@@ -49,7 +49,8 @@ image can never be flashed over serial again. Signed OTA is the only update path
 A release unit locks itself at its first boot, and none of it can be undone. Details, sources, the order of
 steps and how to flash a blank unit: `docs/security_hardening.md`.
 
-- NVS is encrypted (`CONFIG_NVS_ENCRYPTION`), with keys in the `nvs_keys` partition.
+- NVS is encrypted (`CONFIG_NVS_ENCRYPTION`), with keys in the `nvs_keys` partition. Core dumps are stored
+  encrypted (the `coredump` partition is flagged `encrypted`). `storage` is not encrypted.
 - No serial output: app console, bootloader log and ROM boot log are off.
 - Download mode stays as secure download mode. A unit is checked with
   `esptool.py --no-stub get_security_info`; `espefuse.py` no longer works on it.

@@ -21,7 +21,7 @@ Newest row first. For every change that modifies system behaviour, add a row, bu
 
 | Version | Date       | Change request | Summary                                                               |
 | ------- | ---------- | -------------- | --------------------------------------------------------------------- |
-| 1.1     | 2026-12-04 | CR-2026-001    | Release builds encrypt NVS and print nothing on UART0 or USB serial   |
+| 1.1     | 2026-12-04 | CR-2026-001    | Release builds encrypt NVS and core dumps, and print nothing on serial |
 | 1.0     | YYYY-MM-DD | -              | Initial requirements baseline                                         |
 
 ---

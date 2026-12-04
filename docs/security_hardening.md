@@ -43,7 +43,8 @@ tests use the dev and test builds, which have no Secure Boot and no flash encryp
   chip's eFuses, and the bootloader only starts an app signed the same way. An update is checked the same way
   before it is accepted (`CONFIG_SECURE_SIGNED_ON_UPDATE`). [SB]
 - **Flash encryption, release mode** (XTS-AES-128). The bootloader, the partition table, `otadata`,
-  `nvs_keys`, every app partition and every partition flagged `encrypted` are stored encrypted. The key is
+  `nvs_keys`, every app partition and every partition flagged `encrypted` are stored encrypted. In
+  `custom_partitions.csv` the flagged ones are `nvs_keys` and `coredump`. The key is
   made on the chip at the first boot and software can never read it. [FE, "Flash Encryption Process",
   "Encrypted Partitions"]
 
@@ -54,11 +55,13 @@ Flash encryption alone does not cover NVS data: see [NVS encryption](#nvs-encryp
 
 - `storage` (SPIFFS). Do not put secrets or certificates in it unless the partition gets the `encrypted`
   flag.
-- `coredump`. Core dumps to flash are on in every build (`sdkconfig.defaults`), and the dump is written
-  encrypted only when the partition has the `encrypted` flag (`src: espcoredump/src/core_dump_flash.c`). So
-  after a crash, a locked unit holds its task stacks in flash as plain text. Whether to flag the partition or
-  turn core dumps off in release builds is an open decision for the template.
 - `phy_init`, and the page headers of `nvs` [NVS].
+
+**Core dumps are encrypted.** Core dumps to flash are on in every build (`sdkconfig.defaults`), and a dump
+holds the task stacks at the moment of the crash. It is written encrypted only when its partition has the
+`encrypted` flag (`src: espcoredump/src/core_dump_flash.c`), so `coredump` has it. A dump on a locked unit
+cannot be read over serial any more; only the app can read it and send it out through the product's own
+channel. A partition added later that holds anything private needs the flag too.
 
 What becomes impossible on a unit after its first boot:
 
@@ -535,7 +538,8 @@ It copies the project to a temp folder (without `keys/`), makes a throwaway sign
 release image for the QEMU board, boots it on a blank eFuse file, and checks that the eFuses are exactly the
 bootloader tables in [What the first boot burns](#what-the-first-boot-burns), that `KEY0` is the digest of
 the key it signed with, that `get_security_info` reports the state in
-[Serial after release](#serial-after-release), and that the flash is encrypted. It runs on every pull
+[Serial after release](#serial-after-release), and that the flash is encrypted: the bootloader, the app and
+every partition flagged `encrypted`. It runs on every pull
 request as the `Release boot in QEMU` check, so a change to `sdkconfig.release` that changes what a unit
 burns fails until this guide's table and the script's list are changed with it.
 
@@ -563,7 +567,6 @@ and its result belongs in this guide.
 | Does the ROM still print on the USB port? | `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF` burns `UART_PRINT_CONTROL` only. It does not burn `DIS_USB_SERIAL_JTAG_ROM_PRINT` (`src: efuse/esp32s3/esp_efuse_fields.c`). Checklist line 6 |
 | What does a crash print with the console off? | The panic path with `CONFIG_ESP_CONSOLE_NONE` was not traced. Checklist line 6 |
 | Does the app start on a real chip with this exact config? | QEMU cannot show it. Checklist line 1 |
-| Should a release unit keep plain-text core dumps? | See "Not protected" in [What a release unit protects](#what-a-release-unit-protects). A config decision, not settled here |
 
 Burning `DIS_USB_SERIAL_JTAG` to close the first point is not an option: `espefuse.py` refuses to burn it on
 a chip that has `DIS_USB_JTAG`, "due to a bug in the ROM bootloader" (`esptool:

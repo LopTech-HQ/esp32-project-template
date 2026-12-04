@@ -10,4 +10,6 @@ nvs_keys, data, nvs_keys,,        4K,  encrypted
 ota_0,   app,  ota_0,   0x20000, 4M,
 ota_1,    app,  ota_1,   0x420000, 4M,
 storage,  data, spiffs,  0x820000, 7M,
-coredump, data, coredump,0xF20000, 64K,
+# Flagged encrypted so a release unit stores its core dumps encrypted. Without flash encryption (dev and test
+# builds) the flag does nothing.
+coredump, data, coredump,0xF20000, 64K, encrypted
