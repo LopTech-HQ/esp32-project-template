@@ -3,8 +3,8 @@
 | Field    | Value            |
 | -------- | ---------------- |
 | Project  | `<project name>` |
-| Revision | 1.1              |
-| Date     | 2026-12-04       |
+| Revision | 1.2              |
+| Date     | 2026-12-05       |
 | Status   | Draft            |
 
 This is the single source of truth for what the firmware does. Code and this document change together: a
@@ -21,6 +21,7 @@ Newest row first. For every change that modifies system behaviour, add a row, bu
 
 | Version | Date       | Change request | Summary                                                               |
 | ------- | ---------- | -------------- | --------------------------------------------------------------------- |
+| 1.2     | 2026-12-05 | CR-2026-002    | Release ZIPs use Espressif's standard flashing files, with no flash script and no `--force` |
 | 1.1     | 2026-12-04 | CR-2026-001    | Release builds encrypt NVS and core dumps, and print nothing on serial |
 | 1.0     | YYYY-MM-DD | -              | Initial requirements baseline                                         |
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Check the first boot of a release image in QEMU: the chip locks itself the way the guide says.
+"""Check the first boot of a release ZIP in QEMU: the chip locks itself the way the guide says.
 
-Builds a release image with a throwaway signing key, boots it in QEMU on a blank eFuse file, waits until the
-bootloader has secured the chip, and then checks the result against docs/security_hardening.md, "What the
-first boot burns":
+Builds a release image with a throwaway signing key and packs it with scripts/create_release.py, which also
+checks the ZIP. Then it writes the ZIP's merged image with plain esptool to an emulated chip with blank flash
+and blank eFuses, as a blank unit is flashed (docs/security_hardening.md, "Flashing a blank unit"), boots it,
+waits until the bootloader has secured the chip, and checks the result against docs/security_hardening.md,
+"What the first boot burns":
 
   1. the eFuse file holds exactly the eFuses in EXPECTED_EFUSES below, no more and no fewer (and the app's
      own burn, APP_START_EFUSES, where the app starts);
@@ -23,17 +25,25 @@ details). ESP-IDF v5.5.2's CI image has such a build; the dev container has a ne
 starts. What the app does at its first start (the ROM log eFuse, the NVS keys) is therefore only checked on
 the spare board. The script reports whether the app started and does not fail when it did not.
 
-Usage:
-  ./scripts/check_release_boot_qemu.py [--keep <folder>] [--no-build] [--tcp-port <n>]
+With --type dev it checks a dev ZIP instead: built and packed the same way, written with plain esptool from
+the arguments in the ZIP's flash_args, booted once, and the app must print the version in the ZIP's
+release.json. So both ways of flashing a ZIP, the merged image and flash_args, are tested on every run of the
+two checks.
 
-  --keep <folder>   Work in this folder and keep it: the project copy, the build, the flash image, the eFuse
-                    file and the logs. Default: a temp folder, deleted afterwards.
+Usage:
+  ./scripts/check_release_boot_qemu.py [--type release|dev] [--keep <folder>] [--no-build] [--tcp-port <n>]
+
+  --type <type>     release (the default) or dev.
+  --keep <folder>   Work in this folder and keep it: the project copy, the build, the ZIP and its unpacked
+                    files, the flash image, the eFuse file and the logs. Default: a temp folder, deleted
+                    afterwards.
   --no-build        Reuse the image already built in the --keep folder.
   --tcp-port <n>    TCP port on 127.0.0.1 for QEMU's serial port. Default 5555.
 
 The build runs in a copy of the project, so the throwaway key never sits in the project's keys/ folder and
 a real key there is never used or copied. QEMU only: every chip access goes through scripts/qemu_efuse.py,
-which takes no serial port.
+which takes no serial port. qemu_efuse.py refuses an @file argument, so the dev check passes flash_args'
+arguments themselves, read the way esptool reads `@flash_args`, with the images' paths in the unpacked ZIP.
 
 Needs an ESP-IDF environment with QEMU: the dev container, or ESP-IDF's CI image.
 Exit code: 0 when every check passes, 1 when one fails, 2 on a usage or setup error.
@@ -42,15 +52,18 @@ Exit code: 0 when every check passes, 1 when one fails, 2 on a usage or setup er
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import create_release  # noqa: E402
 import qemu_efuse  # noqa: E402
 from qemu_efuse import RunError, SetupError  # noqa: E402
 
@@ -58,6 +71,7 @@ BOARD = "esp32s3-qemu"
 KEY_FILE = "keys/secure_boot_signing_key.pem"
 FIRST_BOOT_TIMEOUT = 180.0
 APP_START_TIMEOUT = 15.0
+DEV_BOOT_TIMEOUT = 60.0
 
 # Never copied into the build copy: git data, build output, and any key material.
 COPY_IGNORE = (".git", "build", "build_*", "keys*", "release", "managed_components", "__pycache__",
@@ -151,25 +165,42 @@ def copy_project(source, destination):
     shutil.copytree(source, destination, ignore=ignore, symlinks=True)
 
 
-def flash_layout(build_dir):
-    """Returns (flash size, [(offset, file)], (app offset, app file)) of a release build.
+def flash_layout(folder):
+    """Returns ([(offset, file)], (app offset, app file)) of a build folder or an unpacked ZIP.
 
-    The files are the bootloader plus the flash_files of flasher_args.json, sorted by offset.
+    The files are the ones flash_args lists, sorted by offset. A release build lists its bootloader there too
+    (CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT in sdkconfig.release).
     """
-    build_dir = Path(build_dir)
-    config = {}
-    for line in (build_dir / "sdkconfig").read_text(encoding="utf-8").splitlines():
-        if line.startswith("CONFIG_") and "=" in line:
-            name, _, value = line.partition("=")
-            config[name] = value.strip('"')
-    with open(build_dir / "flasher_args.json", encoding="utf-8") as handle:
+    folder = Path(folder)
+    _, files = create_release.parse_flash_args((folder / create_release.FLASH_ARGS).read_text(encoding="utf-8"))
+    with open(folder / create_release.FLASHER_ARGS, encoding="utf-8") as handle:
         flasher_args = json.load(handle)
-    # A Secure Boot build leaves the bootloader out of flasher_args.json; it is flashed on its own.
-    files = {int(config["CONFIG_BOOTLOADER_OFFSET_IN_FLASH"], 16): "bootloader/bootloader.bin"}
-    for offset, name in flasher_args["flash_files"].items():
-        files[int(offset, 16)] = name
     app = (int(flasher_args["app"]["offset"], 16), flasher_args["app"]["file"])
-    return config["CONFIG_ESPTOOLPY_FLASHSIZE"], sorted(files.items()), app
+    return files, app
+
+
+def flash_size(build_dir):
+    """The flash size the build was made for, such as 16MB, from its sdkconfig.
+
+    Not from flasher_args.json: a Secure Boot build writes `keep` there, so esptool leaves the signed
+    bootloader's header as it is. esptool needs the real size in secure download mode.
+    """
+    return create_release.read_sdkconfig(Path(build_dir) / "sdkconfig")["CONFIG_ESPTOOLPY_FLASHSIZE"]
+
+
+def flash_args_arguments(folder):
+    """flash_args' arguments, read the way esptool reads `@flash_args`, with each image's path made absolute.
+
+    esptool reads the paths in flash_args from its working folder, the unpacked ZIP; the tool here runs from
+    elsewhere. Only offset-and-file pairs change.
+    """
+    folder = Path(folder)
+    text = (folder / create_release.FLASH_ARGS).read_text(encoding="utf-8")
+    options, files = create_release.parse_flash_args(text)
+    arguments = list(options)
+    for offset, name in files:
+        arguments += [hex(offset), str(folder / name)]
+    return arguments
 
 
 def parse_partitions(csv_text):
@@ -205,34 +236,63 @@ def run(command, log=None, **kwargs):
     return result.stdout
 
 
-def build_release(work):
-    """Builds the release image for the QEMU board in a copy of the project, with a throwaway signing key."""
+def build_folder(work, kind):
+    return work / f"build_{kind}_{BOARD}"
+
+
+def build(work, kind):
+    """Builds the image for the QEMU board in a copy of the project: a release image with a throwaway signing
+    key, or a dev image."""
     project = work / "project"
-    build = work / f"build_release_{BOARD}"
-    for folder in (project, build):
+    build_dir = build_folder(work, kind)
+    for folder in (project, build_dir):
         if folder.exists():
             shutil.rmtree(folder)
     copy_project(ROOT, project)
-    key = project / KEY_FILE
-    key.parent.mkdir()
-    run([qemu_efuse.find_tool("espsecure.py"), "generate_signing_key", "--version", "2", str(key)])
-    version = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
+    command = [qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build_dir), "-D", f"BOARD={BOARD}"]
+    if kind == "release":
+        key = project / KEY_FILE
+        key.parent.mkdir()
+        run([qemu_efuse.find_tool("espsecure.py"), "generate_signing_key", "--version", "2", str(key)])
+        version = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
+        command += ["-D", "PROJECT_RELEASE_BUILD=ON", "-D", f"PROJECT_VER={version}"]
     # The project builds its own overlay chain; a leftover SDKCONFIG_DEFAULTS or IDF_TARGET would fail it.
     env = {name: value for name, value in os.environ.items() if name not in ("SDKCONFIG_DEFAULTS", "IDF_TARGET")}
-    run([qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build), "-D", f"BOARD={BOARD}",
-         "-D", "PROJECT_RELEASE_BUILD=ON", "-D", f"PROJECT_VER={version}", "build"],
-        log=work / "build.log", env=env)
-    return build
+    run(command + ["build"], log=work / "build.log", env=env)
+    return build_dir
 
 
-def merge_flash_image(build, image):
-    """Writes the whole flash as one image file, the way a blank unit looks after its first flash."""
-    flash_size, files, _ = flash_layout(build)
-    command = [qemu_efuse.find_tool("esptool.py"), "--chip", qemu_efuse.CHIP, "merge_bin",
-               "--fill-flash-size", flash_size, "--flash_size", flash_size, "-o", str(image)]
-    for offset, name in files:
-        command += [hex(offset), str(build / name)]
-    run(command)
+def pack(work, build_dir, out=print):
+    """Packs the build with scripts/create_release.py, checks the ZIP, and unpacks it. Returns the folder."""
+    zips = work / "zip"
+    unpacked = work / "unpacked"
+    for folder in (zips, unpacked):
+        if folder.exists():
+            shutil.rmtree(folder)
+    try:
+        zip_path = create_release.package(build_dir, zips)
+    except create_release.SetupError as error:
+        raise RunError(f"Packing the ZIP failed: {error}") from None
+    problems = create_release.check_zip(zip_path)
+    if problems:
+        raise RunError(f"The ZIP fails its check ({zip_path.name}):\n  " + "\n  ".join(problems))
+    with zipfile.ZipFile(zip_path) as archive:
+        archive.extractall(unpacked)
+    out(f"ZIP: {zip_path.name}, check passed (scripts/create_release.py --check).")
+    return unpacked
+
+
+def write_flash(build_dir, efuse, flash, tcp_port, arguments):
+    """Writes images to a blank emulated chip with plain esptool, through QEMU's download mode.
+
+    The flash file starts erased (all 0xff) and the eFuse file blank: a blank unit.
+    """
+    qemu_efuse.create_flash(flash, int(flash_size(build_dir).removesuffix("MB")), force=True)
+    qemu_efuse.create_efuse(efuse, force=True)
+    code, output = qemu_efuse.run_tool("esptool.py", ["write_flash", *arguments], efuse, flash, tcp_port,
+                                       capture=True)
+    if code != 0:
+        raise RunError(f"esptool.py write_flash failed (exit {code}):\n{output}")
 
 
 def key_digest(build, work):
@@ -244,16 +304,19 @@ def key_digest(build, work):
 
 
 def check(work, build, tcp_port, out=print):
+    """The release check: write the ZIP's merged image to a blank chip, boot it, check the lock."""
     efuse = work / "qemu_efuse.bin"
     flash = work / "flash.bin"
     plain = work / "flash_plain.bin"
     fields = qemu_efuse.efuse_fields()
 
-    flash_size, files, (app_offset, app_file) = flash_layout(build)
-    merge_flash_image(build, plain)
-    shutil.copyfile(plain, flash)
-    qemu_efuse.create_efuse(efuse, force=True)
-    out(f"Flash image: {', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
+    unpacked = pack(work, build, out)
+    files, (app_offset, app_file) = flash_layout(unpacked)
+    merged = json.loads((unpacked / create_release.RELEASE_JSON).read_text(encoding="utf-8"))["merged_image"]
+    write_flash(build, efuse, flash, tcp_port, ["0x0", str(unpacked / merged)])
+    shutil.copyfile(flash, plain)
+    out(f"Written with esptool.py write_flash 0x0 {merged}, which holds "
+        f"{', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
 
     def decoded():
         return top_level_fields(qemu_efuse.decode_efuses(qemu_efuse.read_efuse_file(efuse), fields))
@@ -297,21 +360,24 @@ def check(work, build, tcp_port, out=print):
     if names != EXPECTED_FLAGS:
         raise RunError(f"get_security_info flags differ: missing {sorted(EXPECTED_FLAGS - names)}, "
                        f"not expected {sorted(names - EXPECTED_FLAGS)}.")
+    for line in ("Secure Boot: Enabled", "Flash Encryption: Enabled"):
+        if line not in output:
+            raise RunError(f"get_security_info does not say \"{line}\":\n{output}")
     code, output = qemu_efuse.run_tool("esptool.py", ["read_flash", "0", "0x1000", str(work / "read.bin")],
                                        efuse, flash, tcp_port, capture=True)
     if code == 0 or "not supported in Secure Download Mode" not in output:
         raise RunError(f"read_flash should be refused on the secured chip, but got exit {code}:\n{output}")
     out("    read_flash is refused: not supported in Secure Download Mode.")
     # A plain image written to this chip would brick it; esptool refuses without --force.
-    code, output = qemu_efuse.run_tool("esptool.py", ["write_flash", "--flash_size", flash_size,
-                                                      hex(app_offset), str(build / app_file)],
+    code, output = qemu_efuse.run_tool("esptool.py", ["write_flash", "--flash_size", flash_size(build),
+                                                      hex(app_offset), str(unpacked / app_file)],
                                        efuse, flash, tcp_port, capture=True)
     if code == 0 or "Flashing plaintext binary may brick your device" not in output:
         raise RunError(f"A plain write_flash should be refused on the secured chip, but got exit {code}:\n"
                        f"{output}")
     out("    A plain write_flash is refused: \"Flashing plaintext binary may brick your device!\"")
 
-    flagged = encrypted_partitions(build)
+    flagged = encrypted_partitions(unpacked)
     regions = [(offset, name) for offset, name in files if name.startswith("bootloader/") or name == app_file]
     regions += [(offset, f"partition {name}") for name, offset in flagged.items()]
     with open(flash, "rb") as now, open(plain, "rb") as before:
@@ -342,9 +408,40 @@ def check(work, build, tcp_port, out=print):
     out("check_release_boot_qemu: PASSED")
 
 
+def app_version(output):
+    """The version ESP-IDF's startup log prints ("App version:      <version>"), or None."""
+    match = re.search(r"App version:\s+(\S+)", output)
+    return match.group(1) if match else None
+
+
+def check_dev(work, build, tcp_port, out=print):
+    """The dev check: write the ZIP with flash_args' arguments to a blank chip, boot it, read the version."""
+    efuse = work / "qemu_efuse.bin"
+    flash = work / "flash.bin"
+
+    unpacked = pack(work, build, out)
+    arguments = flash_args_arguments(unpacked)
+    write_flash(build, efuse, flash, tcp_port, arguments)
+    out(f"[1/2] Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: "
+        f"{' '.join(arguments).replace(str(unpacked) + os.sep, '')}")
+
+    version = json.loads((unpacked / create_release.RELEASE_JSON).read_text(encoding="utf-8"))["version"]
+    # Stops as soon as the version shows up; a wrong version runs into the timeout and is reported below.
+    output, _ = qemu_efuse.boot(efuse, flash, DEV_BOOT_TIMEOUT, until=version, echo=False)
+    (work / "first_boot_uart.log").write_text(output, encoding="utf-8")
+    printed = app_version(output)
+    if printed != version:
+        raise RunError(f"The app should print version {version} ({create_release.RELEASE_JSON}), but printed "
+                       f"{printed!r} in {DEV_BOOT_TIMEOUT:g} s.\nUART0 said:\n{output[-2000:]}")
+    out(f"[2/2] The app booted and printed its version: App version: {printed}")
+    out("check_release_boot_qemu --type dev: PASSED")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check the first boot of a release image in QEMU.",
+    parser = argparse.ArgumentParser(description="Check the first boot of a release ZIP in QEMU.",
                                      epilog="Full description: the comment at the top of this file.")
+    parser.add_argument("--type", choices=create_release.BUILD_TYPES, default="release",
+                        help="the kind of ZIP to check (default: release)")
     parser.add_argument("--keep", metavar="<folder>", help="work in this folder and keep it")
     parser.add_argument("--no-build", action="store_true", help="reuse the image built in the --keep folder")
     parser.add_argument("--tcp-port", type=int, default=qemu_efuse.DEFAULT_TCP_PORT, metavar="<n>")
@@ -363,14 +460,15 @@ def main(argv=None):
         else:
             temp = tempfile.TemporaryDirectory(prefix="release_boot_qemu.")
             work = Path(temp.name)
-        build = work / f"build_release_{BOARD}"
+        build_dir = build_folder(work, args.type)
         if args.no_build:
-            if not (build / "flasher_args.json").is_file():
-                raise SetupError(f"No build in {build}. Run once without --no-build.")
+            if not (build_dir / "flasher_args.json").is_file():
+                raise SetupError(f"No build in {build_dir}. Run once without --no-build.")
         else:
-            print(f"Building the release image for {BOARD} with a throwaway signing key (a few minutes)...")
-            build_release(work)
-        check(work, build, args.tcp_port)
+            key = " with a throwaway signing key" if args.type == "release" else ""
+            print(f"Building the {args.type} image for {BOARD}{key} (a few minutes)...")
+            build(work, args.type)
+        (check if args.type == "release" else check_dev)(work, build_dir, args.tcp_port)
         return 0
     except SetupError as error:
         print(f"Error: {error}", file=sys.stderr)

@@ -30,6 +30,9 @@
 # other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh
 # on every run. This script never touches build/, so nothing from it leaks into later plain dev builds.
 #
+# Packaging: scripts/create_release.py packs the build into release/<project>_<name>.zip in Espressif's
+# standard format (ESP-IDF's flashing files, a merged image, release.json, README.md) and checks the ZIP.
+#
 # Requirements:
 #   - ESP-IDF environment must be sourced (IDF_PATH set)
 #   - For release builds: signing key at keys/secure_boot_signing_key.pem
@@ -212,7 +215,8 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
   check_test_hooks
   check_fault_symbols
   echo "Running release packaging script..."
-  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --signing-key "$SIGNING_KEY" --name "$RELEASE_NAME" || { echo "Release packaging failed!"; exit 1; }
+  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --name "$RELEASE_NAME" \
+    || { echo "Release packaging failed!"; exit 1; }
 else
   idf.py -B "$BUILD_DIR" -D BOARD="$BOARD" build \
     || { echo "Development build failed!"; exit 1; }
