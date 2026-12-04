@@ -5,7 +5,8 @@ Builds a release image with a throwaway signing key, boots it in QEMU on a blank
 bootloader has secured the chip, and then checks the result against docs/security_hardening.md, "What the
 first boot burns":
 
-  1. the eFuse file holds exactly the eFuses in EXPECTED_EFUSES below, no more and no fewer;
+  1. the eFuse file holds exactly the eFuses in EXPECTED_EFUSES below, no more and no fewer (and the app's
+     own burn, APP_START_EFUSES, where the app starts);
   2. the Secure Boot digest in the chip is the digest of the key the image was signed with;
   3. esptool.py get_security_info reports the flags in EXPECTED_FLAGS, a flash read is refused, and so is
      a plain flash write;
@@ -101,6 +102,21 @@ APP_START_EFUSES = {"UART_PRINT_CONTROL": 3}  # ROM boot log off, CONFIG_BOOT_RO
 def top_level_fields(values):
     """Leaves out the per-bit rows of the table (WR_DIS.RD_DIS and so on): WR_DIS and RD_DIS cover them."""
     return {name: value for name, value in values.items() if "." not in name}
+
+
+def bootloader_efuses(actual):
+    """The decoded eFuses without the ones the app burns at its first start."""
+    return {name: value for name, value in actual.items() if name not in APP_START_EFUSES}
+
+
+def app_started(actual):
+    """True when the eFuses the app burns at its first start are in the decoded set."""
+    return all(actual.get(name) == value for name, value in APP_START_EFUSES.items())
+
+
+def final_efuses(actual):
+    """What the eFuse file has to hold in the end: the bootloader's burns, and the app's when it started."""
+    return {**EXPECTED_EFUSES, **APP_START_EFUSES} if app_started(actual) else EXPECTED_EFUSES
 
 
 def compare_efuses(actual, expected):
@@ -249,8 +265,11 @@ def check(work, build, tcp_port, out=print):
         burned = sorted(name for name in decoded() if EXPECTED_EFUSES.get(name, 0) is not None)
         raise RunError(f"The first boot did not secure the chip in {FIRST_BOOT_TIMEOUT:g} s ({reason}). "
                        f"eFuses burned so far: {', '.join(burned)}\nUART0 said:\n{output[-2000:]}")
-    actual = decoded()
-    out("[1/4] First boot done: the bootloader secured the chip. eFuses in the file:")
+    # The chip resets right after the bootloader's last burn. Where QEMU boots the locked image, the app
+    # starts at once and burns its own eFuse, which is then often in the file before it is read here. That
+    # eFuse is left out of this comparison and checked at the end.
+    actual = bootloader_efuses(decoded())
+    out("[1/4] First boot done: the bootloader secured the chip. The bootloader's eFuses in the file:")
     for name, value in actual.items():
         shown = "(a key)" if EXPECTED_EFUSES.get(name, 0) is None else f"{value:#x}"
         out(f"    {name} = {shown}")
@@ -306,10 +325,13 @@ def check(work, build, tcp_port, out=print):
         if expected not in flagged:
             raise RunError(f"The {expected} partition is not flagged encrypted in the partition table.")
 
-    _, reason = qemu_efuse.boot(efuse, flash, APP_START_TIMEOUT, echo=False,
-                                done=lambda: all(decoded().get(name) == value
-                                                 for name, value in APP_START_EFUSES.items()))
-    if reason == "done":
+    qemu_efuse.boot(efuse, flash, APP_START_TIMEOUT, echo=False, done=lambda: app_started(decoded()))
+    final = decoded()
+    problems = compare_efuses(final, final_efuses(final))
+    if problems:
+        raise RunError("The eFuses after the app had its chance to start are not the ones "
+                       "docs/security_hardening.md lists:\n  " + "\n  ".join(problems))
+    if app_started(final):
         out("Also: the app started after the lock and burned UART_PRINT_CONTROL (ROM boot log off).")
     else:
         out("NOTE: the app did not start after the lock. That is the known QEMU limit (QEMU writes three "

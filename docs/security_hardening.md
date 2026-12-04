@@ -127,9 +127,10 @@ The app also sets `ENABLE_SECURITY_DOWNLOAD` again, which changes nothing here, 
 blocks and the unused key slots are protected (`esp_secure_boot_init_checks()`,
 `esp_flash_encryption_init_checks()`).
 
-The two bootloader tables are what QEMU's eFuse file holds after a first boot of the release image, and
-`scripts/check_release_boot_qemu.py` fails when they differ (QEMU). On a blank chip the digest goes to `KEY0`
-and the flash key to `KEY1`; a chip with a key block already in use gets the next free blocks.
+The two bootloader tables, and the app's table where the app starts, are what QEMU's eFuse file holds after
+a first boot of the release image, and `scripts/check_release_boot_qemu.py` fails when they differ (QEMU). On
+a blank chip the digest goes to `KEY0` and the flash key to `KEY1`; a chip with a key block already in use
+gets the next free blocks.
 
 One point where the docs and the code differ: [FE, "Release Mode"] says the bootloader write-protects
 `SPI_BOOT_CRYPT_CNT`. The v5.5.2 code sets all three bits and leaves the write-protect bit (`WR_DIS` bit 4)
