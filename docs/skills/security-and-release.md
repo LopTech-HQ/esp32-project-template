@@ -50,7 +50,11 @@ A release unit locks itself at its first boot, and none of it can be undone. Det
 steps and how to flash a blank unit: `docs/security_hardening.md`.
 
 - NVS is encrypted (`CONFIG_NVS_ENCRYPTION`), with keys in the `nvs_keys` partition. Core dumps are stored
-  encrypted (the `coredump` partition is flagged `encrypted`). `storage` is not encrypted.
+  encrypted (the `coredump` partition is flagged `encrypted`). `storage` is not encrypted and cannot be:
+  SPIFFS does not run on an encrypted partition.
+- App code is the same as in a dev build: `nvs_*`, `esp_partition_*` and OTA calls handle the encryption
+  themselves. Only raw `esp_flash_*` calls and a second NVS partition need care (guide, "App code on an
+  encrypted unit").
 - No serial output: app console, bootloader log and ROM boot log are off.
 - Download mode stays as secure download mode. A unit is checked with
   `esptool.py --no-stub get_security_info`; `espefuse.py` no longer works on it.

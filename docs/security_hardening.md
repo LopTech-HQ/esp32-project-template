@@ -53,15 +53,17 @@ Flash encryption alone does not cover NVS data: see [NVS encryption](#nvs-encryp
 **Not protected.** Flash encryption covers only the partitions listed above. With this template's
 `custom_partitions.csv`, these stay plain text on a locked unit:
 
-- `storage` (SPIFFS). Do not put secrets or certificates in it unless the partition gets the `encrypted`
-  flag.
+- `storage` (SPIFFS). It cannot be encrypted: SPIFFS refuses a partition that has the `encrypted` flag
+  (`src: spiffs/esp_spiffs.c`, `esp_spiffs_init()`: "spiffs can not run on encrypted partition"). Keep
+  secrets and certificates out of it. NVS is the encrypted store.
 - `phy_init`, and the page headers of `nvs` [NVS].
 
 **Core dumps are encrypted.** Core dumps to flash are on in every build (`sdkconfig.defaults`), and a dump
 holds the task stacks at the moment of the crash. It is written encrypted only when its partition has the
 `encrypted` flag (`src: espcoredump/src/core_dump_flash.c`), so `coredump` has it. A dump on a locked unit
 cannot be read over serial any more; only the app can read it and send it out through the product's own
-channel. A partition added later that holds anything private needs the flag too.
+channel. A partition added later that holds anything private needs the flag too, and a file system that
+can run on an encrypted partition.
 
 What becomes impossible on a unit after its first boot:
 
@@ -408,6 +410,28 @@ Secure Boot Is Enabled"]). A project that picks this scheme:
 
 The template has no script for this and none that could do it: eFuse burning on real boards is out of its
 scope.
+
+---
+
+## App code on an encrypted unit
+
+Code that uses the usual APIs is the same in a dev build and on a locked unit. There are no special read or
+write functions for it. The exceptions are the raw flash API, a second NVS partition and SPIFFS.
+
+| What the app does | On an encrypted unit | Source |
+| --- | --- | --- |
+| Runs from flash, reads its constants | Decrypted by the hardware, nothing to do | [FE, "Scope of Flash Encryption"] |
+| `nvs_get_*`, `nvs_set_*` after `nvs_flash_init()` | The same calls. `nvs_flash_init()` loads the keys, or makes them at the first start, and opens the default partition encrypted | [NVS, "Encrypted Read/Write"]; `src: nvs_flash/src/nvs_api.cpp` |
+| `esp_partition_read()`, `esp_partition_write()` | The same calls. They decrypt and encrypt on an encrypted partition and leave the others alone | [FE, "Reading from Encrypted Flash", "Writing to Encrypted Flash"] |
+| OTA with `esp_ota_write()` | The same calls. The image arrives plain and is encrypted as it is written. It must be built with flash encryption on, as every release build is | [FE, "OTA Updates"]; `src: app_update/esp_ota_ops.c` |
+| `esp_flash_read()`, `esp_flash_write()` | Raw: a read returns the encrypted bytes and a write stores plain bytes. Use the partition functions, or `esp_flash_read_encrypted()` and `esp_flash_write_encrypted()` | [FE, same two sections] |
+| Maps flash into memory (`spi_flash_mmap()`) | Everything read through a mapping is decrypted, so a partition that is not encrypted reads as garbage | [FE, "Scope of Flash Encryption"] |
+| A second NVS partition | `nvs_flash_init_partition()` opens it without encryption. Use `nvs_flash_secure_init_partition()` | [NVS, "Encrypted Read/Write"]; `src: nvs_flash/src/nvs_api.cpp` |
+| SPIFFS | Cannot be on an encrypted partition | `src: spiffs/esp_spiffs.c` |
+
+One rule for a write to an encrypted partition: "the minimum write size for encrypted data is 16 bytes and
+the alignment is also 16 bytes" [FE, "Writing to Encrypted Flash"]. `esp_ota_write()` takes care of that
+itself; code that calls `esp_partition_write()` on an encrypted partition has to.
 
 ---
 
