@@ -65,6 +65,32 @@ class CompareEfusesTest(unittest.TestCase):
     def test_the_expected_flags_are_real_flag_names(self):
         self.assertLessEqual(check.EXPECTED_FLAGS, set(qemu_efuse.SECURITY_FLAGS))
 
+    def test_the_apps_burn_is_left_out_of_the_bootloader_comparison(self):
+        # The chip resets after the bootloader's last burn, so the app may have started before the file is read.
+        actual = {**expected_state(), **check.APP_START_EFUSES}
+        self.assertEqual(check.compare_efuses(check.bootloader_efuses(actual), check.EXPECTED_EFUSES), [])
+        self.assertEqual(check.bootloader_efuses(expected_state()), expected_state())
+
+    def test_another_extra_burn_still_fails_the_bootloader_comparison(self):
+        actual = {**expected_state(), **check.APP_START_EFUSES, "DIS_DOWNLOAD_MODE": 1}
+        self.assertEqual(check.compare_efuses(check.bootloader_efuses(actual), check.EXPECTED_EFUSES),
+                         ["DIS_DOWNLOAD_MODE: not expected, found 0x1"])
+
+    def test_the_app_has_started_when_its_burns_are_in_the_file(self):
+        self.assertFalse(check.app_started(expected_state()))
+        self.assertFalse(check.app_started({**expected_state(), "UART_PRINT_CONTROL": 1}))
+        self.assertTrue(check.app_started({**expected_state(), **check.APP_START_EFUSES}))
+
+    def test_the_final_state_is_the_bootloaders_burns_plus_the_apps_when_the_app_started(self):
+        started = {**expected_state(), **check.APP_START_EFUSES}
+        self.assertEqual(check.compare_efuses(started, check.final_efuses(started)), [])
+        self.assertEqual(check.compare_efuses(expected_state(), check.final_efuses(expected_state())), [])
+
+    def test_a_wrong_value_of_the_apps_efuse_fails_the_final_comparison(self):
+        wrong = {**expected_state(), "UART_PRINT_CONTROL": 1}
+        self.assertEqual(check.compare_efuses(wrong, check.final_efuses(wrong)),
+                         ["UART_PRINT_CONTROL: not expected, found 0x1"])
+
 
 class GuideTableTest(unittest.TestCase):
     """The guide's tables and the check's expected eFuses hold the same eFuses with the same values."""

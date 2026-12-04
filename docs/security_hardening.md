@@ -127,9 +127,10 @@ The app also sets `ENABLE_SECURITY_DOWNLOAD` again, which changes nothing here, 
 blocks and the unused key slots are protected (`esp_secure_boot_init_checks()`,
 `esp_flash_encryption_init_checks()`).
 
-The two bootloader tables are what QEMU's eFuse file holds after a first boot of the release image, and
-`scripts/check_release_boot_qemu.py` fails when they differ (QEMU). On a blank chip the digest goes to `KEY0`
-and the flash key to `KEY1`; a chip with a key block already in use gets the next free blocks.
+The two bootloader tables, and the app's table where the app starts, are what QEMU's eFuse file holds after
+a first boot of the release image, and `scripts/check_release_boot_qemu.py` fails when they differ (QEMU). On
+a blank chip the digest goes to `KEY0` and the flash key to `KEY1`; a chip with a key block already in use
+gets the next free blocks.
 
 One point where the docs and the code differ: [FE, "Release Mode"] says the bootloader write-protects
 `SPI_BOOT_CRYPT_CNT`. The v5.5.2 code sets all three bits and leaves the write-protect bit (`WR_DIS` bit 4)
@@ -221,8 +222,9 @@ first line locks the board: **Irreversible**, on the spare board only.
 Lines 2 and 3 need the product's update path, which the template does not have. A project adds them when it
 adds OTA. Until then they are not checked and the release is not proven.
 
-Lines 1, 6 and 8 are the app's first start, which QEMU cannot show (see [QEMU](#qemu)), so the spare board
-is the only place they are checked.
+Lines 1, 6 and 8 are the app's first start. QEMU shows only that the app starts and burns
+`UART_PRINT_CONTROL`, and only in the dev container's QEMU build (see [QEMU](#qemu)), so the spare board is
+the only place these lines are checked.
 
 ---
 
@@ -571,16 +573,20 @@ request as the `Release boot in QEMU` check, so a change to `sdkconfig.release` 
 burns fails until this guide's table and the script's list are changed with it. The release workflow runs it
 again before it builds a release, on the commit that ships.
 
-**What QEMU cannot do.** The full release boot does not complete in QEMU 9.2.2. The first boot works: the
-bootloader burns every eFuse and encrypts the flash. At the next boot the ROM verifies the signed bootloader
-("secure boot verification succeeded"), and then the bootloader rejects the app ("Checksum failed", seen
-with a diagnostic build that has bootloader logs on) and the chip resets in a loop. The cause is in QEMU:
-decrypting the emulated flash with the emulated key gives back the app image except for three 256-byte
-pages, at flash offsets 0x30200, 0x49f00 and 0x59f00, the same three in every run and with two different
-images. A real chip does this step in hardware. So in QEMU the app never starts after the lock, and what the
-app does at its first start is not checked there: the `UART_PRINT_CONTROL` burn, the silence on UART0, and
-the NVS keys. Those are lines 1, 6 and 8 of the spare-board checklist. The script reports that the app did
-not start and passes; if a later QEMU fixes this, it reports that the app started instead.
+**The app's start depends on the QEMU build.** The dev container has QEMU build
+`esp-develop-9.2.2-20261109`. With it the full release boot completes: after the first boot has locked the
+chip, the app starts and burns `UART_PRINT_CONTROL`, and the script reports that. ESP-IDF v5.5.2 itself
+names an older build, `esp-develop-9.2.2-20250817`, and its CI image has that one, so the
+`Release boot in QEMU` check runs on it. There the first boot works too: the bootloader burns every eFuse
+and encrypts the flash. At the next boot the ROM verifies the signed bootloader ("secure boot verification
+succeeded"), and then the bootloader rejects the app ("Checksum failed", seen with a diagnostic build that
+has bootloader logs on) and the chip resets in a loop. The cause is in QEMU (espressif/qemu issue 159, fixed
+in the 20261109 build): the emulated PSRAM answers flash commands as well, so the bootloader reads three
+256-byte pages of the app wrongly while it encrypts the flash, at flash offsets 0x30200, 0x49f00 and
+0x59f00, and encrypts what it read. A real chip does not do that. So the script reports whether the app
+started and passes either way: it started in the dev container, it did not in the CI check. What else the
+app does at its first start is not checked in QEMU: the silence on UART0 and the NVS keys. Those, and the
+unit's own report of its version, are lines 1, 6 and 8 of the spare-board checklist.
 
 ---
 
@@ -594,7 +600,7 @@ and its result belongs in this guide.
 | Does a USB serial device still appear on the host after the lock? | `DIS_USB_SERIAL_JTAG` is not burned by this config, and after the first boot it is write-protected at 0 (`WR_DIS` bit 2), so the USB Serial/JTAG device is not disabled by eFuse. Whether the host sees a port is not stated. Checklist line 7 |
 | Does the ROM still print on the USB port? | `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF` burns `UART_PRINT_CONTROL` only. It does not burn `DIS_USB_SERIAL_JTAG_ROM_PRINT` (`src: efuse/esp32s3/esp_efuse_fields.c`). Checklist line 6 |
 | What does a crash print with the console off? | The panic path with `CONFIG_ESP_CONSOLE_NONE` was not traced. Checklist line 6 |
-| Does the app start on a real chip with this exact config? | QEMU cannot show it. Checklist line 1 |
+| Does the app start on a real chip with this exact config? | It starts in the dev container's QEMU (see [QEMU](#qemu)). A real chip is checklist line 1 |
 
 Burning `DIS_USB_SERIAL_JTAG` to close the first point is not an option: `espefuse.py` refuses to burn it on
 a chip that has `DIS_USB_JTAG`, "due to a bug in the ROM bootloader" (`esptool:
