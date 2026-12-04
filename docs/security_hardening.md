@@ -187,10 +187,13 @@ Do not use these for a release ZIP yet:
 - **The ZIP's own `flash.sh` and `flasher_args.json`.** `flash.sh` always passes `--force` for a Secure Boot
   build, and `flasher_args.json` can carry `--encrypt`. The fixes are issue #11 of the template repository.
 - **The flasher**, [esp32-gui-flasher](https://github.com/LopTech-HQ/esp32-gui-flasher) (command line first,
-  a window with `--gui`). For a ZIP with security flags it burns eFuses from the PC today: a flash key made
-  on the PC, the digest, and a list that includes `SECURE_BOOT_AGGRESSIVE_REVOKE`, which with one key can
-  kill a unit (see [Signing keys](#signing-keys)). That is a different flow from this guide's and the two
-  must not meet on one chip. It is safe for template release ZIPs once
+  a window with `--gui`). For a Secure Boot ZIP it burns eFuses from the PC today: the digest and
+  `SECURE_BOOT_EN`, before it writes the images with `--force`. When flash encryption is switched on in the
+  ZIP or in the flasher's own config (a template ZIP says no, and the config's default is off), it also burns
+  a flash key made on the PC and a list that includes `SECURE_BOOT_AGGRESSIVE_REVOKE`, which with one key can
+  kill a unit (see [Signing keys](#signing-keys)). Source: `esp_flasher/core/flasher.py` and `firmware.py` of
+  that repository, `scripts/create_release.py` here. Either way that is a different flow from this guide's
+  and the two must not meet on one chip. It is safe for template release ZIPs once
   [esp32-gui-flasher#6](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/6) is closed.
   [esp32-gui-flasher#7](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/7) adds the security state to
   its `info` command, which is the check in [Checking a unit](#checking-a-unit).
