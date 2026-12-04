@@ -40,6 +40,20 @@ _Avoid_: debug build
 **Release check**: `scripts/check_release_version.py`, which refuses a release unless the tag on HEAD,
 `version.txt` and `CHANGELOG.md` agree. _Avoid_: release gate
 
+## Security
+
+**Locked unit**: A unit that has booted a release build once. Its first boot burned the security eFuses and
+encrypted the flash, and none of that can be undone. _Avoid_: secured device, fused board
+
+**Spare board**: A board given up to test a release build: it becomes a locked unit and is never used for
+development again. Every irreversible step is done on one first. _Avoid_: test board, sacrificial board
+
+**Secure download mode**: What download mode becomes on a locked unit: flash write and `get_security_info`
+still work, and reading flash, eFuses, RAM and registers is refused. _Avoid_: SDM, locked bootloader
+
+**eFuse file**: The file that holds the eFuses of the emulated chip in QEMU, made and changed with
+`scripts/qemu_efuse.py`. _Avoid_: eFuse image, eFuse dump
+
 ## Configuration
 
 **Overlay chain**: The ordered list of sdkconfig files a build is generated from: `sdkconfig.defaults`, the

@@ -3,8 +3,8 @@
 | Field    | Value            |
 | -------- | ---------------- |
 | Project  | `<project name>` |
-| Revision | 1.0              |
-| Date     | YYYY-MM-DD       |
+| Revision | 1.1              |
+| Date     | 2026-12-04       |
 | Status   | Draft            |
 
 This is the single source of truth for what the firmware does. Code and this document change together: a
@@ -19,9 +19,10 @@ Fill the sections from the `/decompose-requirements` output, then keep them curr
 Newest row first. For every change that modifies system behaviour, add a row, bump the patch version (1.0 to
 1.1, 1.1 to 1.2), and set the Revision and Date fields in the header to match.
 
-| Version | Date       | Change request | Summary                       |
-| ------- | ---------- | -------------- | ----------------------------- |
-| 1.0     | YYYY-MM-DD | -              | Initial requirements baseline |
+| Version | Date       | Change request | Summary                                                               |
+| ------- | ---------- | -------------- | --------------------------------------------------------------------- |
+| 1.1     | 2026-12-04 | CR-2026-001    | Release builds encrypt NVS and core dumps, and print nothing on serial |
+| 1.0     | YYYY-MM-DD | -              | Initial requirements baseline                                         |
 
 ---
 

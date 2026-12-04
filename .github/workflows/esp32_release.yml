@@ -97,7 +97,19 @@ jobs:
                   echo "release_name=$NAME" >> $GITHUB_OUTPUT
                   echo "Release name: $NAME"
 
-            # CI Step 3: Restore signing key — (release builds only) Decodes SECURE_BOOT_SIGNING_KEY GitHub Secret
+            # CI Step 3: Release boot in QEMU — (release builds only) Builds a release image with a throwaway key,
+            # boots it in QEMU and fails when its first boot burns other eFuses than docs/security_hardening.md
+            # lists. Runs before the signing key is restored: it never needs the real key.
+            - name: Release boot in QEMU
+              if: inputs.build_type == 'release'
+              uses: espressif/esp-idf-ci-action@v1.2.0
+              with:
+                  esp_idf_version: v5.5.2
+                  target: esp32s3
+                  path: .
+                  command: ./scripts/check_release_boot_qemu.py
+
+            # CI Step 4: Restore signing key — (release builds only) Decodes SECURE_BOOT_SIGNING_KEY GitHub Secret
             - name: Restore signing key
               if: inputs.build_type == 'release'
               run: |
@@ -106,7 +118,7 @@ jobs:
                   chmod 600 keys/secure_boot_signing_key.pem
                   echo "Signing key restored"
 
-            # CI Step 4: Run host tests — Runs host tests inside ESP-IDF v5.5.2 Docker container
+            # CI Step 5: Run host tests — Runs host tests inside ESP-IDF v5.5.2 Docker container
             - name: Run host tests
               uses: espressif/esp-idf-ci-action@v1.2.0
               with:
@@ -124,7 +136,7 @@ jobs:
                       echo "Running script tests..."
                       ./scripts/run_all_tests.sh --scripts
 
-            # CI Step 5: Build and package — Runs build_release.sh inside ESP-IDF v5.5.2 Docker container
+            # CI Step 6: Build and package — Runs build_release.sh inside ESP-IDF v5.5.2 Docker container
             # A release build runs the release check first: tag, version.txt and CHANGELOG.md must agree.
             - name: Build and package firmware
               uses: espressif/esp-idf-ci-action@v1.2.0
@@ -148,14 +160,14 @@ jobs:
                   echo "artifact_name=$(basename "$ARTIFACT_PATH")" >> $GITHUB_OUTPUT
                   echo "Found artifact: $ARTIFACT_PATH"
 
-            # CI Step 6: Upload artifact — ZIP always available as a workflow artifact (downloadable from Actions tab)
+            # CI Step 7: Upload artifact — ZIP always available as a workflow artifact (downloadable from Actions tab)
             - name: Upload artifact
               uses: actions/upload-artifact@v7
               with:
                   name: ${{ steps.release_info.outputs.release_name }}
                   path: ${{ steps.find_artifact.outputs.artifact_path }}
 
-            # CI Step 7: Upload to GitHub Releases — (if checkbox checked) Creates a GitHub Release with ZIP attached
+            # CI Step 8: Upload to GitHub Releases — (if checkbox checked) Creates a GitHub Release with ZIP attached
             - name: Upload to GitHub Releases
               if: inputs.upload_to_releases
               uses: softprops/action-gh-release@v3

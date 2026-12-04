@@ -2,14 +2,18 @@
 
 Reference for secure boot, flash encryption, signing key management, and the release process.
 
+This is the short version. Before a release unit is powered on, read `docs/security_hardening.md`.
+
 ---
 
 ## Build Types
 
-| Type | Secure Boot | Flash Encryption | Used for |
-|---|---|---|---|
-| `dev` | No | No | Development and testing |
-| `release` | Yes (V2/RSA-3072) | Yes (AES-128) | Production devices |
+| Type | Secure Boot | Flash Encryption | NVS Encryption | Serial output | Used for |
+|---|---|---|---|---|---|
+| `dev` | No | No | No | Yes | Development and testing |
+| `release` | Yes (V2/RSA-3072) | Yes (AES-128, release mode) | Yes | None | Production devices |
+
+A dev board never gets a release image: its first boot locks the chip for good.
 
 ---
 
@@ -35,8 +39,29 @@ CONFIG_SECURE_FLASH_ENCRYPTION_AES128=y
 CONFIG_SECURE_FLASH_ENCRYPTION_MODE_RELEASE=y
 ```
 
-Once flash encryption is enabled on a device, all future firmware must be flashed with the `--encrypt` flag.
-**Do not lose the encryption key** — encrypted devices cannot be recovered without it.
+The chip makes its own key at the first boot and nobody can read it, so a unit that has booted a release
+image can never be flashed over serial again. Signed OTA is the only update path.
+
+---
+
+## Hardening
+
+A release unit locks itself at its first boot, and none of it can be undone. Details, sources, the order of
+steps and how to flash a blank unit: `docs/security_hardening.md`.
+
+- NVS is encrypted (`CONFIG_NVS_ENCRYPTION`), with keys in the `nvs_keys` partition. Core dumps are stored
+  encrypted (the `coredump` partition is flagged `encrypted`). `storage` is not encrypted and cannot be:
+  SPIFFS does not run on an encrypted partition.
+- App code is the same as in a dev build: `nvs_*`, `esp_partition_*` and OTA calls handle the encryption
+  themselves. Only raw `esp_flash_*` calls and a second NVS partition need care (guide, "App code on an
+  encrypted unit").
+- No serial output: app console, bootloader log and ROM boot log are off.
+- Download mode stays as secure download mode. A unit is checked with
+  `esptool.py --no-stub get_security_info`; `espefuse.py` no longer works on it.
+- JTAG is off, on the pins and over USB.
+- The template signs with one key, so the two spare key slots are revoked. Decide on spare keys before the
+  first shipment.
+- Rehearse without a board: `scripts/qemu_efuse.py` and `scripts/check_release_boot_qemu.py`.
 
 ---
 
@@ -101,11 +126,12 @@ Workflow: `.github/workflows/esp32_release.yml` — triggered manually from the 
 Steps:
 1. Checkout repository
 2. Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
-3. Restore signing key from GitHub Secret (release builds only)
-4. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
-5. Build and package firmware (`build_release.sh`; a release build runs the release check first)
-6. Upload artifact (always — downloadable from Actions tab)
-7. Upload to GitHub Releases (optional checkbox)
+3. Release boot in QEMU (`scripts/check_release_boot_qemu.py`, release builds only, throwaway key)
+4. Restore signing key from GitHub Secret (release builds only)
+5. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
+6. Build and package firmware (`build_release.sh`; a release build runs the release check first)
+7. Upload artifact (always — downloadable from Actions tab)
+8. Upload to GitHub Releases (optional checkbox)
 
 ---
 

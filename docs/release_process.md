@@ -6,7 +6,8 @@ This document outlines how to build and release ESP32 firmware, both locally and
 build types are supported:
 
 - **Dev build** - No secure boot, no flash encryption. For development and testing.
-- **Release build** - Secure Boot V2 + flash encryption enabled. For production devices.
+- **Release build** - Secure Boot V2 + flash encryption enabled. For production devices. Its first boot
+  locks the unit for good: read [security_hardening.md](security_hardening.md) before flashing one.
 
 Both local and CI builds use the same `build_release.sh` script, producing identical output. The script builds
 in `build_release/` (release) or `build_dev/` (dev), with its own `sdkconfig` inside it, so it never
@@ -174,12 +175,15 @@ git push origin --delete v1.0.0
 
 1. **Checkout** - Fetches repo at selected ref with full history
 2. **Determine release name** - Release: `v<version.txt>`. Dev: user input → commit SHA fallback
-3. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
-4. **Run host tests** - Runs the host unit tests and the script tests inside ESP-IDF v5.5.2 Docker container
-5. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside ESP-IDF v5.5.2 Docker
+3. **Release boot in QEMU** - (release builds only) Runs `./scripts/check_release_boot_qemu.py`: builds a
+   release image with a throwaway key, boots it in QEMU and fails when its first boot burns other eFuses than
+   [security_hardening.md](security_hardening.md) lists. It runs before the signing key is restored
+4. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
+5. **Run host tests** - Runs the host unit tests and the script tests inside ESP-IDF v5.5.2 Docker container
+6. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside ESP-IDF v5.5.2 Docker
    container. A release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
-6. **Upload artifact** - ZIP always available as a workflow artifact (downloadable from Actions tab)
-7. **Upload to GitHub Releases** - (if checkbox checked) Creates a GitHub Release with ZIP attached
+7. **Upload artifact** - ZIP always available as a workflow artifact (downloadable from Actions tab)
+8. **Upload to GitHub Releases** - (if checkbox checked) Creates a GitHub Release with ZIP attached
 
 ### CI Secrets
 
