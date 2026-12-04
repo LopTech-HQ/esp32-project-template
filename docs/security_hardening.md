@@ -544,7 +544,8 @@ the key it signed with, that `get_security_info` reports the state in
 [Serial after release](#serial-after-release), and that the flash is encrypted: the bootloader, the app and
 every partition flagged `encrypted`. It runs on every pull
 request as the `Release boot in QEMU` check, so a change to `sdkconfig.release` that changes what a unit
-burns fails until this guide's table and the script's list are changed with it.
+burns fails until this guide's table and the script's list are changed with it. The release workflow runs it
+again before it builds a release, on the commit that ships.
 
 **What QEMU cannot do.** The full release boot does not complete in QEMU 9.2.2. The first boot works: the
 bootloader burns every eFuse and encrypts the flash. At the next boot the ROM verifies the signed bootloader
