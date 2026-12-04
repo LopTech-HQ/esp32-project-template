@@ -16,11 +16,12 @@ first boot burns":
 So a change to sdkconfig.release that alters what a release unit burns fails here, and the guide's table has
 to change with it.
 
-Not checked, because QEMU 9.2.2 cannot do it: the app's start after the lock. QEMU writes three flash pages
-wrongly while the bootloader encrypts the app, so the bootloader then rejects the app and the chip resets in
-a loop (docs/security_hardening.md, "QEMU", has the details). What the app does at its first start (the ROM
-log eFuse, the NVS keys) is therefore only checked on the spare board. The script reports whether the app
-started and does not fail when it did not.
+Not checked, because not every QEMU build can do it: the app's start after the lock. QEMU builds older than
+esp-develop-9.2.2-20261109 read three flash pages wrongly while the bootloader encrypts the app, so the
+bootloader then rejects the app and the chip resets in a loop (docs/security_hardening.md, "QEMU", has the
+details). ESP-IDF v5.5.2's CI image has such a build; the dev container has a newer one, and there the app
+starts. What the app does at its first start (the ROM log eFuse, the NVS keys) is therefore only checked on
+the spare board. The script reports whether the app started and does not fail when it did not.
 
 Usage:
   ./scripts/check_release_boot_qemu.py [--keep <folder>] [--no-build] [--tcp-port <n>]
@@ -334,9 +335,10 @@ def check(work, build, tcp_port, out=print):
     if app_started(final):
         out("Also: the app started after the lock and burned UART_PRINT_CONTROL (ROM boot log off).")
     else:
-        out("NOTE: the app did not start after the lock. That is the known QEMU limit (QEMU writes three "
-            "flash pages wrongly during encryption), not a fault of the image: "
-            "docs/security_hardening.md, \"QEMU\". The app's first start is checked on the spare board.")
+        out("NOTE: the app did not start after the lock. That is the known limit of QEMU builds older than "
+            "esp-develop-9.2.2-20261109 (they read three flash pages wrongly during encryption), not a "
+            "fault of the image: docs/security_hardening.md, \"QEMU\". With a newer build it is a fault to "
+            "look into. The app's first start is checked on the spare board.")
     out("check_release_boot_qemu: PASSED")
 
 

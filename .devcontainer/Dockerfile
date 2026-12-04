@@ -7,10 +7,13 @@ FROM ubuntu:24.04 AS downloads
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG EIM_VERSION=v0.7.1
-# QEMU: the qemu-xtensa version ESP-IDF recommends for IDF_VERSION ($IDF_PATH/tools/tools.json).
-ARG QEMU_TAG=esp-develop-9.2.2-20250817
-ARG QEMU_REL=esp_develop_9.2.2_20250817
-ARG QEMU_SHA256=588bfaccd0f929650655d10a580f020c6ba9c131712d8fa519280081b8d126eb
+# QEMU: newer than the qemu-xtensa build ESP-IDF names for IDF_VERSION ($IDF_PATH/tools/tools.json,
+# esp-develop-9.2.2-20250817). That build mixes the emulated PSRAM's answer into flash reads, so a release
+# image does not boot after its first boot has encrypted the flash (espressif/qemu issue 159, fixed in
+# esp-develop-9.2.2-20261109).
+ARG QEMU_TAG=esp-develop-9.2.2-20261109
+ARG QEMU_REL=esp_develop_9.2.2_20261109
+ARG QEMU_SHA256=fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl unzip wget xz-utils ca-certificates \
