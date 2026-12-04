@@ -57,6 +57,7 @@ cd "$TOP_DIR"
 # Default values
 BUILD_DIR=""        # Empty = build_release or build_dev by type, plus _<board> for another board
 BOARD=""            # Empty = the default board (boards/default.txt)
+# The key sdkconfig.release names (CONFIG_SECURE_BOOT_SIGNING_KEY): the build signs with this one and no other.
 SIGNING_KEY="$TOP_DIR/keys/secure_boot_signing_key.pem"
 RELEASE_TYPE="dev"  # Default to dev (safe default)
 RELEASE_NAME=""     # Empty = auto-detect
@@ -66,10 +67,6 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --build-dir)
       BUILD_DIR="$2"
-      shift 2
-      ;;
-    --signing-key)
-      SIGNING_KEY="$2"
       shift 2
       ;;
     --type)

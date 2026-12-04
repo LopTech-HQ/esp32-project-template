@@ -51,6 +51,7 @@ FLASHER_ARGS = "flasher_args.json"
 MERGED_IMAGE = "merged-binary.bin"  # the name idf.py merge-bin gives it
 RELEASE_JSON = "release.json"
 README = "README.md"
+# Where the ROM of the ESP32-S3 (and the C and H series) loads the bootloader from; the ESP32 uses 0x1000.
 BOOTLOADER = (0x0, "bootloader/bootloader.bin")
 BUILD_TYPES = ("dev", "release")
 RELEASE_FIELDS = ("project", "version", "idf_version", "esptool_version", "chip", "board", "build_type",
@@ -65,7 +66,10 @@ BUILD_ENVIRONMENT_DROP = ("SDKCONFIG_DEFAULTS", "IDF_TARGET")
 FLASH_DOWNLOAD_TOOL = ("https://docs.espressif.com/projects/esp-test-tools/en/latest/{chip}/production_stage/"
                        "tools/flash_download_tool.html")
 FLASHER = "https://github.com/LopTech-HQ/esp32-gui-flasher"
-WRITE_OPTIONS = "-b 460800 --before default_reset --after hard_reset write_flash"
+# How long a release unit is left alone after its first reset. Not measured on a board: the first boot
+# encrypts the bootloader, the app and the encrypted partitions in place, which takes seconds to tens of seconds.
+# The spare-board run times it (docs/security_hardening.md, "Open points").
+FIRST_BOOT_WAIT = "2 minutes"
 
 
 class SetupError(Exception):
@@ -93,8 +97,12 @@ def read_sdkconfig(path):
 
 
 def build_type(sdkconfig):
-    """release when the image has Secure Boot on, otherwise dev."""
-    return "release" if sdkconfig.get("CONFIG_SECURE_BOOT") == "y" else "dev"
+    """release when the image turns on Secure Boot or flash encryption at its first boot, otherwise dev.
+
+    Either one burns eFuses for good, so the ZIP gets the release README, its lock warning, and erase_first.
+    """
+    secured = any(sdkconfig.get(name) == "y" for name in ("CONFIG_SECURE_BOOT", "CONFIG_SECURE_FLASH_ENC_ENABLED"))
+    return "release" if secured else "dev"
 
 
 def board_of(description):
@@ -108,7 +116,7 @@ def board_of(description):
 
 
 def _offset(token):
-    return int(token, 0) if re.fullmatch(r"0x[0-9a-fA-F]+|[0-9]+", token) else None
+    return int(token, 0) if re.fullmatch(r"0x[0-9a-fA-F]+|0|[1-9][0-9]*", token) else None
 
 
 def parse_flash_args(text):
@@ -186,13 +194,27 @@ def esptool_command(chip, *args):
     return " ".join(("python -m esptool --chip", chip, "-p <port>") + args)
 
 
-def readme_text(info, settings, files):
-    """README.md for whoever flashes the ZIP. settings is flasher_args.json's flash_settings."""
+def write_options(extra):
+    """The esptool options ESP-IDF uses for this build, from flasher_args.json's extra_esptool_args.
+
+    The same as the command `idf.py build` prints. A Secure Boot or flash encryption build has
+    `--after no_reset --no-stub`: the unit stays in download mode after the write, and its first boot is a
+    step of its own.
+    """
+    options = f"-b 460800 --before {extra['before']} --after {extra['after']}"
+    return options + ("" if extra.get("stub", True) else " --no-stub") + " write_flash"
+
+
+def readme_text(info, flasher, files):
+    """README.md for whoever flashes the ZIP. flasher is the build's flasher_args.json."""
     chip = info["chip"]
     release = info["build_type"] == "release"
     merged = info["merged_image"]
+    settings = flasher["flash_settings"]
+    write = write_options(flasher["extra_esptool_args"])
     frequency = settings["flash_freq"]
     frequency = f"{frequency[:-1]}MHz" if frequency.endswith("m") else frequency
+    erase = [esptool_command(chip, "erase_flash")] if release else []
     lines = [
         f"# {info['project']} {info['version']}",
         "",
@@ -208,7 +230,8 @@ def readme_text(info, settings, files):
             "  nobody can read, and switches download mode to secure download mode. None of it can be undone.",
             "- Flash it only to a blank unit, and erase the flash first: each way below says how. The first boot",
             "  needs an empty `nvs_keys` partition.",
-            "- Let the first boot finish with stable power.",
+            "- The first boot encrypts the flash in place. A reset or power cut in the middle of it can leave the",
+            "  unit dead for good: follow [The first boot](#the-first-boot) exactly.",
             "- After that the unit takes updates only by signed OTA. Never write a locked unit over serial again:",
             "  esptool refuses, and `--force` would let a plain image through and brick the unit.",
             "- Never flash it to a development board you want to keep using.",
@@ -259,29 +282,28 @@ def readme_text(info, settings, files):
         "Then, in the folder this ZIP was unpacked to, with the port in place of `<port>`:",
         "",
         "```",
-    ]
-    if release:
-        lines.append(esptool_command(chip, "erase_flash"))
-    lines += [
-        esptool_command(chip, WRITE_OPTIONS, '"@flash_args"'),
+        *erase,
+        esptool_command(chip, write, '"@flash_args"'),
         "```",
-        "",
-        "The quotes around `@flash_args` are for PowerShell. Use `python3` if `python` is not found. esptool 5",
-        "warns that `write_flash` and the reset names are deprecated; the commands work with esptool 4 and 5.",
         "",
         "Or write the merged image instead, the same flash in one file:",
         "",
         "```",
-        esptool_command(chip, WRITE_OPTIONS, f"0x0 {merged}"),
+        *erase,
+        esptool_command(chip, write, f"0x0 {merged}"),
         "```",
+        "",
+        "These are the commands `idf.py build` prints for this build, with the port added. The quotes around",
+        "`@flash_args` are for PowerShell. Use `python3` if `python` is not found. esptool 5 warns that",
+        "`write_flash` and the reset names are deprecated; the commands work with esptool 4 and 5.",
         "",
         "### Flash Download Tool, on Windows",
         "",
         f"Espressif's [Flash Download Tool]({FLASH_DOWNLOAD_TOOL.format(chip=chip)}):",
         "",
-        f"1. In `configure/{chip}/security.conf`, `secure_boot_en`, `flash_encryption_en` and",
-        "   `flash_force_write_enable` must be `False`, their defaults."
-        + (" The chip secures itself." if release else ""),
+        f"1. Start the tool once and close it: it creates `configure/{chip}/security.conf`. In that file",
+        "   `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` must be `False`, their"
+        " defaults." + (" The chip secures itself." if release else ""),
         f"2. Start the tool with ChipType {chip_name(chip)}, WorkMode Develop, LoadMode UART.",
         f"3. In the SPIDownload tab, tick one row: `{merged}` at `0x0`.",
         "4. Tick DoNotChgBin, so the tool writes the image as it is. Without it the tool rewrites the flash"
@@ -290,9 +312,16 @@ def readme_text(info, settings, files):
         "5. Pick the COM port, and BAUD 460800.",
     ]
     if release:
-        lines.append("6. Press ERASE and wait until it is done.")
+        lines += [
+            "6. Press ERASE and wait until it is done.",
+            "7. Press START and wait until it is done. Then leave the board powered and untouched for "
+            f"{FIRST_BOOT_WAIT}:",
+            "   the tool may have reset it already, and then its first boot is running. After that, go on with",
+            "   [The first boot](#the-first-boot).",
+        ]
+    else:
+        lines.append("6. Press START.")
     lines += [
-        f"{7 if release else 6}. Press START.",
         "",
         "### The LopTech flasher",
         "",
@@ -304,9 +333,19 @@ def readme_text(info, settings, files):
     if release:
         lines += [
             "",
+            "## The first boot",
+            "",
+            "esptool leaves the unit waiting in download mode after the write. Then:",
+            "",
+            "1. Unplug the board and plug it in again, or press its RESET button, once. The first boot starts.",
+            f"2. Leave it powered for at least {FIRST_BOOT_WAIT}. No reset, no unplugging, and nothing that opens",
+            "   its port: esptool resets the chip when it connects, and a serial monitor or the flasher can too. A",
+            "   release unit prints nothing, so there is no sign that the first boot is done; only the time tells.",
+            "",
             "## Check a unit",
             "",
-            "After its first boot, a unit must show Secure Boot and flash encryption on, and secure download mode:",
+            "Only after the first boot: this command resets the unit when it connects. The unit must show Secure",
+            "Boot and flash encryption on, and secure download mode:",
             "",
             "```",
             esptool_command(chip, "--no-stub get_security_info"),
@@ -338,7 +377,7 @@ def package(build_dir, output_dir, custom_name=None):
     merge_image(build_dir, Path(description["project_path"]))
     info = release_info(build_dir, esptool_version())
     _, files = parse_flash_args((build_dir / FLASH_ARGS).read_text(encoding="utf-8"))
-    settings = read_json(build_dir / FLASHER_ARGS)["flash_settings"]
+    flasher = read_json(build_dir / FLASHER_ARGS)
 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -347,7 +386,7 @@ def package(build_dir, output_dir, custom_name=None):
         for name in [FLASH_ARGS, FLASHER_ARGS, *(name for _, name in files), MERGED_IMAGE]:
             archive.write(build_dir / name, name)
         archive.writestr(RELEASE_JSON, json.dumps(info, indent=2) + "\n")
-        archive.writestr(README, readme_text(info, settings, files))
+        archive.writestr(README, readme_text(info, flasher, files))
     print(f"{zip_path}: {info['build_type']} build of {info['project']} {info['version']} for "
           f"{info['board']}; images: {', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
     return zip_path

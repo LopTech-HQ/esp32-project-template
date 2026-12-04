@@ -53,16 +53,19 @@ def make_build(folder, kind, bootloader_listed=True):
     }))
     (folder / "sdkconfig").write_text("CONFIG_SECURE_BOOT=y\n" if kind == "release"
                                       else "# CONFIG_SECURE_BOOT is not set\n")
+    # What ESP-IDF 5.5.2 writes: a Secure Boot build keeps the signed bootloader's flash size, does not reset
+    # the chip after the write and runs no stub.
+    size = "keep" if kind == "release" else "16MB"
     (folder / "flash_args").write_text(
-        "--flash_mode dio --flash_freq 80m --flash_size 16MB\n"
+        f"--flash_mode dio --flash_freq 80m --flash_size {size}\n"
         + "".join(f"{offset:#x} {name}\n" for offset, name in images.items()))
     flasher = {
-        "write_flash_args": ["--flash_mode", "dio", "--flash_size", "16MB", "--flash_freq", "80m"],
-        "flash_settings": {"flash_mode": "dio", "flash_size": "16MB", "flash_freq": "80m"},
+        "write_flash_args": ["--flash_mode", "dio", "--flash_size", size, "--flash_freq", "80m"],
+        "flash_settings": {"flash_mode": "dio", "flash_size": size, "flash_freq": "80m"},
         "flash_files": {f"{offset:#x}": name for offset, name in images.items()},
         "app": {"offset": "0x20000", "file": "Project.bin", "encrypted": "false"},
-        "extra_esptool_args": {"after": "hard_reset", "before": "default_reset", "stub": True,
-                               "chip": "esp32s3"},
+        "extra_esptool_args": {"after": "no_reset" if kind == "release" else "hard_reset",
+                               "before": "default_reset", "stub": kind != "release", "chip": "esp32s3"},
     }
     if bootloader_listed:
         flasher["bootloader"] = {"offset": "0x0", "file": "bootloader/bootloader.bin", "encrypted": "false"}
@@ -138,19 +141,31 @@ class ZipContentsTest(Fixture):
         self.assertEqual(info["version"], "1.2.3")
         self.assertIn("A release image locks the chip at its first boot", readme)
         self.assertIn("signed OTA", readme)
-        self.assertIn("python -m esptool --chip esp32s3 -p <port> erase_flash", readme)
         self.assertIn("6. Press ERASE", readme)
         self.assertIn("get_security_info", readme)
+        # Both esptool blocks start with the erase, so either one copied alone still erases.
+        self.assertEqual(readme.count("python -m esptool --chip esp32s3 -p <port> erase_flash\n"), 2)
 
-    def test_the_readme_gives_espressifs_own_esptool_command(self):
+    def test_a_release_readme_makes_the_first_boot_a_step_of_its_own(self):
         _, readme = self.check_contents("release")
-        # The command `idf.py build` prints, with the port added; the quotes keep @ from PowerShell.
+        self.assertIn("## The first boot", readme)
+        self.assertIn(f"Leave it powered for at least {create_release.FIRST_BOOT_WAIT}", readme)
+        self.assertIn("Only after the first boot: this command resets the unit", readme)
+        self.assertLess(readme.index("## The first boot"), readme.index("## Check a unit"))
+
+    def test_the_readme_gives_espressifs_own_esptool_commands(self):
+        # The commands `idf.py build` prints, with the port added; the quotes keep @ from PowerShell.
+        _, readme = self.check_contents("release")
         self.assertIn('python -m esptool --chip esp32s3 -p <port> -b 460800 --before default_reset '
-                      '--after hard_reset write_flash "@flash_args"', readme)
-        self.assertIn("write_flash 0x0 merged-binary.bin", readme)
+                      '--after no_reset --no-stub write_flash "@flash_args"', readme)
+        self.assertIn("--after no_reset --no-stub write_flash 0x0 merged-binary.bin", readme)
         self.assertIn("SPI SPEED 80MHz and SPI MODE DIO", readme)
         self.assertIn("Tick DoNotChgBin", readme)
         self.assertIn("ChipType ESP32-S3", readme)
+        shutil.rmtree(self.folder / "out")
+        _, readme = self.check_contents("dev")
+        self.assertIn('-b 460800 --before default_reset --after hard_reset write_flash "@flash_args"', readme)
+        self.assertNotIn("--no-stub write_flash", readme)
 
     def test_nothing_of_the_old_format_is_left(self):
         for kind in ("dev", "release"):
@@ -260,9 +275,16 @@ class ReadTest(unittest.TestCase):
         with self.assertRaises(create_release.SetupError):
             create_release.board_of({"config_defaults": "/p/sdkconfig.defaults"})
 
-    def test_the_build_type_follows_secure_boot(self):
+    def test_the_build_type_follows_secure_boot_and_flash_encryption(self):
         self.assertEqual(create_release.build_type({"CONFIG_SECURE_BOOT": "y"}), "release")
+        # Flash encryption alone also burns a key for good: the release README and erase_first.
+        self.assertEqual(create_release.build_type({"CONFIG_SECURE_FLASH_ENC_ENABLED": "y"}), "release")
         self.assertEqual(create_release.build_type({}), "dev")
+
+    def test_a_number_with_a_leading_zero_is_not_an_offset(self):
+        options, files = create_release.parse_flash_args("--flash_freq 08 0x0 bootloader/bootloader.bin\n")
+        self.assertEqual(options, ["--flash_freq", "08"])
+        self.assertEqual(files, [(0x0, "bootloader/bootloader.bin")])
 
     def test_the_chip_name(self):
         self.assertEqual(create_release.chip_name("esp32s3"), "ESP32-S3")

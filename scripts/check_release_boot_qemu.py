@@ -2,16 +2,18 @@
 """Check the first boot of a release ZIP in QEMU: the chip locks itself the way the guide says.
 
 Builds a release image with a throwaway signing key and packs it with scripts/create_release.py, which also
-checks the ZIP. Then it writes the ZIP's merged image with plain esptool to an emulated chip with blank flash
-and blank eFuses, as a blank unit is flashed (docs/security_hardening.md, "Flashing a blank unit"), boots it,
-waits until the bootloader has secured the chip, and checks the result against docs/security_hardening.md,
-"What the first boot burns":
+checks the ZIP. Then it writes the ZIP with plain esptool to an emulated chip with blank flash and blank
+eFuses, as a blank unit is flashed (docs/security_hardening.md, "Flashing a blank unit"): once from the
+arguments in flash_args and once as the merged image, each time checking that the flash holds every image byte
+for byte (esptool must not touch the signed bootloader). It boots the merged-image flash, waits until the
+bootloader has secured the chip, and checks the result against docs/security_hardening.md, "What the first
+boot burns":
 
   1. the eFuse file holds exactly the eFuses in EXPECTED_EFUSES below, no more and no fewer (and the app's
      own burn, APP_START_EFUSES, where the app starts);
   2. the Secure Boot digest in the chip is the digest of the key the image was signed with;
-  3. esptool.py get_security_info reports the flags in EXPECTED_FLAGS, a flash read is refused, and so is
-     a plain flash write;
+  3. esptool.py get_security_info reports the flags in EXPECTED_FLAGS, and a flash read, a plain flash write
+     and erase_flash are refused;
   4. the bootloader, the app and every partition flagged `encrypted` (nvs_keys, coredump) are no longer in
      flash as plain text.
 
@@ -240,10 +242,15 @@ def build_folder(work, kind):
     return work / f"build_{kind}_{BOARD}"
 
 
+def project_folder(work, kind):
+    """The project copy of one build type. Each type has its own, so a --keep folder can hold both builds."""
+    return work / f"project_{kind}"
+
+
 def build(work, kind):
     """Builds the image for the QEMU board in a copy of the project: a release image with a throwaway signing
     key, or a dev image."""
-    project = work / "project"
+    project = project_folder(work, kind)
     build_dir = build_folder(work, kind)
     for folder in (project, build_dir):
         if folder.exists():
@@ -271,7 +278,7 @@ def pack(work, build_dir, out=print):
             shutil.rmtree(folder)
     try:
         zip_path = create_release.package(build_dir, zips)
-    except create_release.SetupError as error:
+    except (create_release.SetupError, create_release.CheckError) as error:
         raise RunError(f"Packing the ZIP failed: {error}") from None
     problems = create_release.check_zip(zip_path)
     if problems:
@@ -295,11 +302,26 @@ def write_flash(build_dir, efuse, flash, tcp_port, arguments):
         raise RunError(f"esptool.py write_flash failed (exit {code}):\n{output}")
 
 
+def check_written(flash, unpacked, files):
+    """Fails unless the flash holds each image of the ZIP byte for byte at its offset.
+
+    So esptool wrote the images as they are: in a release build it must not touch the signed bootloader's
+    header (flash mode, frequency, size), or the signature no longer matches.
+    """
+    with open(flash, "rb") as handle:
+        for offset, name in files:
+            data = (unpacked / name).read_bytes()
+            handle.seek(offset)
+            if handle.read(len(data)) != data:
+                raise RunError(f"After esptool.py write_flash, the flash does not hold {name} at {offset:#x} as it "
+                               "is in the ZIP.")
+
+
 def key_digest(build, work):
     """The Secure Boot V2 digest of the public key of the signing key the build used."""
     digest = work / "digest.bin"
     run([qemu_efuse.find_tool("espsecure.py"), "digest_sbv2_public_key", "--keyfile",
-         str(work / "project" / KEY_FILE), "--output", str(digest)])
+         str(project_folder(work, "release") / KEY_FILE), "--output", str(digest)])
     return digest.read_bytes()
 
 
@@ -313,10 +335,18 @@ def check(work, build, tcp_port, out=print):
     unpacked = pack(work, build, out)
     files, (app_offset, app_file) = flash_layout(unpacked)
     merged = json.loads((unpacked / create_release.RELEASE_JSON).read_text(encoding="utf-8"))["merged_image"]
+    # The other way the README gives, flash_args, on a flash file of its own: the same bytes must land.
+    write_flash(build, work / "qemu_efuse_args.bin", work / "flash_args_way.bin", tcp_port,
+                flash_args_arguments(unpacked))
+    check_written(work / "flash_args_way.bin", unpacked, files)
+    out(f"Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: every image "
+        "in flash as it is in the ZIP.")
     write_flash(build, efuse, flash, tcp_port, ["0x0", str(unpacked / merged)])
+    check_written(flash, unpacked, files)
     shutil.copyfile(flash, plain)
-    out(f"Written with esptool.py write_flash 0x0 {merged}, which holds "
-        f"{', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
+    out(f"Written with esptool.py write_flash 0x0 {merged}: "
+        f"{', '.join(f'{name} at {offset:#x}' for offset, name in files)}, each as it is in the ZIP. This flash "
+        "is booted.")
 
     def decoded():
         return top_level_fields(qemu_efuse.decode_efuses(qemu_efuse.read_efuse_file(efuse), fields))
@@ -376,6 +406,13 @@ def check(work, build, tcp_port, out=print):
         raise RunError(f"A plain write_flash should be refused on the secured chip, but got exit {code}:\n"
                        f"{output}")
     out("    A plain write_flash is refused: \"Flashing plaintext binary may brick your device!\"")
+    # The README's first command, run on a unit that is already locked by mistake. esptool runs no stub in
+    # secure download mode, and erase_flash needs the stub.
+    before = flash.read_bytes()
+    code, output = qemu_efuse.run_tool("esptool.py", ["erase_flash"], efuse, flash, tcp_port, capture=True)
+    if code == 0 or "does not support function erase_flash" not in output or flash.read_bytes() != before:
+        raise RunError(f"erase_flash should be refused on the secured chip, but got exit {code}:\n{output}")
+    out("    erase_flash is refused, the flash unchanged: \"ROM does not support function erase_flash\".")
 
     flagged = encrypted_partitions(unpacked)
     regions = [(offset, name) for offset, name in files if name.startswith("bootloader/") or name == app_file]
@@ -422,6 +459,7 @@ def check_dev(work, build, tcp_port, out=print):
     unpacked = pack(work, build, out)
     arguments = flash_args_arguments(unpacked)
     write_flash(build, efuse, flash, tcp_port, arguments)
+    check_written(flash, unpacked, flash_layout(unpacked)[0])
     out(f"[1/2] Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: "
         f"{' '.join(arguments).replace(str(unpacked) + os.sep, '')}")
 

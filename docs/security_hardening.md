@@ -160,11 +160,14 @@ In this order. Steps 1 to 4 can be repeated as often as needed. From step 6 on, 
    build again, and use another spare board.
 6. **Irreversible. Flash the production units**, as described in
    [Flashing a blank unit](#flashing-a-blank-unit). Each unit is blank: erased flash, blank eFuses. esptool
-   resets the unit when it is done, so the first boot starts right away.
-7. **Irreversible. Let each unit boot once, with stable power.** The first boot burns the eFuses in
+   leaves the unit in download mode when it is done (`--after no_reset`, as ESP-IDF sets it for this build).
+7. **Irreversible. Let each unit boot once, with stable power.** Unplug it and plug it in again, or press
+   RESET, once, then leave it powered for at least 2 minutes with nothing on its port: esptool, and possibly a
+   serial monitor or the flasher, resets the chip when it connects. The first boot burns the eFuses in
    [What the first boot burns](#what-the-first-boot-burns) and encrypts the flash in place. "Do not interrupt
    power to the ESP32-S3 while the first boot encryption pass is running" [FE, "Key Points About Flash
-   Encryption"].
+   Encryption"]. A release unit prints nothing, so only the time tells when it is done. The 2 minutes are a
+   margin, not a measurement (see [Open points](#open-points)).
 8. **Check each unit.** `esptool.py --no-stub get_security_info` must show the state in
    [Serial after release](#serial-after-release). A unit that shows anything else does not ship.
 9. **Update only by signed OTA.** See [Updates](#updates).
@@ -179,18 +182,23 @@ is in Espressif's standard format ([release_process.md](release_process.md), "Re
 
    ```bash
    python -m esptool --chip esp32s3 -p <port> erase_flash
-   python -m esptool --chip esp32s3 -p <port> -b 460800 --before default_reset --after hard_reset \
+   python -m esptool --chip esp32s3 -p <port> -b 460800 --before default_reset --after no_reset --no-stub \
        write_flash "@flash_args"
    ```
 
    `flash_args` is ESP-IDF's own file: the images with their offsets, the bootloader at 0x0 included
    (`CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT` in `sdkconfig.release`). `write_flash 0x0 merged-binary.bin`
-   writes the same flash from one file. This is the command `idf.py build` prints, with the port added.
-2. **Espressif's Flash Download Tool, on Windows** [FDT]. In `configure/esp32s3/security.conf`,
-   `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` stay `False`, their defaults. Then
-   `merged-binary.bin` at 0x0, DoNotChgBin on, ERASE, START. With DoNotChgBin off the tool rewrites the SPI
-   mode and speed inside the images, which changes the signed bootloader. With `flash_force_write_enable` off,
-   the tool checks for flash encryption and Secure Boot and stops with an error on a chip that has them [FDT].
+   writes the same flash from one file. The write command is the one `idf.py build` prints for a release
+   build, with the port added: ESP-IDF sets `--after no_reset` and `--no-stub` when Secure Boot or flash
+   encryption is on. The erase runs with the stub, which a blank chip loads; on a locked unit esptool runs no
+   stub and refuses the erase ("ROM does not support function erase_flash", QEMU).
+2. **Espressif's Flash Download Tool, on Windows** [FDT]. In `configure/esp32s3/security.conf` (the tool
+   creates it at its first start), `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` stay
+   `False`, their defaults. Then `merged-binary.bin` at 0x0, DoNotChgBin on, ERASE, START. With DoNotChgBin off
+   the tool rewrites the SPI mode and speed inside the images, which changes the signed bootloader. With
+   `flash_force_write_enable` off, the tool checks for flash encryption and Secure Boot, and an error may pop
+   up on a chip that has them [FDT]. Whether the tool resets the unit after START is not stated, so the ZIP's
+   README says to wait 2 minutes after it finishes before the reset of step 7.
 3. **The flasher**, [esp32-gui-flasher](https://github.com/LopTech-HQ/esp32-gui-flasher) (command line first,
    a window with `--gui`), only once it reads the standard ZIP and `release.json`:
    [esp32-gui-flasher#6](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/6). Until then, never for a
@@ -210,8 +218,9 @@ is on in the chip's eFuses (`esptool: cmds.py`, `write_flash()`; QEMU). On a uni
 release image it is the one option that lets a plain write through and bricks the unit (see
 [Serial after release](#serial-after-release)).
 
-`scripts/create_release.py` checks every ZIP it writes, and on every pull request the `Release boot in QEMU`
-check writes a release ZIP's merged image to a blank emulated chip with plain esptool (see [QEMU](#qemu)).
+`scripts/create_release.py` checks every ZIP it writes. On every pull request the `Release boot in QEMU`
+check writes a release ZIP to a blank emulated chip with plain esptool, both from `flash_args` and as the
+merged image, checks that every image lands byte for byte, and boots it (see [QEMU](#qemu)).
 
 ---
 
@@ -624,6 +633,7 @@ and its result belongs in this guide.
 | Open | What is known |
 | --- | --- |
 | Does a USB serial device still appear on the host after the lock? | `DIS_USB_SERIAL_JTAG` is not burned by this config, and after the first boot it is write-protected at 0 (`WR_DIS` bit 2), so the USB Serial/JTAG device is not disabled by eFuse. Whether the host sees a port is not stated. Checklist line 7 |
+| How long does the first boot take on a real unit? | Not measured. It encrypts the bootloader, the app and the partitions flagged `encrypted` in place, so seconds to tens of seconds is expected; the release flow and the ZIP's README wait 2 minutes as a margin. Time it in checklist line 1 |
 | Does the ROM still print on the USB port? | `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF` burns `UART_PRINT_CONTROL` only. It does not burn `DIS_USB_SERIAL_JTAG_ROM_PRINT` (`src: efuse/esp32s3/esp_efuse_fields.c`). Checklist line 6 |
 | What does a crash print with the console off? | The panic path with `CONFIG_ESP_CONSOLE_NONE` was not traced. Checklist line 6 |
 | Does the app start on a real chip with this exact config? | It starts in the dev container's QEMU (see [QEMU](#qemu)). A real chip is checklist line 1 |

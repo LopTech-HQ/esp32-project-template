@@ -262,6 +262,25 @@ class FlashLayoutTest(unittest.TestCase):
         self.assertIsNone(qemu_efuse.forbidden_argument(["write_flash", *arguments]))
 
 
+class CheckWrittenTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        (self.folder / "a.bin").write_bytes(b"\x01" * 16)
+        (self.folder / "b.bin").write_bytes(b"\x02" * 8)
+        self.files = [(0x0, "a.bin"), (0x20, "b.bin")]
+
+    def test_images_in_place_pass(self):
+        (self.folder / "flash.bin").write_bytes(b"\x01" * 16 + b"\xff" * 16 + b"\x02" * 8 + b"\xff" * 8)
+        check.check_written(self.folder / "flash.bin", self.folder, self.files)
+
+    def test_a_changed_byte_fails(self):
+        # Such as a flash size byte that esptool rewrote in a bootloader header.
+        (self.folder / "flash.bin").write_bytes(b"\x01\x01\x01\x09" + b"\x01" * 12 + b"\xff" * 16 + b"\x02" * 8)
+        with self.assertRaisesRegex(qemu_efuse.RunError, "does not hold a.bin at 0x0"):
+            check.check_written(self.folder / "flash.bin", self.folder, self.files)
+
+
 class AppVersionTest(unittest.TestCase):
     def test_the_version_is_read_from_the_startup_log(self):
         log = ("I (31) app_init: Project name:     Project\r\n"
