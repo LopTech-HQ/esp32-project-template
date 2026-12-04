@@ -8,6 +8,8 @@ Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
 """
 
+import contextlib
+import io
 import json
 import re
 import shutil
@@ -163,7 +165,9 @@ class CopyProjectTest(unittest.TestCase):
             "scripts/build_release.sh", "sdkconfig.release"])
 
     def test_a_keep_folder_inside_the_project_is_refused(self):
-        self.assertEqual(check.main(["--keep", str(REPO_ROOT / "docs" / "rb"), "--no-build"]), 2)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(check.main(["--keep", str(REPO_ROOT / "docs" / "rb"), "--no-build"]), 2)
+        self.assertIn("inside the project", err.getvalue())
         self.assertFalse((REPO_ROOT / "docs" / "rb").exists())
 
 

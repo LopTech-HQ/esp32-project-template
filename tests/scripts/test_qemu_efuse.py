@@ -118,6 +118,19 @@ class PortGuardTest(unittest.TestCase):
             ["write_flash", "@flash_args"],
             ["--path-efuse-file=/dev/ttyUSB0", "summary"],
             ["execute_scripts", "burn.py"],
+            # A newline in the value must not hide the option from the check.
+            ["--port=\n/../tty", "summary"],
+            ["--por=tty\n", "summary"],
+            ["--port=x\n", "get_security_info"],
+            ["summary\n"],
+            # The reset options are this script's.
+            ["--after", "hard_reset", "get_security_info"],
+            ["--before=default_reset", "summary"],
+            # A device behind another spelling of its path.
+            ["read_flash", "0", "0x1000", "/./dev/ttyUSB0"],
+            ["read_flash", "0", "0x1000", "../../../../../../../../../../dev/ttyUSB0"],
+            ["summary", "--file", "/proc/self/root/dev/ttyUSB0"],
+            ["--path-efuse-file", "/dev/null", "summary"],
         ]
         for args in refused:
             with self.subTest(args=args):
@@ -127,6 +140,19 @@ class PortGuardTest(unittest.TestCase):
                 with self.assertRaises(qemu_efuse.SetupError):
                     qemu_efuse.tool_command("esptool.py", 5555, args)
 
+    def test_a_link_to_a_device_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            link = os.path.join(folder, "key.bin")
+            os.symlink("/dev/null", link)
+            self.assertEqual(qemu_efuse.forbidden_argument(["burn_key", "BLOCK_KEY0", link, "USER"]), link)
+            plain = os.path.join(folder, "plain.bin")
+            Path(plain).write_bytes(b"0")
+            self.assertIsNone(qemu_efuse.forbidden_argument(["burn_key", "BLOCK_KEY0", plain, "USER"]))
+
+    def test_a_file_name_with_a_comma_never_reaches_qemu(self):
+        with self.assertRaises(qemu_efuse.SetupError):
+            qemu_efuse.qemu_command(None, "efuse.bin,readonly=on", None, "file:uart.log", False)
+
     def test_ordinary_arguments_pass(self):
         allowed = [
             ["summary"],
@@ -135,6 +161,9 @@ class PortGuardTest(unittest.TestCase):
             ["write_flash", "--flash_size", "16MB", "--no-progress", "0x20000", "build/app.bin"],
             ["burn_key", "BLOCK_KEY0", "keys/digest.bin", "SECURE_BOOT_DIGEST0", "--no-protect-key"],
             ["read_flash", "0", "0x1000", "out.bin"],
+            ["--port-filter", "name=USB", "summary"],  # only used when there is no port; harmless
+            ["--chip", "esp32s3", "--virt", "summary"],
+            ["write_flash", "--flash_mode=dio", "0x1000", "/tmp/build/app.bin"],
         ]
         for args in allowed:
             with self.subTest(args=args):

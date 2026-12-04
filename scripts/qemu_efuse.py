@@ -31,9 +31,9 @@ QEMU only. This script cannot reach a real board:
   - Before a tool runs, it checks in /proc that the listener on that TCP port is its own QEMU process, and
     refuses otherwise (also where there is no /proc to check).
   - Among the passed-on arguments, every short option (-p, and clusters such as -dp<port>), every spelling
-    of --port, an @file (esptool reads more arguments from it), a device path, a URL and espefuse.py's
-    execute_scripts are refused. Write options in their long form. ESPTOOL_* and ESPPORT are removed from
-    the tool's environment.
+    of --port, --before and --after, an @file (esptool reads more arguments from it), a control character,
+    a URL, a path that leads to a device, and espefuse.py's execute_scripts are refused. Write options in
+    their long form. ESPTOOL_* and ESPPORT are removed from the tool's environment.
   One gap is left and is only theory: if QEMU died between that check and the tool's connect, and another
   program took the same TCP port in that moment, the tool would talk to that program.
 
@@ -49,6 +49,7 @@ import argparse
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -110,25 +111,46 @@ def forbidden_argument(args):
 
     esptool.py and espefuse.py take the port as -p or --port, anywhere on the command line, and the last one
     wins. Refused, anywhere in the arguments:
+      - a control character (a newline inside a value hides it from a pattern).
       - every short option. argparse joins them (-dp/dev/ttyUSB0 is -d plus -p /dev/ttyUSB0), so no pattern
         for -p alone is safe. Every option has a long form; use it.
-      - --port and every prefix argparse accepts for it (--por, --po, --p), with or without =value.
+      - --port and every prefix argparse accepts for it (--por, --po, --p), whatever the value.
+      - --before and --after: this script sets both (no reset), and esptool.py's reset code can run a
+        sequence from an esptool.cfg in the working directory.
       - @file: esptool.py replaces it with arguments read from the file.
-      - a device path, a COM port or a URL as a value.
+      - a COM port or a URL, and a path that leads to a device: anything under /dev, and any character or
+        block device behind a link or a relative path.
       - espefuse.py execute_scripts, which runs Python files of its own.
     """
     for arg in args:
+        if any(ord(character) < 32 or ord(character) == 127 for character in arg):
+            return arg
         if arg.startswith("-") and not arg.startswith("--"):
             return arg
         if arg.startswith("@") or arg in REFUSED_COMMANDS:
             return arg
-        if re.fullmatch(r"--p(o(r(t)?)?)?(=.*)?", arg):
-            return arg
-        if re.match(r"(?i)(/+dev/|com\d+$|[a-z0-9+]+://)", arg):
-            return arg
-        if "=" in arg and re.match(r"(?i)(/+dev/|com\d+$|[a-z0-9+]+://)", arg.split("=", 1)[1]):
-            return arg
+        name, _, value = arg.partition("=")
+        if name.startswith("--"):
+            if len(name) > 2 and "--port".startswith(name):
+                return arg
+            if name in ("--before", "--after"):
+                return arg
+        for text in (arg, value):
+            if text and (re.match(r"(?i)(com\d+$|[a-z0-9+]+://)", text) or _is_device_path(text)):
+                return arg
     return None
+
+
+def _is_device_path(text):
+    """True when text, read as a path, leads into /dev or to a character or block device."""
+    real = os.path.realpath(text)
+    if real == "/dev" or real.startswith("/dev/") or re.match(r"/+dev(/|$)", text):
+        return True
+    try:
+        mode = os.stat(real).st_mode
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISCHR(mode) or stat.S_ISBLK(mode)
 
 
 def tool_environment(environ=None):
@@ -350,7 +372,11 @@ def create_flash(path, size_mb=16, force=False):
 
 
 def qemu_command(target, efuse, flash, serial, download):
-    """QEMU's command line. serial is a -serial value: the TCP listener, or stdio for a normal boot."""
+    """QEMU's command line. serial is a -serial value: the TCP listener, or a file for a normal boot."""
+    for path in (efuse, flash):
+        # QEMU reads a comma in a -drive value as the start of another drive option.
+        if path is not None and "," in str(path):
+            raise SetupError(f"{path}: QEMU cannot take a file name with a comma in it.")
     command = [target.qemu_prog, *target.qemu_args.split(), "-display", "none", "-monitor", "none"]
     if flash is not None:
         command += ["-drive", f"file={flash},if=mtd,format=raw"]
