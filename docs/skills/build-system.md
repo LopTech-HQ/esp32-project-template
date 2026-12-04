@@ -111,9 +111,8 @@ storage,  data, spiffs,  0x820000, 7M,
 coredump, data, coredump,0xF20000, 64K,
 ```
 
-`nvs_keys` holds the NVS encryption keys. It stays unused until `CONFIG_NVS_ENCRYPTION` is turned on in
-`sdkconfig.release`, and it sits in the free space below `ota_0`, so turning encryption on later does not move
-any partition.
+`nvs_keys` holds the NVS encryption keys of a release build (`CONFIG_NVS_ENCRYPTION` in `sdkconfig.release`).
+Dev and test builds leave it empty. How the keys get there: `docs/security_hardening.md`, "NVS encryption".
 
 Configured in `sdkconfig.defaults`:
 ```
@@ -135,7 +134,7 @@ runs (shared code: `cmake/sdkconfig_layers.cmake`). This list of files is the ov
 | `sdkconfig.test` | Test builds (`-D TEST=ON`) | Test hooks on, for e2e and fault injection |
 | `tests/e2e/suites/<name>/sdkconfig.suite` | `-D SUITE=<name>` | One e2e suite's settings |
 | `tests/e2e/suites/<name>/sdkconfig.<image>` | `-D SUITE_IMAGE=<image>`, with `-D SUITE=` | One extra image of that suite |
-| `sdkconfig.release` | Release builds (`-D PROJECT_RELEASE_BUILD=ON`) | Optimization, logging, secure boot, flash encryption, hooks off |
+| `sdkconfig.release` | Release builds (`-D PROJECT_RELEASE_BUILD=ON`) | Optimization, secure boot, flash encryption, NVS encryption, no serial output, hooks off |
 
 - **Dev**: defaults, board. **Test**: defaults, board, `sdkconfig.test`, then the suite and image overlays if
   any (e2e images, built by `tests/e2e/run_e2e.sh`).

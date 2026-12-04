@@ -3,8 +3,9 @@
 nvs,      data, nvs,     ,        24K,
 otadata,  data, ota,     ,        8K,
 phy_init, data, phy,     ,        4K,
-# Holds the NVS encryption keys. Unused until CONFIG_NVS_ENCRYPTION is turned on (see sdkconfig.release).
-# It sits in the free space below ota_0, so adding it moved no other partition.
+# Holds the NVS encryption keys of a release build (CONFIG_NVS_ENCRYPTION in sdkconfig.release); dev and test
+# builds leave it empty. See docs/security_hardening.md, "NVS encryption". It sits in the free space below
+# ota_0.
 nvs_keys, data, nvs_keys,,        4K,  encrypted
 ota_0,   app,  ota_0,   0x20000, 4M,
 ota_1,    app,  ota_1,   0x420000, 4M,

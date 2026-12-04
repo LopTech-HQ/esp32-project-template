@@ -6,7 +6,8 @@ This document outlines how to build and release ESP32 firmware, both locally and
 build types are supported:
 
 - **Dev build** - No secure boot, no flash encryption. For development and testing.
-- **Release build** - Secure Boot V2 + flash encryption enabled. For production devices.
+- **Release build** - Secure Boot V2 + flash encryption enabled. For production devices. Its first boot
+  locks the unit for good: read [security_hardening.md](security_hardening.md) before flashing one.
 
 Both local and CI builds use the same `build_release.sh` script, producing identical output. The script builds
 in `build_release/` (release) or `build_dev/` (dev), with its own `sdkconfig` inside it, so it never

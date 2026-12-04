@@ -108,6 +108,9 @@ jobs:
                       command: ./scripts/run_all_tests.sh --scripts
                     - name: Build variants
                       command: ./scripts/check_variants.sh
+                    # Builds a release image with a throwaway key and boots it in the image's QEMU.
+                    - name: Release boot in QEMU
+                      command: ./scripts/check_release_boot_qemu.py
         steps:
             - name: Checkout repository
               uses: actions/checkout@v6

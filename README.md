@@ -238,6 +238,9 @@ Development under MacOS and Windows with VSCode containers are not tested. Feel 
 Documentation outlines the step-by-step [process](docs/release_process.md) to release production-ready
 firmware for the project using GitHub Actions CI/CD.
 
+A release unit locks itself at its first boot and cannot be unlocked. Read
+[docs/security_hardening.md](docs/security_hardening.md) before flashing one.
+
 # Agentic Development Workflows
 
 This template includes **Claude Code** agent configurations to support structured, standard-compliant ESP-IDF
