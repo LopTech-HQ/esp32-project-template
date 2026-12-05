@@ -19,9 +19,9 @@ then for the template's, which has the same tag as long as the project has not c
 project made from the template needs no image of its own until it changes its Dockerfile.
 
 `publish` refuses a .devcontainer/ with uncommitted changes, because the tag is the hash of the committed
-folder. It labels the image with the repository's address, which is what links the package to the repository
-on GitHub, and builds without provenance and SBOM attachments, so the image carries nothing from the machine
-that built it.
+folder. It labels the image with the repository's address, the label GitHub reads to link a package to its
+repository, and builds without provenance and SBOM attachments, so the image carries nothing from the machine
+that built it. The first push of a package is not the end: see what `publish` prints.
 
 Exit code: 0 on success, 1 when no image is published or docker fails, 2 on a usage or setup error.
 """
@@ -168,9 +168,12 @@ def cmd_publish(root):
     print(f"Pushing {reference} ...", flush=True)
     docker("push", reference)
     print(f"Published {reference}.\n"
-          "A new package is private. For a public repository make it public once, on GitHub under the "
-          "repository's Packages: pull requests from forks and projects made from this repository pull it "
-          "without a login.")
+          "If this was the package's first push, finish on its page on GitHub (the owner's Packages):\n"
+          "  1. Connect it to the repository, if the page offers \"Connect Repository\".\n"
+          "  2. A new package is private, and CI cannot read it. For a public repository make it public: "
+          "Package settings, \"Change visibility\". If Public is greyed out, the organisation's settings "
+          "(Packages, \"Package creation\") must allow public packages first. To keep it private, give "
+          "the repository access instead: Package settings, \"Manage Actions access\".")
     return 0
 
 

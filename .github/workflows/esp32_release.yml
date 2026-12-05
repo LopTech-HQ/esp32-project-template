@@ -101,7 +101,9 @@ jobs:
 
             # The image every step below runs in: the dev image published for this commit's .devcontainer/
             # (scripts/dev_image.py; CONTRIBUTING.md, "Dev Image"). The steps run in it as root, which owns the
-            # files the runner checked out. The login is for a private package.
+            # files the runner checked out. The login is for a private package. Docker warns that it stores
+            # the login unencrypted: it is this job's own token, which ends with the job, on a runner that is
+            # thrown away.
             - name: Find the dev image
               id: image
               env:

@@ -140,17 +140,22 @@ A commit that changes `.devcontainer/` needs its image published, or the ESP-IDF
 that commit checked out:
 
 ```bash
-docker login ghcr.io              # once per machine, with a token that may write packages (write:packages)
+docker login ghcr.io              # with a token that may write packages (write:packages)
 ./scripts/dev_image.py publish    # builds the image from .devcontainer/ and pushes it under that commit's tag
+docker logout ghcr.io             # the login is only for the push; without a credential helper Docker
+                                  # keeps it unencrypted in ~/.docker/config.json
 ```
 
 To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
 `./scripts/dev_image.py name` prints the image a checkout belongs to.
 
-A new package on GitHub is private, and a private package that the repository may not read looks to CI like
-one that is not published. For a public repository, make it public once (the package's settings, "Change
-visibility"), so that pull requests from forks can pull it; that cannot be undone. To keep it private, give the
-repository read access instead (the package's settings, "Manage Actions access"). A project made
+The first push of a package needs two more steps, on the package's page on GitHub. Connect it to the
+repository if the page offers "Connect Repository". And open it to CI: a new package is private, and a private
+package that the repository may not read looks to CI like one that is not published. For a public repository,
+make it public (the package's settings, "Change visibility"), so that pull requests from forks can pull it;
+that cannot be undone, and an organisation has to allow public packages first (its settings, Packages,
+"Package creation"). To keep it private, give the repository read access instead (the package's settings,
+"Manage Actions access"). A project made
 from this template uses the template's image for as long as its `.devcontainer/` is unchanged, and from its
 first change on publishes its own in the same way.
 
