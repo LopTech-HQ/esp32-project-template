@@ -55,12 +55,12 @@ Rules:
 
 ### Pull Request Process
 
-1. Branch from `develop` (for features/bugfixes) or `main` (for hotfixes)
+1. Branch from `main`; pull requests go back to `main`
 2. Keep PRs focused — one logical change per PR
 3. Self-review your diff before requesting review
 4. At least **1 approval** required before merge
 5. Respond to all review comments before merging
-6. Squash commits or rebase onto latest `develop` before merge
+6. Rebase onto the latest `main` before merge; pull requests are squash-merged
 
 ### Code Standards
 

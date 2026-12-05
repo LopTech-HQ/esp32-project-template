@@ -26,7 +26,7 @@ git tree, fails if any example name is left behind, and removes itself, this sec
 # Development Environment Setup
 
 **Note**: We recommend using a Linux host for development. One key reason is that attaching BLE devices to the
-Docker container is fully supported in Linux, but it is not possible in Windows when using WSL.This is needed
+Docker container is fully supported in Linux, but it is not possible in Windows when using WSL. This is needed
 for testing BLE provisioning with Python script.
 
 ## Common Setup
@@ -36,7 +36,7 @@ for testing BLE provisioning with Python script.
     - **Linux**: Follow the
       [official Docker installation guide for Linux](https://docs.docker.com/engine/install/).
     - **Windows**: Install Docker for Windows Desktop from
-      [here](https://hub.docker.com/editions/community/docker-ce-desktop-windows/).
+      [Docker's guide](https://docs.docker.com/desktop/setup/install/windows-install/).
 
 2. **Install VS Code**:
 
@@ -62,7 +62,7 @@ for testing BLE provisioning with Python script.
 
     - Clone the repository:
         ```bash
-        git clone --recurse-submodules git@github.com:your-github/project.git
+        git clone git@github.com:your-github/project.git
         ```
     - Ensure you clone the repository in a location with good performance, preferably not in a Windows
       filesystem if using WSL.
@@ -81,42 +81,33 @@ for testing BLE provisioning with Python script.
         ```
     - Log out and back in for this change to take effect.
 
-3. **Install socat**:
+3. **Open Repository in VS Code**:
 
-    - Install `socat` to forward the SSH agent to the container:
+    - Open the cloned folder in VS Code:
         ```bash
-        sudo apt update && sudo apt install -y socat
+        code <repo>
         ```
+    - You should be prompted to open the folder inside a development container. Click "Reopen in container".
+    - If not prompted, use the button on the bottom left (><) and select "Reopen in container".
+    - Your development container is starting. The first time, this will take quite a while because the image
+      needs to be built from [Dockerfile](.devcontainer/Dockerfile). Click on "Show Log" to get a progress bar.
 
-4. **Open Repository in VS Code**:
+4. **Build the Project**:
 
--   Open the cloned folder in VS Code:
-    ```bash
-    code <repo>
-    ```
--   You should be prompted to open the folder inside a development container. Click "Reopen in container".
--   If not prompted, use the button on the bottom left (><) and select "Reopen in container".
--   Your development container is starting. The first time, this will take quite a while because the image
-    needs to be built from [Dockerfile](.devcontainer/Dockerfile). Click on "Show Log" to get a progress bar.
-
-5. **Build the Project**:
-    - Ensure all Git submodules are checked out:
-        ```bash
-        git submodule update --init --recursive
-        ```
-    - Build the project by selecting `"ESP-IDF: Build Project"` from the bottom of VS Code.
+    - Select `"ESP-IDF: Build Project"` from the bottom of VS Code, or run `idf.py build` in the container's
+      terminal.
 
 ## Alternate Development Environment: Windows with WSL
 
 1. **Install Ubuntu in WSL**:
 
-    - Install Ubuntu 20.04 (or higher) in WSL 2:
-      [Manual installation steps](https://docs.microsoft.com/en-us/windows/wsl/install-win10#manual-installation-steps).
+    - Install WSL 2 with a current Ubuntu LTS, such as 24.04, the release the dev container uses:
+      [Install WSL](https://learn.microsoft.com/en-us/windows/wsl/install).
 
 2. **Configure Docker to Access WSL**:
 
-    - Configure Docker to access your Ubuntu installation in the settings: (Settings > Resources > WSL
-      integration).
+    - Turn on WSL integration for that Ubuntu in Docker Desktop (Settings > Resources > WSL integration). See
+      [Docker Desktop WSL 2 backend](https://docs.docker.com/desktop/features/wsl/).
 
 3. **Configure User in WSL**:
 
@@ -125,14 +116,7 @@ for testing BLE provisioning with Python script.
         sudo usermod -aG docker $USER
         ```
 
-4. **Install socat in WSL**:
-
-    - Install `socat`:
-        ```bash
-        sudo apt update && sudo apt install -y socat
-        ```
-
-5. **Copy SSH Keys to WSL (if needed)**:
+4. **Copy SSH Keys to WSL (if needed)**:
 
     - If you generated your SSH key on Windows, copy it to your WSL instance:
         ```bash
@@ -142,7 +126,7 @@ for testing BLE provisioning with Python script.
         ssh-add ~/.ssh/id_ed25519
         ```
 
-6. **Set Up SSH Agent in WSL**:
+5. **Set Up SSH Agent in WSL**:
 
     - Ensure SSH agent is correctly configured in WSL:
         ```bash
@@ -156,7 +140,7 @@ for testing BLE provisioning with Python script.
         ssh-add <path to ssh key>
         ```
 
-7. **Open Repository in VS Code**:
+6. **Open Repository in VS Code**:
 
     - Open the repository in VS Code using WSL:
         ```bash
@@ -166,22 +150,15 @@ for testing BLE provisioning with Python script.
     - Your development container is starting. The first time, this will take quite a while because the image
       needs to be built from [Dockerfile](.devcontainer/Dockerfile). Click on "Show Log" to get a progress
       bar.
-    - When you clone the repository into the Linux file system, the Docker container can use quite a lot of
-      RAM (>10GB) which might affect your host system or even bring it to the ground, requiring reboots. On
-      Windows, you can create a .wslconfig file in your user profile folder (i.e.: C:\Users<name>.wslconfig)
-      to limit the RAM usage of the Docker container (Make sure that you enable the "Use the WSL 2 based
-      engine" option in the Docker Desktop application). See this for an overview. The relevant options are
-      memory and processors. Make sure that you have no whitespaces after the options in the wslconfig-file.
-      On macOS, memory usage of Docker in Activity Monitor can seem larger than it really is. See this Stack
-      Overflow question explaining the difference between virtual and real memory.
+    - The container can use a lot of RAM (over 10 GB), enough to slow Windows down or force a reboot. To cap
+      what WSL takes, set `memory` and `processors` in `%UserProfile%\.wslconfig`, with no spaces after the
+      values: [WSL settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config). Docker Desktop must use
+      the WSL 2 based engine for that to apply to the container.
 
-8. **Build the Project**:
+7. **Build the Project**:
 
-    - Ensure all Git submodules are checked out:
-        ```bash
-        git submodule update --init --recursive
-        ```
-    - Build the project by selecting `"ESP-IDF: Build Project"` from the bottom of VS Code.
+    - Select `"ESP-IDF: Build Project"` from the bottom of VS Code, or run `idf.py build` in the container's
+      terminal.
 
 ## Flash the Board
 
@@ -257,8 +234,11 @@ Agents use the skill documents in `docs/skills/` as their knowledge base:
 | `docs/skills/testing-strategy.md` | 3-tier testing: host, on-target, E2E |
 | `docs/skills/build-system.md` | ESP-IDF CMake, managed components, sdkconfig |
 | `docs/skills/security-and-release.md` | Secure boot, flash encryption, release process |
+| `docs/skills/change-management.md` | Minimal-change principle, impact analysis, requirements update |
 
-## 6-Phase Development Workflow
+## Development Workflow
+
+Phases 1 to 6 build a new project; 7 and 8 handle change requests in an existing one.
 
 | Phase | Claude Command | Purpose |
 |---|---|---|
@@ -268,6 +248,8 @@ Agents use the skill documents in `docs/skills/` as their knowledge base:
 | 4 | `/generate-component` | Add a component |
 | 5 | `/generate-tests` | Generate tests |
 | 6 | `/setup-ci` | Finalise CI |
+| 7 | `/analyze-change-request` | Impact report and requirements delta, confirmed before any change |
+| 8 | `/add-feature` | Implement the approved change with the smallest footprint |
 
 ## Using with Claude Code
 
