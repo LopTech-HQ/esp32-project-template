@@ -30,6 +30,9 @@
 # other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh
 # on every run. This script never touches build/, so nothing from it leaks into later plain dev builds.
 #
+# Packaging: scripts/create_release.py packs the build into release/<project>_<name>.zip in Espressif's
+# standard format (ESP-IDF's flashing files, a merged image, release.json, README.md) and checks the ZIP.
+#
 # Requirements:
 #   - ESP-IDF environment must be sourced (IDF_PATH set)
 #   - For release builds: signing key at keys/secure_boot_signing_key.pem
@@ -54,6 +57,7 @@ cd "$TOP_DIR"
 # Default values
 BUILD_DIR=""        # Empty = build_release or build_dev by type, plus _<board> for another board
 BOARD=""            # Empty = the default board (boards/default.txt)
+# The key sdkconfig.release names (CONFIG_SECURE_BOOT_SIGNING_KEY): the build signs with this one and no other.
 SIGNING_KEY="$TOP_DIR/keys/secure_boot_signing_key.pem"
 RELEASE_TYPE="dev"  # Default to dev (safe default)
 RELEASE_NAME=""     # Empty = auto-detect
@@ -63,10 +67,6 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --build-dir)
       BUILD_DIR="$2"
-      shift 2
-      ;;
-    --signing-key)
-      SIGNING_KEY="$2"
       shift 2
       ;;
     --type)
@@ -212,7 +212,8 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
   check_test_hooks
   check_fault_symbols
   echo "Running release packaging script..."
-  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --signing-key "$SIGNING_KEY" --name "$RELEASE_NAME" || { echo "Release packaging failed!"; exit 1; }
+  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --name "$RELEASE_NAME" \
+    || { echo "Release packaging failed!"; exit 1; }
 else
   idf.py -B "$BUILD_DIR" -D BOARD="$BOARD" build \
     || { echo "Development build failed!"; exit 1; }

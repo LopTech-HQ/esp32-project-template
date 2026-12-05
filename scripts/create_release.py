@@ -1,298 +1,489 @@
-#!/usr/bin/env python
-import os
-import json
-import zipfile
+#!/usr/bin/env python3
+"""Packs an ESP-IDF build into a release ZIP that any Espressif tool can flash.
+
+The ZIP holds ESP-IDF's own outputs, untouched, plus two files of ours that Espressif's tools ignore:
+
+  flash_args, flasher_args.json   ESP-IDF's flashing files, as the build wrote them
+  the files those two list        at their paths in the build folder: bootloader, partition table, otadata, app
+  merged-binary.bin               the whole flash as one image, from `idf.py merge-bin`, written at 0x0
+  release.json                    what was built: project, version, ESP-IDF and esptool versions, chip, board,
+                                  build type, and whether to erase the flash first
+  README.md                       how to flash the ZIP, for whoever does it
+
+A release build lists the bootloader at 0x0 like a dev build, because sdkconfig.release sets
+CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT. Nothing in the ZIP burns an eFuse, and it carries no --force and
+no --encrypt: a release unit secures itself at its first boot (docs/security_hardening.md). A release ZIP is
+written to an erased flash, because NVS encryption needs an empty nvs_keys partition at the first boot.
+
+Every ZIP this script writes is checked (check_zip below), and the script fails when the check finds a
+problem. --check runs the same check on a ZIP made earlier.
+
+Usage:
+  ./scripts/create_release.py --build-dir <folder> [--output-dir <folder>] [--name <name>]
+  ./scripts/create_release.py --check <zip>
+
+  --build-dir <folder>   the ESP-IDF build folder (scripts/build_release.sh passes it)
+  --output-dir <folder>  where the ZIP goes. Default: release/ in the project
+  --name <name>          the part of the ZIP name after the project name. Default: the build's version
+
+Read from the build: the build type (Secure Boot on means release, so the label follows what the image does)
+and the board (the boards/<name>.defaults file in the build's sdkconfig chain).
+
+Needs the ESP-IDF environment (idf.py and esptool) to pack; --check needs only Python.
+Exit code: 0 on success, 1 when the ZIP fails its check, 2 on a usage or setup error.
+"""
+
 import argparse
-import tempfile
-import shutil
+import json
+import os
 import re
+import shlex
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
 
-from espsecure import digest_sbv2_public_key
+ROOT = Path(__file__).resolve().parent.parent
 
-def find_project_root(start_path=None, markers=(".git")):
+FLASH_ARGS = "flash_args"
+FLASHER_ARGS = "flasher_args.json"
+MERGED_IMAGE = "merged-binary.bin"  # the name idf.py merge-bin gives it
+RELEASE_JSON = "release.json"
+README = "README.md"
+# Where the ROM of the ESP32-S3 (and the C and H series) loads the bootloader from; the ESP32 uses 0x1000.
+BOOTLOADER = (0x0, "bootloader/bootloader.bin")
+BUILD_TYPES = ("dev", "release")
+RELEASE_FIELDS = ("project", "version", "idf_version", "esptool_version", "chip", "board", "build_type",
+                  "erase_first", "merged_image")
+# Never in a ZIP's flash arguments. --force lets a plain write over a locked unit through, which bricks it.
+# --encrypt (and --encrypt-files) writes images the chip cannot boot until SPI_BOOT_CRYPT_CNT is burned; the
+# chip encrypts its flash itself at the first boot.
+FORBIDDEN_OPTIONS = ("--force", "--encrypt")
+# Left out of idf.py's environment: the build folder already has its sdkconfig chain and target, and a leftover
+# value would make idf.py configure it again.
+BUILD_ENVIRONMENT_DROP = ("SDKCONFIG_DEFAULTS", "IDF_TARGET")
+FLASH_DOWNLOAD_TOOL = ("https://docs.espressif.com/projects/esp-test-tools/en/latest/{chip}/production_stage/"
+                       "tools/flash_download_tool.html")
+FLASHER = "https://github.com/LopTech-HQ/esp32-gui-flasher"
+# How long a release unit is left alone after its first reset. Not measured on a board: the first boot
+# encrypts the bootloader, the app and the encrypted partitions in place, which takes seconds to tens of seconds.
+# The spare-board run times it (docs/security_hardening.md, "Open points").
+FIRST_BOOT_WAIT = "2 minutes"
+
+
+class SetupError(Exception):
+    """A usage error, or a missing tool or build file. Exit code 2."""
+
+
+class CheckError(Exception):
+    """The ZIP failed its check. Exit code 1."""
+
+
+def read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SetupError(f"{path} not found. Is this an ESP-IDF build folder?") from None
+
+
+def read_sdkconfig(path):
+    config = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("CONFIG_") and "=" in line:
+            name, _, value = line.partition("=")
+            config[name] = value.strip('"')
+    return config
+
+
+def build_type(sdkconfig):
+    """release when the image turns on Secure Boot or flash encryption at its first boot, otherwise dev.
+
+    Either one burns eFuses for good, so the ZIP gets the release README, its lock warning, and erase_first.
     """
-    Determines the top-level directory of a project by searching for specific marker files.
-    If no marker is found, returns the directory where the script is executed.
+    secured = any(sdkconfig.get(name) == "y" for name in ("CONFIG_SECURE_BOOT", "CONFIG_SECURE_FLASH_ENC_ENABLED"))
+    return "release" if secured else "dev"
 
-    :param start_path: The directory to start searching from. Defaults to current working directory.
-    :param markers: A tuple of filenames or directories that indicate the project root.
-    :return: The absolute path of the project root directory.
+
+def board_of(description):
+    """The board a build was made for: the boards/<name>.defaults file in its sdkconfig chain."""
+    boards = [Path(path).stem for path in description.get("config_defaults", "").split(";")
+              if Path(path).parent.name == "boards" and path.endswith(".defaults")]
+    if len(boards) != 1:
+        raise SetupError(f"Cannot tell the board from the build's sdkconfig chain "
+                         f"({description.get('config_defaults')!r}): expected one boards/<name>.defaults.")
+    return boards[0]
+
+
+def _offset(token):
+    return int(token, 0) if re.fullmatch(r"0x[0-9a-fA-F]+|0|[1-9][0-9]*", token) else None
+
+
+def parse_flash_args(text):
+    """Returns (options, [(offset, file)] sorted by offset) from the text of a flash_args file.
+
+    Read the way esptool reads an @file argument (expand_file_arguments): each line split as a shell would.
+    options is every token that is not part of an offset-and-file pair, so option values are in it too.
     """
-    if start_path is None:
-        start_path = os.getcwd()
+    tokens = [token for line in text.splitlines() for token in shlex.split(line)]
+    options, files = [], []
+    index = 0
+    while index < len(tokens):
+        offset = _offset(tokens[index])
+        if offset is None:
+            options.append(tokens[index])
+            index += 1
+            continue
+        if index + 1 >= len(tokens):
+            raise CheckError(f"{FLASH_ARGS}: offset {tokens[index]} has no file after it.")
+        files.append((offset, tokens[index + 1]))
+        index += 2
+    return options, sorted(files)
 
-    current_dir = os.path.abspath(start_path)
 
-    while current_dir != os.path.dirname(current_dir):  # Stop at filesystem root
-        if any(os.path.exists(os.path.join(current_dir, marker)) for marker in markers):
-            return current_dir
-        current_dir = os.path.dirname(current_dir)
+def merge_image(build_dir, project_dir):
+    """Runs idf.py merge-bin: esptool merge_bin @flash_args in the build folder, which keeps the build's flash
+    settings, so a signed bootloader keeps the bytes it was signed with. Returns the merged image's path."""
+    idf = shutil.which("idf.py")
+    if idf is None:
+        raise SetupError("idf.py not found: run this in the ESP-IDF environment (the dev container).")
+    environment = {name: value for name, value in os.environ.items() if name not in BUILD_ENVIRONMENT_DROP}
+    result = subprocess.run([idf, "-C", str(project_dir), "-B", str(build_dir), "merge-bin"],
+                            env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    merged = Path(build_dir) / MERGED_IMAGE
+    if result.returncode != 0 or not merged.is_file():
+        tail = "\n".join(result.stdout.splitlines()[-20:])
+        raise SetupError(f"idf.py merge-bin failed (exit {result.returncode}):\n{tail}")
+    return merged
 
-    return os.getcwd()  # Default to current working directory if no marker is found
 
-def parse_flasher_args(build_dir, temp_dir):
-    """Parses flasher_args.json, detects Secure Boot and Encryption, and creates a modified version for release."""
-    flasher_args_path = os.path.join(build_dir, "flasher_args.json")
+def esptool_version():
+    """The version of the esptool that idf.py runs: the one in this Python environment."""
+    try:
+        import esptool
+    except ImportError:
+        raise SetupError("esptool not found: run this in the ESP-IDF environment (the dev container).") from None
+    return esptool.__version__
 
-    if not os.path.exists(flasher_args_path):
-        raise FileNotFoundError(f"flasher_args.json not found in {build_dir}")
 
-    with open(flasher_args_path, "r") as f:
-        data = json.load(f)
-
-    bootloader_offset = "0x0"
-    bootloader_path = "bootloader/bootloader.bin"
-
-    # **Check if the app is encrypted (ignoring other sections)**
-    encryption_required = data.get("app", {}).get("encrypted") == "true"
-
-    # **Check Secure Boot: If "bootloader" section is missing, Secure Boot is enabled**
-    secure_boot_enabled = "bootloader" not in data
-
-    if secure_boot_enabled:
-        print("Secure Boot detected! Modifying release version of flasher_args.json...")
-
-        # **Add bootloader section**
-        data["bootloader"] = {
-            "offset": bootloader_offset,
-            "file": bootloader_path,
-            "encrypted": "true" if encryption_required else "false"
-        }
-
-        # **Add bootloader to flash_files**
-        data["flash_files"][bootloader_offset] = bootloader_path
-
-        # **Modify write_flash_args to include --force**
-        if "--force" not in data["write_flash_args"]:
-            print("Adding --force to write_flash_args...")
-            data["write_flash_args"].insert(0, "--force")
-
-    else:
-        print("Bootloader already present. Secure Boot is DISABLED.")
-
-        # **Ensure bootloader section exists and update encrypted status**
-        if "bootloader" in data:
-            data["bootloader"]["encrypted"] = "true" if encryption_required else "false"
-
-    # **Update security settings**
-    data.setdefault("security", {})["secure_boot"] = secure_boot_enabled
-    data["security"]["encryption"] = encryption_required
-
-    # **Add --encrypt to write_flash_args if encryption is required**
-    if encryption_required:
-        print("App is encrypted. Adding --encrypt to write_flash_args...")
-        if "--encrypt" not in data["write_flash_args"]:
-            data["write_flash_args"].append("--encrypt")
-    else:
-        print("App is not encrypted. Encryption will not be enforced.")
-
-    # **Sort flash_files to ensure bootloader is always first**
-    data["flash_files"] = dict(sorted(data["flash_files"].items(), key=lambda x: int(x[0], 16)))
-
-    print("Release version of flasher_args.json created.")
-
-    return data
-
-def parse_project_description(build_dir):
-    """Parses project_description.json to extract project name and version."""
-    project_desc_path = os.path.join(build_dir, "project_description.json")
-
-    if not os.path.exists(project_desc_path):
-        raise FileNotFoundError(f"project_description.json not found in {build_dir}")
-
-    with open(project_desc_path, "r") as f:
-        data = json.load(f)
-
+def release_info(build_dir, esptool_ver):
+    """The content of release.json for a build."""
+    description = read_json(build_dir / "project_description.json")
+    flasher = read_json(build_dir / FLASHER_ARGS)
+    kind = build_type(read_sdkconfig(build_dir / "sdkconfig"))
     return {
-        "project_name": data.get("project_name", "unknown_project"),
-        "project_version": data.get("project_version", "0.0.0")
+        "project": description["project_name"],
+        "version": description["project_version"],
+        "idf_version": description["git_revision"],
+        "esptool_version": esptool_ver,
+        "chip": flasher["extra_esptool_args"]["chip"],
+        "board": board_of(description),
+        "build_type": kind,
+        "erase_first": kind == "release",
+        "merged_image": MERGED_IMAGE,
     }
 
-def generate_secure_boot_digest(signing_key_path, flash_data, temp_dir):
-    """Generates the secure boot public key digest."""
-    print(f"Generating Secure Boot V2 public key digest from {signing_key_path}...")
 
-    digest_name = "digest.bin"
-    digest_path = os.path.join(temp_dir, digest_name)
+def chip_name(chip):
+    """esp32s3 to ESP32-S3, esp32 to ESP32."""
+    return re.sub(r"^ESP32(?=[A-Z])", "ESP32-", chip.upper())
 
-    class MockEspsecureArgs:
-        def __init__(self, keyFile, output):
-            self.keyfile = keyFile
-            self.output = output
+
+def esptool_command(chip, *args):
+    return " ".join(("python -m esptool --chip", chip, "-p <port>") + args)
+
+
+def write_options(extra):
+    """The esptool options ESP-IDF uses for this build, from flasher_args.json's extra_esptool_args.
+
+    The same as the command `idf.py build` prints. A Secure Boot or flash encryption build has
+    `--after no_reset --no-stub`: the unit stays in download mode after the write, and its first boot is a
+    step of its own.
+    """
+    options = f"-b 460800 --before {extra['before']} --after {extra['after']}"
+    return options + ("" if extra.get("stub", True) else " --no-stub") + " write_flash"
+
+
+def readme_text(info, flasher, files):
+    """README.md for whoever flashes the ZIP. flasher is the build's flasher_args.json."""
+    chip = info["chip"]
+    release = info["build_type"] == "release"
+    merged = info["merged_image"]
+    settings = flasher["flash_settings"]
+    write = write_options(flasher["extra_esptool_args"])
+    frequency = settings["flash_freq"]
+    frequency = f"{frequency[:-1]}MHz" if frequency.endswith("m") else frequency
+    erase = [esptool_command(chip, "erase_flash")] if release else []
+    lines = [
+        f"# {info['project']} {info['version']}",
+        "",
+        f"A {info['build_type']} build for the {info['board']} board ({chip_name(chip)}). Built with ESP-IDF "
+        f"{info['idf_version']} and esptool {info['esptool_version']}.",
+        "",
+    ]
+    if release:
+        lines += [
+            "## A release image locks the chip at its first boot",
+            "",
+            "- The first boot turns on Secure Boot and flash encryption, with a key the chip makes itself and",
+            "  nobody can read, and switches download mode to secure download mode. None of it can be undone.",
+            "- Flash it only to a blank unit, and erase the flash first: each way below says how. The first boot",
+            "  needs an empty `nvs_keys` partition.",
+            "- The first boot encrypts the flash in place. A reset or power cut in the middle of it can leave the",
+            "  unit dead for good: follow [The first boot](#the-first-boot) exactly.",
+            "- After that the unit takes updates only by signed OTA. Never write a locked unit over serial again:",
+            "  esptool refuses, and `--force` would let a plain image through and brick the unit.",
+            "- Never flash it to a development board you want to keep using.",
+            "",
+        ]
+    else:
+        lines += [
+            "No Secure Boot, no flash encryption: the board can be flashed again at any time.",
+            "",
+        ]
+    lines += [
+        "## What is in this ZIP",
+        "",
+        "| File | What it is |",
+        "| --- | --- |",
+        f"| `{merged}` | The whole flash as one image, written at 0x0. |",
+        f"| `{FLASH_ARGS}` | The images below with their offsets and the flash settings, for esptool. |",
+        f"| `{FLASHER_ARGS}` | The same, for tools that read JSON. |",
+    ]
+    lines += [f"| `{name}` | Written at {offset:#x}. |" for offset, name in files]
+    lines += [
+        f"| `{RELEASE_JSON}` | What was built, for tools: versions, chip, board, build type, erase first. |",
+        "",
+        "## Find the port",
+        "",
+        "Plug the board in, then:",
+        "",
+        "- Linux: `ls /dev/ttyACM* /dev/ttyUSB*`. The chip's own USB port shows up as `/dev/ttyACM0`, a",
+        "  USB-to-serial chip as `/dev/ttyUSB0`.",
+        "- macOS: `ls /dev/cu.usbmodem* /dev/cu.usbserial*`.",
+        "- Windows: Device Manager, \"Ports (COM & LPT)\": the port that appears when the board is plugged in,",
+        "  such as `COM5`.",
+        "",
+        "If no port appears, hold the BOOT button while plugging the board in.",
+        "",
+        "## Flash it",
+        "",
+        "Pick one of the three ways." + (" Each one erases the flash first." if release else ""),
+        "",
+        "### esptool, on Linux, macOS or Windows",
+        "",
+        "Needs Python 3. Install esptool once:",
+        "",
+        "```",
+        "pip install esptool",
+        "```",
+        "",
+        "Then, in the folder this ZIP was unpacked to, with the port in place of `<port>`:",
+        "",
+        "```",
+        *erase,
+        esptool_command(chip, write, '"@flash_args"'),
+        "```",
+        "",
+        "Or write the merged image instead, the same flash in one file:",
+        "",
+        "```",
+        *erase,
+        esptool_command(chip, write, f"0x0 {merged}"),
+        "```",
+        "",
+        "These are the commands `idf.py build` prints for this build, with the port added. The quotes around",
+        "`@flash_args` are for PowerShell. Use `python3` if `python` is not found. esptool 5 warns that",
+        "`write_flash` and the reset names are deprecated; the commands work with esptool 4 and 5.",
+        "",
+        "### Flash Download Tool, on Windows",
+        "",
+        f"Espressif's [Flash Download Tool]({FLASH_DOWNLOAD_TOOL.format(chip=chip)}):",
+        "",
+        f"1. Start the tool once and close it: it creates `configure/{chip}/security.conf`. In that file",
+        "   `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` must be `False`, their"
+        " defaults." + (" The chip secures itself." if release else ""),
+        f"2. Start the tool with ChipType {chip_name(chip)}, WorkMode Develop, LoadMode UART.",
+        f"3. In the SPIDownload tab, tick one row: `{merged}` at `0x0`.",
+        "4. Tick DoNotChgBin, so the tool writes the image as it is. Without it the tool rewrites the flash"
+        " settings in the image" + (", which breaks the signed bootloader." if release else "."),
+        f"   SPI SPEED {frequency} and SPI MODE {settings['flash_mode'].upper()} are the build's values.",
+        "5. Pick the COM port, and BAUD 460800.",
+    ]
+    if release:
+        lines += [
+            "6. Press ERASE and wait until it is done.",
+            "7. Press START and wait until it is done. Then leave the board powered and untouched for "
+            f"{FIRST_BOOT_WAIT}:",
+            "   the tool may have reset it already, and then its first boot is running. After that, go on with",
+            "   [The first boot](#the-first-boot).",
+        ]
+    else:
+        lines.append("6. Press START.")
+    lines += [
+        "",
+        "### The LopTech flasher",
+        "",
+        f"[esp32-gui-flasher]({FLASHER}), on Linux, from the command line or in a window. Use a version that",
+        f"reads `{RELEASE_JSON}`."
+        + (" An older version burns eFuses from the PC for a release ZIP: never use one for this ZIP."
+           if release else ""),
+    ]
+    if release:
+        lines += [
+            "",
+            "## The first boot",
+            "",
+            "esptool leaves the unit waiting in download mode after the write. Then:",
+            "",
+            "1. Unplug the board and plug it in again, or press its RESET button, once. The first boot starts.",
+            f"2. Leave it powered for at least {FIRST_BOOT_WAIT}. No reset, no unplugging, and nothing that opens",
+            "   its port: esptool resets the chip when it connects, and a serial monitor or the flasher can too. A",
+            "   release unit prints nothing, so there is no sign that the first boot is done; only the time tells.",
+            "",
+            "## Check a unit",
+            "",
+            "Only after the first boot: this command resets the unit when it connects. The unit must show Secure",
+            "Boot and flash encryption on, and secure download mode:",
+            "",
+            "```",
+            esptool_command(chip, "--no-stub get_security_info"),
+            "```",
+            "",
+            "The project's `docs/security_hardening.md`, \"Checking a unit\", has the full list.",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def zip_name(info, custom_name=None):
+    """<project>_<custom name, spaces made underscores>.zip, or <project>_<version without -dirty>.zip."""
+    if custom_name:
+        suffix = re.sub(r"\s+", "_", custom_name.strip())
+    else:
+        suffix = re.sub(r"-dirty$", "", info["version"].strip()) or "latest"
+    return f"{info['project']}_{suffix}.zip"
+
+
+def package(build_dir, output_dir, custom_name=None):
+    """Writes the release ZIP of a build and returns its path. Does not check it: main() does."""
+    build_dir = Path(build_dir).resolve()
+    if not build_dir.is_dir():
+        raise SetupError(f"Build folder not found: {build_dir}")
+    for name in ("project_description.json", "sdkconfig", FLASH_ARGS, FLASHER_ARGS):
+        if not (build_dir / name).is_file():
+            raise SetupError(f"{build_dir / name} not found. Is the build complete?")
+    description = read_json(build_dir / "project_description.json")
+    merge_image(build_dir, Path(description["project_path"]))
+    info = release_info(build_dir, esptool_version())
+    _, files = parse_flash_args((build_dir / FLASH_ARGS).read_text(encoding="utf-8"))
+    flasher = read_json(build_dir / FLASHER_ARGS)
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = output_dir / zip_name(info, custom_name)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in [FLASH_ARGS, FLASHER_ARGS, *(name for _, name in files), MERGED_IMAGE]:
+            archive.write(build_dir / name, name)
+        archive.writestr(RELEASE_JSON, json.dumps(info, indent=2) + "\n")
+        archive.writestr(README, readme_text(info, flasher, files))
+    print(f"{zip_path}: {info['build_type']} build of {info['project']} {info['version']} for "
+          f"{info['board']}; images: {', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
+    return zip_path
+
+
+def check_zip(zip_path):
+    """Returns the problems of a release ZIP, as text; an empty list when it is right.
+
+    Checked: the ZIP holds exactly the files in this script's description; flash_args and flasher_args.json
+    list the same images, with the bootloader at 0x0; release.json has every field; nothing forces, encrypts
+    or carries the old format's security section; and the merged image holds each listed image, byte for byte,
+    at its offset.
+    """
+    with zipfile.ZipFile(zip_path) as archive:
+        names = set(archive.namelist())
+        missing = [name for name in (FLASH_ARGS, FLASHER_ARGS, RELEASE_JSON, README) if name not in names]
+        if missing:
+            return [f"missing: {name}" for name in missing]
+        try:
+            info = json.loads(archive.read(RELEASE_JSON))
+            flasher = json.loads(archive.read(FLASHER_ARGS))
+            options, files = parse_flash_args(archive.read(FLASH_ARGS).decode("utf-8"))
+        except (ValueError, CheckError) as error:
+            return [f"cannot read the flashing files: {error}"]
+
+        problems = [f"{RELEASE_JSON} has no {field}" for field in RELEASE_FIELDS if field not in info]
+        kind = info.get("build_type")
+        if kind not in BUILD_TYPES:
+            problems.append(f"{RELEASE_JSON}: build_type is {kind!r}, not one of {', '.join(BUILD_TYPES)}")
+        elif info.get("erase_first") is not (kind == "release"):
+            problems.append(f"{RELEASE_JSON}: erase_first must be {str(kind == 'release').lower()} for a {kind} "
+                            "build")
+        merged_name = info.get("merged_image", MERGED_IMAGE)
+
+        listed = dict(files)
+        in_json = {int(offset, 0): name for offset, name in flasher.get("flash_files", {}).items()}
+        if listed != in_json:
+            problems.append(f"{FLASH_ARGS} and {FLASHER_ARGS} list different images")
+        if BOOTLOADER not in files:
+            problems.append(f"{FLASH_ARGS} does not list {BOOTLOADER[1]} at {BOOTLOADER[0]:#x}. A Secure Boot "
+                            "build needs CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y (sdkconfig.release).")
+
+        expected = {FLASH_ARGS, FLASHER_ARGS, RELEASE_JSON, README, merged_name} | set(listed.values())
+        problems += [f"missing: {name}" for name in sorted(expected - names)]
+        problems += [f"not expected: {name}" for name in sorted(names - expected)]
+
+        for token in options + [str(arg) for arg in flasher.get("write_flash_args", [])]:
+            if token.startswith(FORBIDDEN_OPTIONS):
+                problems.append(f"{token} in the flash arguments")
+        for section, value in flasher.items():
+            if isinstance(value, dict) and value.get("encrypted") == "true":
+                problems.append(f"{FLASHER_ARGS} marks {section} encrypted: the first flash must be plain")
+        if "security" in flasher:
+            problems.append(f"{FLASHER_ARGS} has a security section, which ESP-IDF never writes")
+
+        if merged_name in names:
+            merged = archive.read(merged_name)
+            for offset, name in files:
+                if name not in names:
+                    continue
+                data = archive.read(name)
+                if merged[offset:offset + len(data)] != data:
+                    problems.append(f"{merged_name} does not hold {name} at {offset:#x}")
+    return problems
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Pack an ESP-IDF build into a release ZIP, or check one.",
+                                     epilog="Full description: the comment at the top of this file.")
+    parser.add_argument("--build-dir", metavar="<folder>", help="the ESP-IDF build folder")
+    parser.add_argument("--output-dir", metavar="<folder>", default=str(ROOT / "release"),
+                        help="where the ZIP goes (default: release/)")
+    parser.add_argument("--name", metavar="<name>", help="ZIP name after the project name (default: version)")
+    parser.add_argument("--check", metavar="<zip>", help="only check a ZIP made earlier")
+    args = parser.parse_args(argv)
+    if bool(args.build_dir) == bool(args.check):
+        parser.error("give --build-dir <folder> to pack, or --check <zip> to check")
 
     try:
-        # Open the key file and pass the file object instead of a string
-        with open(signing_key_path, "rb") as keyfile:
-            digest_sbv2_public_key(MockEspsecureArgs(keyfile, digest_path))
-            flash_data["security"]["digest_file"] = digest_name
+        if args.check:
+            zip_path = Path(args.check)
+            if not zip_path.is_file():
+                raise SetupError(f"ZIP not found: {zip_path}")
+        else:
+            zip_path = package(args.build_dir, args.output_dir, args.name)
+        problems = check_zip(zip_path)
+        if problems:
+            raise CheckError(f"{zip_path}:\n  " + "\n  ".join(problems))
+        print(f"{zip_path}: check PASSED")
+        return 0
+    except SetupError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+    except CheckError as error:
+        print(f"FAILED: {error}", file=sys.stderr)
+        return 1
 
-        print("Secure Boot V2 public key digest generated.")
-    except Exception as e:
-        raise RuntimeError(f"Failed to generate secure boot digest: {e}")
-
-    return flash_data
-
-def create_flash_script(temp_dir, flash_data):
-    """Generates a Bash script for flashing with Secure Boot and Encryption warnings."""
-    print("Creating release flash script...")
-
-    temp_script_path = os.path.join(temp_dir, "flash.sh")
-
-    extra_esptool_args = flash_data.get("extra_esptool_args", {})
-    flash_settings = flash_data.get("flash_settings", {})
-
-    stub = extra_esptool_args.get("stub", True)
-    no_stub = "" if stub is True else "--no-stub"
-
-    # Check if encryption is required
-    encryption_enabled = flash_data["security"].get("encryption", False)
-
-    # Check if Secure Boot is enabled
-    secure_boot_enabled = flash_data["security"].get("secure_boot", False)
-    secure_boot_force_flag = "--force" if secure_boot_enabled else ""
-
-    script_content = """#!/bin/bash
-PORT="${1:-/dev/ttyUSB0}"  # Default to /dev/ttyUSB0 if not provided
-BAUD=460800
-
-echo "Flashing ESP32..."
-
-"""
-
-    # Secure Boot Warning
-    if secure_boot_enabled:
-        script_content += """
-echo "Secure Boot is enabled!"
-echo "   - Secure Boot prevents flashing any region below 0x8000."
-echo "   - The bootloader must be flashed using --force"
-echo "   - WARNING: Incorrect usage of --force may permanently lock your device!"
-echo ""
-read -p "Do you want to continue flashing with Secure Boot enabled? (y/N): " CONFIRM_SECURE_BOOT
-if [[ ! $CONFIRM_SECURE_BOOT =~ ^[Yy]$ ]]; then
-    echo "Flashing aborted."
-    exit 1
-fi
-"""
-
-    # Encryption Warning
-    if encryption_enabled:
-        script_content += """
-echo "Encryption is enabled!"
-echo "   - This means the firmware will be encrypted when written to flash."
-echo "   - You must use the same encryption key when updating the firmware in the future."
-echo "   - WARNING: Losing the encryption key may render the device unbootable!"
-echo ""
-read -p "Do you want to continue flashing with encryption? (y/N): " CONFIRM_ENCRYPT
-if [[ ! $CONFIRM_ENCRYPT =~ ^[Yy]$ ]]; then
-    echo "Flashing aborted."
-    exit 1
-fi
-"""
-
-    script_content += f"""esptool.py -p $PORT -b $BAUD --before {extra_esptool_args["before"]} --after {extra_esptool_args["after"]} {no_stub} --chip {extra_esptool_args["chip"]} \\
-    write_flash --flash_mode {flash_settings["flash_mode"]} --flash_freq {flash_settings["flash_freq"]} --flash_size {flash_settings["flash_size"]} {secure_boot_force_flag} \\
-"""
-
-    for offset, file_path in flash_data["flash_files"].items():
-        script_content += f"    {offset} {file_path} \\\n"
-
-    script_content = script_content.rstrip(" \\\n") + "\n"
-
-    with open(temp_script_path, "w") as f:
-        f.write(script_content)
-
-    os.chmod(temp_script_path, 0o755)
-    print("Release version of flash.sh created.")
-
-    return temp_script_path
-
-def create_zip_package(build_dir, temp_dir, flash_data, output_zip):
-    """Creates a zip archive with the modified flash files, flasher_args.json, and flash script."""
-    print("Creating ZIP package...")
-
-    # Save modified version in temp directory
-    temp_flasher_args_path = os.path.join(temp_dir, "flasher_args.json")
-    with open(temp_flasher_args_path, "w") as f:
-        json.dump(flash_data, f, indent=4)
-
-    with zipfile.ZipFile(output_zip, "w", zipfile.ZIP_DEFLATED) as zipf:
-        zipf.write(os.path.join(temp_dir, "flasher_args.json"), "flasher_args.json")
-        zipf.write(os.path.join(temp_dir, "flash.sh"), "flash.sh")
-
-        # Package digest file if secure boot is enabled.
-        if flash_data.get('security', {}).get("secure_boot", False):
-            zipf.write(os.path.join(temp_dir, "digest.bin"), "digest.bin")
-
-        # Add all relevant flash files
-        for file_path in flash_data["flash_files"].values():
-            abs_path = os.path.join(build_dir, file_path)
-            if os.path.exists(abs_path):
-                zipf.write(abs_path, file_path)
-
-    print(f"Release ZIP package created: {output_zip}")
-
-def generate_release_filename(project_info, custom_name=None):
-    """Generates a sanitized release ZIP filename.
-
-    If custom_name is provided it is used directly (spaces replaced with underscores).
-    Otherwise the full project_version from the build metadata is used as-is
-    (no stripping of git-describe suffixes).
-    """
-
-    project_name = project_info.get("project_name", "UnknownProject")
-
-    if custom_name:
-        sanitized = re.sub(r"[\s]+", "_", custom_name.strip())
-        return f"{project_name}_{sanitized}.zip"
-
-    project_version = project_info.get("project_version", "").strip()
-
-    # Remove '-dirty' suffix but keep everything else (tag, commits-ahead, sha)
-    cleaned_version = re.sub(r"-dirty$", "", project_version)
-    final_version = cleaned_version if cleaned_version else "latest"
-
-    return f"{project_name}_{final_version}.zip"
-
-def main():
-    parser = argparse.ArgumentParser(description="Package ESP32 flashing files into a zip archive.")
-    parser.add_argument("--build-dir", type=str, default=None, help="Path to the build directory")
-    parser.add_argument("--output-dir", type=str, default=None, help="Path to the output directory")
-    parser.add_argument("--signing-key", type=str, default="keys/secure_boot_signing_key.pem", help="Path to Secure Boot V2 public signing key")
-    parser.add_argument("--name", type=str, default=None, help="Custom release name (overrides auto-detected version)")
-
-    args = parser.parse_args()
-
-    # Determine the build directory
-    project_root = find_project_root()
-    build_dir = args.build_dir if args.build_dir else os.path.join(project_root, "build")
-
-    if not os.path.isdir(build_dir):
-        raise FileNotFoundError(f"Build directory not found: {build_dir}")
-
-    temp_dir = tempfile.mkdtemp()
-
-    # Parse required JSON files
-    flash_data = parse_flasher_args(build_dir, temp_dir)
-    project_info = parse_project_description(build_dir)
-
-    # Generate release zip filename
-    release_name = generate_release_filename(project_info, custom_name=args.name)
-
-    create_flash_script(temp_dir, flash_data)
-
-    # Determine output directory
-    output_dir = args.output_dir if args.output_dir else os.path.join(project_root, "release")
-    os.makedirs(output_dir, exist_ok=True)  # Ensure output directory exists
-
-    # Only generate public key digest if secure boot is enabled.
-    if flash_data.get('security', {}).get("secure_boot", False):
-        flash_data = generate_secure_boot_digest(args.signing_key, flash_data, temp_dir)
-
-    output_zip = os.path.join(output_dir, release_name)
-    create_zip_package(build_dir, temp_dir, flash_data, output_zip)
-
-    shutil.rmtree(temp_dir)
-    print(f"Flash package ready: {output_zip}")
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

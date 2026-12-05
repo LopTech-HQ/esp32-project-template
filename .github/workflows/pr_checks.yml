@@ -108,9 +108,13 @@ jobs:
                       command: ./scripts/run_all_tests.sh --scripts
                     - name: Build variants
                       command: ./scripts/check_variants.sh
-                    # Builds a release image with a throwaway key and boots it in the image's QEMU.
+                    # Builds a release ZIP with a throwaway key, writes it with esptool and boots it in the
+                    # image's QEMU.
                     - name: Release boot in QEMU
                       command: ./scripts/check_release_boot_qemu.py
+                    # Builds a dev ZIP, writes it with esptool from its flash_args and boots it in QEMU.
+                    - name: Dev ZIP in QEMU
+                      command: ./scripts/check_release_boot_qemu.py --type dev
         steps:
             - name: Checkout repository
               uses: actions/checkout@v6

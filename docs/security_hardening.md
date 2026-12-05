@@ -160,46 +160,67 @@ In this order. Steps 1 to 4 can be repeated as often as needed. From step 6 on, 
    build again, and use another spare board.
 6. **Irreversible. Flash the production units**, as described in
    [Flashing a blank unit](#flashing-a-blank-unit). Each unit is blank: erased flash, blank eFuses. esptool
-   resets the unit when it is done, so the first boot starts right away.
-7. **Irreversible. Let each unit boot once, with stable power.** The first boot burns the eFuses in
+   leaves the unit in download mode when it is done (`--after no_reset`, as ESP-IDF sets it for this build).
+7. **Irreversible. Let each unit boot once, with stable power.** Unplug it and plug it in again, or press
+   RESET, once, then leave it powered for at least 2 minutes with nothing on its port: esptool, and possibly a
+   serial monitor or the flasher, resets the chip when it connects. The first boot burns the eFuses in
    [What the first boot burns](#what-the-first-boot-burns) and encrypts the flash in place. "Do not interrupt
    power to the ESP32-S3 while the first boot encryption pass is running" [FE, "Key Points About Flash
-   Encryption"].
+   Encryption"]. A release unit prints nothing, so only the time tells when it is done. The 2 minutes are a
+   margin, not a measurement (see [Open points](#open-points)).
 8. **Check each unit.** `esptool.py --no-stub get_security_info` must show the state in
    [Serial after release](#serial-after-release). A unit that shows anything else does not ship.
 9. **Update only by signed OTA.** See [Updates](#updates).
 
 ### Flashing a blank unit
 
-The chip secures itself, so the images are written plain, with no eFuse burned from the PC. Until the two
-issues below are closed, write them with esptool directly, from the unpacked release ZIP:
+The chip secures itself, so the images are written plain, with no eFuse burned from the PC. The release ZIP
+is in Espressif's standard format ([release_process.md](release_process.md), "Release ZIP Contents"), and the
+`README.md` in it has every step. Three standard ways, each one on an erased flash:
 
-```bash
-esptool.py --chip esp32s3 --port <port> write_flash --flash_mode dio --flash_freq 80m --flash_size 16MB \
-    0x0 bootloader/bootloader.bin 0x10000 partition_table/partition-table.bin \
-    0x17000 ota_data_initial.bin 0x20000 <ProjectName>.bin
-```
+1. **esptool, on any OS.** `pip install esptool`, then in the unpacked ZIP:
 
-The offsets are the template's (`flasher_args.json` in the ZIP has them); a project with another partition
-table uses its own. No `--encrypt`: the chip encrypts the images itself at the first boot. No `--force`: on a
-blank unit nothing needs it, and on a unit that has already booted a release image it is the one option that
-lets a plain write through and bricks the unit (see [Serial after release](#serial-after-release)).
+   ```bash
+   python -m esptool --chip esp32s3 -p <port> erase_flash
+   python -m esptool --chip esp32s3 -p <port> -b 460800 --before default_reset --after no_reset --no-stub \
+       write_flash "@flash_args"
+   ```
 
-Do not use these for a release ZIP yet:
+   `flash_args` is ESP-IDF's own file: the images with their offsets, the bootloader at 0x0 included
+   (`CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT` in `sdkconfig.release`). `write_flash 0x0 merged-binary.bin`
+   writes the same flash from one file. The write command is the one `idf.py build` prints for a release
+   build, with the port added: ESP-IDF sets `--after no_reset` and `--no-stub` when Secure Boot or flash
+   encryption is on. The erase runs with the stub, which a blank chip loads; on a locked unit esptool runs no
+   stub and refuses the erase ("ROM does not support function erase_flash", QEMU).
+2. **Espressif's Flash Download Tool, on Windows** [FDT]. In `configure/esp32s3/security.conf` (the tool
+   creates it at its first start), `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` stay
+   `False`, their defaults. Then `merged-binary.bin` at 0x0, DoNotChgBin on, ERASE, START. With DoNotChgBin off
+   the tool rewrites the SPI mode and speed inside the images, which changes the signed bootloader. With
+   `flash_force_write_enable` off, the tool checks for flash encryption and Secure Boot, and an error may pop
+   up on a chip that has them [FDT]. Whether the tool resets the unit after START is not stated, so the ZIP's
+   README says to wait 2 minutes after it finishes before the reset of step 7.
+3. **The flasher**, [esp32-gui-flasher](https://github.com/LopTech-HQ/esp32-gui-flasher) (command line first,
+   a window with `--gui`), only once it reads the standard ZIP and `release.json`:
+   [esp32-gui-flasher#6](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/6). Until then, never for a
+   release ZIP: for a Secure Boot ZIP it burns eFuses from the PC (the digest and `SECURE_BOOT_EN`) and
+   writes with `--force`, and with flash encryption switched on in its config it also burns a flash key made
+   on the PC and `SECURE_BOOT_AGGRESSIVE_REVOKE`, which with one key can kill a unit (see
+   [Signing keys](#signing-keys)). That is a different flow from this guide's, and the two must not meet on
+   one chip. Source: `esp_flasher/core/flasher.py` and `firmware.py` of that repository.
+   [esp32-gui-flasher#7](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/7) adds the security state to
+   its `info` command, which is the check in [Checking a unit](#checking-a-unit).
 
-- **The ZIP's own `flash.sh` and `flasher_args.json`.** `flash.sh` always passes `--force` for a Secure Boot
-  build, and `flasher_args.json` can carry `--encrypt`. The fixes are issue #11 of the template repository.
-- **The flasher**, [esp32-gui-flasher](https://github.com/LopTech-HQ/esp32-gui-flasher) (command line first,
-  a window with `--gui`). For a Secure Boot ZIP it burns eFuses from the PC today: the digest and
-  `SECURE_BOOT_EN`, before it writes the images with `--force`. When flash encryption is switched on in the
-  ZIP or in the flasher's own config (a template ZIP says no, and the config's default is off), it also burns
-  a flash key made on the PC and a list that includes `SECURE_BOOT_AGGRESSIVE_REVOKE`, which with one key can
-  kill a unit (see [Signing keys](#signing-keys)). Source: `esp_flasher/core/flasher.py` and `firmware.py` of
-  that repository, `scripts/create_release.py` here. Either way that is a different flow from this guide's
-  and the two must not meet on one chip. It is safe for template release ZIPs once
-  [esp32-gui-flasher#6](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/6) is closed.
-  [esp32-gui-flasher#7](https://github.com/LopTech-HQ/esp32-gui-flasher/issues/7) adds the security state to
-  its `info` command, which is the check in [Checking a unit](#checking-a-unit).
+The flash is erased first because NVS encryption needs an empty `nvs_keys` partition at the first boot
+(`release.json` in the ZIP says `"erase_first": true`). No `--encrypt`: the chip encrypts the images itself at
+the first boot, and in QEMU an image written with `--encrypt` never booted ("invalid header"). No `--force`: a
+blank unit takes the images without it, because esptool only guards the bootloader region once Secure Boot
+is on in the chip's eFuses (`esptool: cmds.py`, `write_flash()`; QEMU). On a unit that has already booted a
+release image it is the one option that lets a plain write through and bricks the unit (see
+[Serial after release](#serial-after-release)).
+
+`scripts/create_release.py` checks every ZIP it writes. On every pull request the `Release boot in QEMU`
+check writes a release ZIP to a blank emulated chip with plain esptool, both from `flash_args` and as the
+merged image, checks that every image lands byte for byte, and boots it (see [QEMU](#qemu)).
 
 ---
 
@@ -351,6 +372,13 @@ How it works:
    `--force` (`esptool: cmds.py`, `write_flash()`), and it cannot tell an encrypted image from a plain one.
    So in that flow every reflash carries the option that bricks a unit when the image is wrong.
 
+Espressif's ready-made tool for this flow is the Flash Download Tool's "Encrypted Download" [FDT]. With
+`flash_encryption_en` on, it burns a key made on the PC (or one you supply) and the chip encrypts the plain
+images with it; with `keys_save_enable` on, it saves each device's key on the PC. Order matters for a
+PC-encrypted write too: in QEMU, an image written with `--encrypt` after the key was burned booted only once
+`SPI_BOOT_CRYPT_CNT` was burned as well. Without it the ROM reads the encrypted flash as plain text and stops
+at "invalid header".
+
 What it needs: a store that keeps one key per device for the device's whole life, with access control and
 backup, and PC tooling for provisioning, encryption and lookup. What it costs: whoever gets a device's key
 can decrypt that device's firmware, and can write firmware of their own to it if they also have a signing
@@ -390,9 +418,10 @@ is not flagged `encrypted` and should not be: NVS encryption is a different sche
 - `nvs_flash_init()` makes the keys on the chip at the first boot and stores them in `nvs_keys`. "New keys
   are generated and stored only when the respective key partition is empty" [NVS, "NVS Key Partition"].
 - So `nvs_keys` must be erased before the first boot: "nvs_keys partition must be completely erased before
-  you start the application in this approach" [NVS, same section]. A blank unit has it erased. The release
-  ZIP writes nothing there. A unit whose flash was used before is erased completely first
-  (`esptool.py erase_flash`, on a blank unit only).
+  you start the application in this approach" [NVS, same section]. A blank unit has it erased, and the
+  release ZIP writes nothing there. Every way in [Flashing a blank unit](#flashing-a-blank-unit) erases the
+  whole flash first anyway (`erase_first` in the ZIP's `release.json`), so a unit whose flash was used before
+  is covered too (`erase_flash` only on a unit that never booted a release image).
 - The v5.5.2 code is more forgiving than the page: when the keys cannot be read for any reason,
   `nvs_flash_init()` makes new ones, and the generator erases the partition first
   (`src: nvs_flash/src/nvs_api.cpp`). Do not rely on it. Erase the flash.
@@ -474,7 +503,9 @@ espsecure.py signature_info_v2 bootloader_2keys.bin
 A bootloader with two signatures gives a unit with digests in slots 0 and 1 and only slot 2 revoked (QEMU).
 Apps stay signed with the first key alone. The spare keys are not needed again until a revocation, so they
 can stay offline. Building this into `build_release.sh` and the release ZIP is outside the template: each
-project decides, and tests the result as in step 5.
+project decides, and tests the result as in step 5. A project that does must pack the ZIP after the second
+signature is appended, so the merged image holds that bootloader: `create_release.py` merges whatever
+`bootloader/bootloader.bin` holds when it runs, and its check fails when the two differ.
 
 **Revoking a key by OTA.** Only possible on units whose bootloader carries a spare key [SB, "Key
 Revocation", "Conservative Approach"]:
@@ -556,22 +587,26 @@ still works:
 ./scripts/qemu_efuse.py check-secure-download
 ```
 
-**`scripts/check_release_boot_qemu.py`**: the first boot of a release image.
+**`scripts/check_release_boot_qemu.py`**: the first boot of a release ZIP.
 
 ```bash
-./scripts/check_release_boot_qemu.py                   # build, boot, check; a few minutes
-./scripts/check_release_boot_qemu.py --keep /tmp/rb    # keep the build, the flash and eFuse files, the logs
+./scripts/check_release_boot_qemu.py                   # build, pack, flash, boot, check; a few minutes
+./scripts/check_release_boot_qemu.py --keep /tmp/rb    # keep the build, ZIP, flash and eFuse files, logs
+./scripts/check_release_boot_qemu.py --type dev        # the same for a dev ZIP: flash from flash_args, boot
 ```
 
 It copies the project to a temp folder (without `keys/`), makes a throwaway signing key there, builds the
-release image for the QEMU board, boots it on a blank eFuse file, and checks that the eFuses are exactly the
+release image for the QEMU board, packs the release ZIP with `scripts/create_release.py`, writes the ZIP's
+merged image to a blank chip with plain esptool, boots it, and checks that the eFuses are exactly the
 bootloader tables in [What the first boot burns](#what-the-first-boot-burns), that `KEY0` is the digest of
 the key it signed with, that `get_security_info` reports the state in
 [Serial after release](#serial-after-release), and that the flash is encrypted: the bootloader, the app and
 every partition flagged `encrypted`. It runs on every pull
 request as the `Release boot in QEMU` check, so a change to `sdkconfig.release` that changes what a unit
 burns fails until this guide's table and the script's list are changed with it. The release workflow runs it
-again before it builds a release, on the commit that ships.
+again before it builds a release, on the commit that ships. With `--type dev` it packs a dev ZIP, writes it
+with the arguments in its `flash_args`, and checks that the app boots and prints the version in the ZIP's
+`release.json`: the `Dev ZIP in QEMU` check.
 
 **The app's start depends on the QEMU build.** The dev container has QEMU build
 `esp-develop-9.2.2-20261109`. With it the full release boot completes: after the first boot has locked the
@@ -598,6 +633,7 @@ and its result belongs in this guide.
 | Open | What is known |
 | --- | --- |
 | Does a USB serial device still appear on the host after the lock? | `DIS_USB_SERIAL_JTAG` is not burned by this config, and after the first boot it is write-protected at 0 (`WR_DIS` bit 2), so the USB Serial/JTAG device is not disabled by eFuse. Whether the host sees a port is not stated. Checklist line 7 |
+| How long does the first boot take on a real unit? | Not measured. It encrypts the bootloader, the app and the partitions flagged `encrypted` in place, so seconds to tens of seconds is expected; the release flow and the ZIP's README wait 2 minutes as a margin. Time it in checklist line 1 |
 | Does the ROM still print on the USB port? | `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF` burns `UART_PRINT_CONTROL` only. It does not burn `DIS_USB_SERIAL_JTAG_ROM_PRINT` (`src: efuse/esp32s3/esp_efuse_fields.c`). Checklist line 6 |
 | What does a crash print with the console off? | The panic path with `CONFIG_ESP_CONSOLE_NONE` was not traced. Checklist line 6 |
 | Does the app start on a real chip with this exact config? | It starts in the dev container's QEMU (see [QEMU](#qemu)). A real chip is checklist line 1 |
@@ -619,6 +655,7 @@ ESP-IDF v5.5.2 documentation, ESP32-S3:
 | [SEC] | https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/security/security.html |
 | [WF] | https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/security/security-features-enablement-workflows.html |
 | [NVS] | https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/storage/nvs_encryption.html |
+| [FDT] | https://docs.espressif.com/projects/esp-test-tools/en/latest/esp32s3/production_stage/tools/flash_download_tool.html (ESP Test Tools, not ESP-IDF) |
 
 ESP-IDF source at tag v5.5.2, under `components/`:
 

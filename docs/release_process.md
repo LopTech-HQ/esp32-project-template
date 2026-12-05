@@ -105,23 +105,12 @@ from those files or has a test hook on, and the script checks the hooks again be
 
 ### Comparing Local vs CI Output
 
-Both produce the same ZIP structure. To verify:
+Both produce the same ZIP structure, listed in [Release ZIP Contents](#release-zip-contents). The packaging
+step checks every ZIP it writes; to check one again, for example a ZIP downloaded from CI:
 
 ```sh
-unzip -l release/AppEsp32_*.zip
+./scripts/create_release.py --check release/<ProjectName>_<version>.zip
 ```
-
-Expected contents:
-
-| File                                  | Dev build | Release build                                           |
-| ------------------------------------- | --------- | ------------------------------------------------------- |
-| `flasher_args.json`                   | Yes       | Yes (+ `--force`, `--encrypt` flags, security metadata) |
-| `flash.sh`                            | Yes       | Yes (+ secure boot and encryption warnings)             |
-| `digest.bin`                          | No        | Yes (Secure Boot V2 public key digest)                  |
-| `bootloader/bootloader.bin`           | Yes       | Yes (signed)                                            |
-| `partition_table/partition-table.bin` | Yes       | Yes                                                     |
-| `AppMain.bin`                         | Yes       | Yes (signed)                                            |
-| `ota_data_initial.bin`                | Yes       | Yes                                                     |
 
 ---
 
@@ -176,8 +165,9 @@ git push origin --delete v1.0.0
 1. **Checkout** - Fetches repo at selected ref with full history
 2. **Determine release name** - Release: `v<version.txt>`. Dev: user input → commit SHA fallback
 3. **Release boot in QEMU** - (release builds only) Runs `./scripts/check_release_boot_qemu.py`: builds a
-   release image with a throwaway key, boots it in QEMU and fails when its first boot burns other eFuses than
-   [security_hardening.md](security_hardening.md) lists. It runs before the signing key is restored
+   release ZIP with a throwaway key, writes it to an emulated chip with plain esptool, boots it in QEMU and
+   fails when its first boot burns other eFuses than [security_hardening.md](security_hardening.md) lists. It
+   runs before the signing key is restored
 4. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
 5. **Run host tests** - Runs the host unit tests and the script tests inside ESP-IDF v5.5.2 Docker container
 6. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside ESP-IDF v5.5.2 Docker
@@ -213,12 +203,9 @@ base64 -w 0 keys/secure_boot_signing_key.pem
 No cloud account is needed. To keep the master copy in AWS S3 instead, follow the opt-in guide
 [cloud-key-storage-aws.md](cloud-key-storage-aws.md).
 
-The private key is used at **build time only** to:
-
-1. Sign the bootloader and app binaries (done by `idf.py build` with `sdkconfig.release`)
-2. Derive `digest.bin` (public key hash, done by `create_release.py`)
-
-The private key is **never** included in the release ZIP. Only `digest.bin` (public key hash) ships.
+The private key is used at **build time only**, to sign the bootloader and the app (done by `idf.py build`
+with `sdkconfig.release`). It is **never** in the release ZIP. The chip takes the digest of the public key
+from the signed bootloader and burns it at its first boot.
 
 ### Generating a New Key
 
@@ -254,7 +241,7 @@ Steps:
 4. Cleans `build_release/` or `build_dev/` (never `build/`)
 5. Builds with the overlay chain for the build type and board (`--board`)
 6. Fails if any `CONFIG_TEST_HOOK_*` option is on in the final `sdkconfig`
-7. Calls `create_release.py` to package the release ZIP
+7. Calls `create_release.py` to package the release ZIP and check it
 
 ### `check_release_version.py`
 
@@ -263,22 +250,35 @@ and exits non-zero. Its tests: `./scripts/run_all_tests.sh --scripts`.
 
 ### `create_release.py`
 
-Packages build output into a release ZIP.
+Packs a build into a release ZIP in Espressif's standard format, so any Espressif tool flashes it.
 
-1. Parses `flasher_args.json` - detects secure boot and encryption settings
-2. Modifies flash arguments for release (adds `--force`, `--encrypt` flags if needed)
-3. Generates `digest.bin` from signing key (if secure boot detected)
-4. Creates `flash.sh` script with appropriate warnings
-5. Bundles everything into a ZIP archive
+1. Runs `idf.py merge-bin` for the merged image
+2. Reads the build type (Secure Boot on means release) and the board from the build
+3. Packs ESP-IDF's flashing files as they are, plus `release.json` and `README.md`
+4. Checks the ZIP and fails on any problem: a missing or extra file, the bootloader not at 0x0, a missing
+   `release.json` field, `--force` or `--encrypt` in the flash arguments, or a merged image that does not hold
+   each image at its offset
+
+`./scripts/create_release.py --check <zip>` runs the check alone. It edits nothing: there is no flash script,
+no `--force` and no eFuse data in the ZIP, because a release unit secures itself at its first boot
+([security_hardening.md](security_hardening.md), "Flashing a blank unit").
 
 ### Release ZIP Contents
 
-| File                                  | Description                                            |
-| ------------------------------------- | ------------------------------------------------------ |
-| `flasher_args.json`                   | Modified flash addresses and settings                  |
-| `flash.sh`                            | One-command flash script with security warnings        |
-| `digest.bin`                          | Secure Boot V2 public key digest (release builds only) |
-| `bootloader/bootloader.bin`           | Second-stage bootloader (signed in release builds)     |
-| `partition_table/partition-table.bin` | Compiled partition table                               |
-| `MainApp.bin`                         | Main application (signed in release builds)            |
-| `ota_data_initial.bin`                | OTA data partition initial state                       |
+The same files for a dev and a release build. In a release build the bootloader and the app are signed.
+
+| File                                  | Description                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| `flash_args`                          | ESP-IDF's, untouched: the images with their offsets, and the flash settings |
+| `flasher_args.json`                   | ESP-IDF's, untouched: the same in JSON                                      |
+| `bootloader/bootloader.bin`           | Second-stage bootloader, at 0x0 in both build types                         |
+| `partition_table/partition-table.bin` | Compiled partition table                                                    |
+| `ota_data_initial.bin`                | OTA data partition initial state                                            |
+| `<ProjectName>.bin`                   | The app                                                                     |
+| `merged-binary.bin`                   | All of the above in one image, written at 0x0 (`idf.py merge-bin`)          |
+| `release.json`                        | Project, version, ESP-IDF and esptool versions, chip, board, build type, and `erase_first` (true for a release) |
+| `README.md`                           | How to flash it: esptool, Espressif's Flash Download Tool, or the flasher    |
+
+The bootloader is at 0x0 in a release build too because `sdkconfig.release` sets
+`CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT`. Without it ESP-IDF leaves the bootloader of a Secure Boot build
+out of its flashing files, and the check fails.

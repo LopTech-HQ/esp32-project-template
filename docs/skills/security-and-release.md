@@ -23,10 +23,13 @@ Configured in `sdkconfig.release`:
 ```
 CONFIG_SECURE_BOOT_V2_RSA_ENABLED=y
 CONFIG_SECURE_BOOT_SIGNING_KEY="keys/secure_boot_signing_key.pem"
+CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y
 ```
 
 The signing key is used at **build time** to sign the bootloader and application binaries. The private key is
-**never** shipped with the firmware — only `digest.bin` (public key hash) is included in the release ZIP.
+**never** shipped with the firmware. The chip burns the digest of the public key itself, at its first boot.
+`CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT` keeps the bootloader in ESP-IDF's flashing files, so the release
+ZIP is flashed like a dev one.
 
 ---
 
@@ -126,7 +129,8 @@ Workflow: `.github/workflows/esp32_release.yml` — triggered manually from the 
 Steps:
 1. Checkout repository
 2. Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
-3. Release boot in QEMU (`scripts/check_release_boot_qemu.py`, release builds only, throwaway key)
+3. Release boot in QEMU (`scripts/check_release_boot_qemu.py`, release builds only, throwaway key, the ZIP
+   written with plain esptool)
 4. Restore signing key from GitHub Secret (release builds only)
 5. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
 6. Build and package firmware (`build_release.sh`; a release build runs the release check first)
@@ -137,15 +141,21 @@ Steps:
 
 ## Release ZIP Contents
 
+Espressif's standard format: any Espressif tool flashes it (`README.md` in the ZIP says how).
+`scripts/create_release.py` checks every ZIP it writes; `--check <zip>` checks one again.
+
 | File | Dev | Release |
 |---|---|---|
-| `flasher_args.json` | Yes | Yes |
-| `flash.sh` | Yes | Yes (with secure boot/encryption warnings) |
-| `digest.bin` | No | Yes |
-| `bootloader/bootloader.bin` | Yes | Yes (signed) |
+| `flash_args`, `flasher_args.json` (ESP-IDF's, untouched) | Yes | Yes |
+| `bootloader/bootloader.bin` (at 0x0) | Yes | Yes (signed) |
 | `partition_table/partition-table.bin` | Yes | Yes |
-| `<ProjectName>.bin` | Yes | Yes (signed) |
 | `ota_data_initial.bin` | Yes | Yes |
+| `<ProjectName>.bin` | Yes | Yes (signed) |
+| `merged-binary.bin` (all images, written at 0x0) | Yes | Yes |
+| `release.json` (versions, chip, board, build type, `erase_first`) | Yes | Yes (`erase_first`: true) |
+| `README.md` (how to flash) | Yes | Yes (with the lock warning) |
+
+No flash script, no `--force`, no `--encrypt`, no eFuse data: a release unit secures itself at its first boot.
 
 ---
 

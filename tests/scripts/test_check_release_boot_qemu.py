@@ -1,8 +1,8 @@
 """Tests for scripts/check_release_boot_qemu.py: the parts that need no build and no QEMU.
 
 The check itself (build a release image, boot it in QEMU, compare the eFuses) runs as its own PR check,
-"Release boot in QEMU". Here: the eFuse comparison, the project copy that must never carry a key, and the
-flash layout read from a build folder.
+"Release boot in QEMU". Here: the eFuse comparison, the project copy that must never carry a key, the flash
+layout and esptool arguments read from a ZIP's flash_args, and the version read from the startup log.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -219,23 +219,76 @@ class PartitionTableTest(unittest.TestCase):
 
 
 class FlashLayoutTest(unittest.TestCase):
-    def test_the_bootloader_is_added_to_the_files_of_flasher_args(self):
-        build = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, build)
-        (build / "sdkconfig").write_text(
-            '# comment\nCONFIG_BOOTLOADER_OFFSET_IN_FLASH=0x0\nCONFIG_ESPTOOLPY_FLASHSIZE="16MB"\n'
-            "# CONFIG_OTHER is not set\n")
-        (build / "flasher_args.json").write_text(json.dumps({
-            "flash_files": {"0x20000": "Project.bin", "0x10000": "partition_table/partition-table.bin",
-                            "0x17000": "ota_data_initial.bin", "0x820000": "storage.bin"},
+    """The layout comes from the ZIP's flash_args as ESP-IDF wrote it: nothing is added by hand."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        # ESP-IDF's order: the app before the partition table.
+        (self.folder / "flash_args").write_text(
+            "--flash_mode dio --flash_freq 80m --flash_size 16MB\n0x0 bootloader/bootloader.bin\n"
+            "0x20000 Project.bin\n0x10000 partition_table/partition-table.bin\n0x17000 ota_data_initial.bin\n"
+            "0x820000 storage.bin\n")
+        (self.folder / "flasher_args.json").write_text(json.dumps({
+            "flash_settings": {"flash_mode": "dio", "flash_size": "16MB", "flash_freq": "80m"},
             "app": {"offset": "0x20000", "file": "Project.bin", "encrypted": "false"}}))
-        size, files, app = check.flash_layout(build)
-        self.assertEqual(size, "16MB")
+
+    def test_the_files_are_the_ones_flash_args_lists(self):
+        files, app = check.flash_layout(self.folder)
         self.assertEqual(files, [(0x0, "bootloader/bootloader.bin"),
                                  (0x10000, "partition_table/partition-table.bin"),
                                  (0x17000, "ota_data_initial.bin"), (0x20000, "Project.bin"),
                                  (0x820000, "storage.bin")])
         self.assertEqual(app, (0x20000, "Project.bin"))  # the app, not the highest offset
+
+    def test_a_flash_args_without_the_bootloader_gives_no_bootloader(self):
+        text = (self.folder / "flash_args").read_text().replace("0x0 bootloader/bootloader.bin\n", "")
+        (self.folder / "flash_args").write_text(text)
+        files, _ = check.flash_layout(self.folder)
+        self.assertNotIn(0x0, dict(files))
+
+    def test_the_flash_size_comes_from_the_sdkconfig_not_from_keep(self):
+        # A Secure Boot build writes --flash_size keep into flash_args and flasher_args.json.
+        (self.folder / "sdkconfig").write_text('# comment\nCONFIG_ESPTOOLPY_FLASHSIZE="16MB"\n')
+        self.assertEqual(check.flash_size(self.folder), "16MB")
+
+    def test_flash_args_arguments_keep_the_options_and_make_the_paths_absolute(self):
+        arguments = check.flash_args_arguments(self.folder)
+        self.assertEqual(arguments[:6], ["--flash_mode", "dio", "--flash_freq", "80m", "--flash_size", "16MB"])
+        self.assertEqual(arguments[6:10], ["0x0", str(self.folder / "bootloader/bootloader.bin"),
+                                           "0x10000", str(self.folder / "partition_table/partition-table.bin")])
+        self.assertEqual(len(arguments), 6 + 2 * 5)
+        # What qemu_efuse.py passes on: no @file, no short option, no port.
+        self.assertIsNone(qemu_efuse.forbidden_argument(["write_flash", *arguments]))
+
+
+class CheckWrittenTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        (self.folder / "a.bin").write_bytes(b"\x01" * 16)
+        (self.folder / "b.bin").write_bytes(b"\x02" * 8)
+        self.files = [(0x0, "a.bin"), (0x20, "b.bin")]
+
+    def test_images_in_place_pass(self):
+        (self.folder / "flash.bin").write_bytes(b"\x01" * 16 + b"\xff" * 16 + b"\x02" * 8 + b"\xff" * 8)
+        check.check_written(self.folder / "flash.bin", self.folder, self.files)
+
+    def test_a_changed_byte_fails(self):
+        # Such as a flash size byte that esptool rewrote in a bootloader header.
+        (self.folder / "flash.bin").write_bytes(b"\x01\x01\x01\x09" + b"\x01" * 12 + b"\xff" * 16 + b"\x02" * 8)
+        with self.assertRaisesRegex(qemu_efuse.RunError, "does not hold a.bin at 0x0"):
+            check.check_written(self.folder / "flash.bin", self.folder, self.files)
+
+
+class AppVersionTest(unittest.TestCase):
+    def test_the_version_is_read_from_the_startup_log(self):
+        log = ("I (31) app_init: Project name:     Project\r\n"
+               "I (31) app_init: App version:      0.0.0-dev+357c6fa\r\nI (32) app_init: Compile time: x\r\n")
+        self.assertEqual(check.app_version(log), "0.0.0-dev+357c6fa")
+
+    def test_no_version_line_gives_none(self):
+        self.assertIsNone(check.app_version("ESP-ROM:esp32s3-20210327\r\nrst:0x1 (POWERON)\r\n"))
 
 
 if __name__ == "__main__":
