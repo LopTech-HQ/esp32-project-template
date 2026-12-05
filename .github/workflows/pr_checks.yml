@@ -128,7 +128,7 @@ jobs:
                   SETUP: ${{ inputs.setup }}
               run: bash -c "$SETUP"
 
-            # The image the check runs in: the dev image published for this checkout's .devcontainer/, so the
+            # The image the check runs in: the dev image published for this checkout's Dockerfile, so the
             # versions in its Dockerfile are the only ones (scripts/dev_image.py; CONTRIBUTING.md, "Dev Image").
             # The login is for a private package; a public one is pulled without it. Docker warns that it
             # stores the login unencrypted: it is this job's own token, which ends with the job, on a runner

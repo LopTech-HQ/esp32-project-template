@@ -2,9 +2,13 @@
 """The dev image: the image of the dev container, published so that CI runs in the same one.
 
 The image is built from .devcontainer/ on a developer's machine and pushed to the GitHub Container Registry.
-CI never builds it. It pulls the image whose tag is the git hash of the committed .devcontainer/ folder, so
-the versions in the Dockerfile are the only ones there are, and a change to that folder without a published
-image fails at once, with the command to run.
+CI never builds it. It pulls the image whose tag is a hash of the committed files the image is built from, so
+the versions in the Dockerfile are the only ones there are, and a change to one of those files without a
+published image fails at once, with the command to run.
+
+The image is built from every file in .devcontainer/ except devcontainer.json. That file holds the dev
+container's own settings: editor settings, and build arguments such as the AWS tools. The published image
+is the default build, without those arguments, and a change to devcontainer.json alone needs no new image.
 
   name      Print <image>:<tag> for this checkout. Looks at nothing but git.
   ref       For CI. Print `image=<image>` and `tag=<tag>` of the published image for this checkout, in the
@@ -15,18 +19,19 @@ image fails at once, with the command to run.
 
 The image is ghcr.io/<owner>/<repository>-dev, in lower case as the registry wants it. In CI the repository
 is GITHUB_REPOSITORY, elsewhere the `origin` remote. `ref` looks for the repository's own image first and
-then for the template's, which has the same tag as long as the project has not changed .devcontainer/. So a
+then for the template's, which has the same tag as long as the project has not changed those files. So a
 project made from the template needs no image of its own until it changes its Dockerfile.
 
-`publish` refuses a .devcontainer/ with uncommitted changes, because the tag is the hash of the committed
-folder. It labels the image with the repository's address, the label GitHub reads to link a package to its
-repository, and builds without provenance and SBOM attachments, so the image carries nothing from the machine
-that built it. The first push of a package is not the end: see what `publish` prints.
+`publish` refuses uncommitted changes to those files, because the tag is the hash of the committed ones. It
+labels the image with the repository's address, the label GitHub reads to link a package to its repository,
+and builds without provenance and SBOM attachments, so the image carries nothing from the machine that built
+it. The first push of a package is not the end: see what `publish` prints.
 
 Exit code: 0 on success, 1 when no image is published or docker fails, 2 on a usage or setup error.
 """
 
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -37,6 +42,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 REGISTRY = "ghcr.io"
 FOLDER = ".devcontainer"
+# The dev container's own settings. Not part of the image, so not part of its tag.
+SETTINGS = f"{FOLDER}/devcontainer.json"
 # The repository this template lives in. Its image is the fallback of every project made from it.
 TEMPLATE_REPOSITORY = "LopTech-HQ/esp32-project-template"
 TAG_LENGTH = 12
@@ -65,8 +72,8 @@ def image_name(repository):
     return f"{REGISTRY}/{repository.lower()}-dev"
 
 
-def image_tag(folder_hash_):
-    return folder_hash_[:TAG_LENGTH]
+def image_tag(inputs_hash_):
+    return inputs_hash_[:TAG_LENGTH]
 
 
 def git(root, *args):
@@ -85,13 +92,22 @@ def repository(root, environ=None):
     return repository_from_remote(git(root, "remote", "get-url", "origin"))
 
 
-def folder_hash(root):
-    """The git hash of the committed .devcontainer/ folder: it changes when a file in the folder changes."""
-    return git(root, "rev-parse", "--verify", f"HEAD:{FOLDER}").strip()
+def inputs_hash(root):
+    """A hash of the committed files the image is built from: .devcontainer/ without devcontainer.json.
+
+    It is taken over git's own list of those files (mode, object hash and path of each), so it is the same
+    on every machine and changes when one of the files changes, appears or goes.
+    """
+    listed = git(root, "ls-tree", "-r", "-z", "HEAD", "--", FOLDER).split("\0")
+    entries = [entry for entry in listed if entry and entry.split("\t", 1)[-1] != SETTINGS]
+    if not entries:
+        raise SetupError(f"No committed files to build the image from in {FOLDER}/ of {root}.")
+    return hashlib.sha256("\n".join(entries).encode()).hexdigest()
 
 
-def folder_is_dirty(root):
-    return bool(git(root, "status", "--porcelain", "--", FOLDER).strip())
+def inputs_are_dirty(root):
+    """True when a file the image is built from has uncommitted changes."""
+    return bool(git(root, "status", "--porcelain", "--", FOLDER, f":(exclude){SETTINGS}").strip())
 
 
 def candidates(repository_):
@@ -131,20 +147,21 @@ def docker(*args):
 
 
 def cmd_name(root):
-    print(f"{image_name(repository(root))}:{image_tag(folder_hash(root))}")
+    print(f"{image_name(repository(root))}:{image_tag(inputs_hash(root))}")
     return 0
 
 
 def cmd_ref(root):
     repository_ = repository(root)
-    tag = image_tag(folder_hash(root))
+    tag = image_tag(inputs_hash(root))
     name = find_image(repository_, tag)
     if name is None:
         looked = "\n".join(f"  {candidate}:{tag}" for candidate in candidates(repository_))
-        raise RunError(f"No dev image for this {FOLDER}/ (tag {tag}) can be pulled here. Looked for:\n"
+        raise RunError(f"No dev image for this checkout (tag {tag}) can be pulled here. Looked for:\n"
                        f"{looked}\n"
-                       f"Either it is not published yet, because someone changed {FOLDER}/. On a machine "
-                       f"with Docker, at this commit: docker login {REGISTRY}, then\n"
+                       f"Either it is not published yet, because a file the image is built from changed "
+                       f"({FOLDER}/, all but devcontainer.json). On a machine with Docker, at this commit: "
+                       f"docker login {REGISTRY}, then\n"
                        "  ./scripts/dev_image.py publish\n"
                        "Or it is published but private, and this repository may not read it. Make the "
                        "package public, or give the repository access in the package's settings on GitHub "
@@ -155,11 +172,11 @@ def cmd_ref(root):
 
 
 def cmd_publish(root):
-    if folder_is_dirty(root):
+    if inputs_are_dirty(root):
         raise SetupError(f"{FOLDER}/ has uncommitted changes. Commit them first: the image's tag is the hash "
-                         "of the committed folder.")
+                         "of the committed files.")
     repository_ = repository(root)
-    reference = f"{image_name(repository_)}:{image_tag(folder_hash(root))}"
+    reference = f"{image_name(repository_)}:{image_tag(inputs_hash(root))}"
     folder = Path(root) / FOLDER
     print(f"Building {reference} from {FOLDER}/ ...", flush=True)
     docker("build", "--provenance=false", "--sbom=false",

@@ -131,11 +131,16 @@ are named `Examples stripped / <check>`. Require them too. The strip removes thi
 
 ### Dev Image
 
-CI does not build the dev container's image, it pulls it: `ghcr.io/<owner>/<repository>-dev`, tagged with the
-git hash of the committed `.devcontainer/` folder. So `.devcontainer/Dockerfile` is the only place that names
-the ESP-IDF version, the QEMU build and the tool versions, and CI runs with exactly those.
+CI does not build the dev container's image, it pulls it: `ghcr.io/<owner>/<repository>-dev`, tagged with a
+hash of the committed files the image is built from. So `.devcontainer/Dockerfile` is the only place that
+names the ESP-IDF version, the QEMU build and the tool versions, and CI runs with exactly those.
 
-A commit that changes `.devcontainer/` needs its image published, or the ESP-IDF jobs fail at their
+The image is built from every file in `.devcontainer/` except `devcontainer.json`. That file holds the dev
+container's own settings: editor settings, and build arguments such as the AWS tools
+(`docs/cloud-key-storage-aws.md`). The published image is the default build, without those arguments, and a
+change to `devcontainer.json` alone needs no new image.
+
+A commit that changes one of the image's files needs its image published, or the ESP-IDF jobs fail at their
 `Find the dev image` step with the command to run. On a machine with Docker, outside the dev container, with
 that commit checked out:
 
@@ -155,9 +160,15 @@ package that the repository may not read looks to CI like one that is not publis
 make it public (the package's settings, "Change visibility"), so that pull requests from forks can pull it;
 that cannot be undone, and an organisation has to allow public packages first (its settings, Packages,
 "Package creation"). To keep it private, give the repository read access instead (the package's settings,
-"Manage Actions access"). A project made
-from this template uses the template's image for as long as its `.devcontainer/` is unchanged, and from its
-first change on publishes its own in the same way.
+"Manage Actions access").
+
+A project made from this template uses the template's image for as long as the image's files are unchanged,
+and from its first change to them on publishes its own in the same way.
+
+Old tags pile up on the registry. A tag may be deleted when nothing pulls it any more: no commit on `main`, no
+open pull request, and no project made from this repository that still has those files unchanged. On the
+registry a tag is a name for an image, and two tags can name the same image: deleting that image there
+removes both.
 
 ### Formatting
 

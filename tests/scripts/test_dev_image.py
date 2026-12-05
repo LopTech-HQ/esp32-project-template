@@ -22,7 +22,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import dev_image  # noqa: E402
 
-HASH = "0123456789abcdef0123456789abcdef01234567"
+HASH = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 TAG = "0123456789ab"
 
 
@@ -53,7 +53,7 @@ class NameTest(unittest.TestCase):
         # The registry refuses a name with capital letters.
         self.assertEqual(dev_image.image_name("Example-Org/My-Project"), "ghcr.io/example-org/my-project-dev")
 
-    def test_the_tag_is_the_start_of_the_folder_hash(self):
+    def test_the_tag_is_the_start_of_the_hash(self):
         self.assertEqual(dev_image.image_tag(HASH), TAG)
 
     def test_ci_names_the_repository_itself(self):
@@ -69,7 +69,7 @@ class NameTest(unittest.TestCase):
 
 
 class GitTest(unittest.TestCase):
-    """The tag follows the committed .devcontainer/ folder and nothing else."""
+    """The tag follows the committed files the image is built from, and nothing else."""
 
     def setUp(self):
         self.repo = Path(tempfile.mkdtemp())
@@ -93,22 +93,38 @@ class GitTest(unittest.TestCase):
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message", "change")
 
-    def test_the_hash_changes_only_with_the_folder(self):
-        first = dev_image.folder_hash(self.repo)
-        self.assertRegex(first, r"^[0-9a-f]{40}$")
+    def test_the_hash_changes_with_every_file_the_image_is_built_from(self):
+        first = dev_image.inputs_hash(self.repo)
+        self.assertRegex(first, r"^[0-9a-f]{64}$")
         self.write("README.md", "two\n")
         self.commit()
-        self.assertEqual(dev_image.folder_hash(self.repo), first)
+        self.assertEqual(dev_image.inputs_hash(self.repo), first)
         self.write(".devcontainer/Dockerfile", "FROM ubuntu:26.04\n")
         self.commit()
-        self.assertNotEqual(dev_image.folder_hash(self.repo), first)
-
-    def test_uncommitted_changes_in_the_folder_are_seen(self):
-        self.assertFalse(dev_image.folder_is_dirty(self.repo))
-        self.write("README.md", "two\n")
-        self.assertFalse(dev_image.folder_is_dirty(self.repo))
+        second = dev_image.inputs_hash(self.repo)
+        self.assertNotEqual(second, first)
+        # A file added to the folder may be copied into the image: it counts without being listed anywhere.
         self.write(".devcontainer/requirements.txt", "ruff\n")
-        self.assertTrue(dev_image.folder_is_dirty(self.repo))
+        self.commit()
+        self.assertNotEqual(dev_image.inputs_hash(self.repo), second)
+
+    def test_the_dev_containers_settings_do_not_change_the_hash(self):
+        # devcontainer.json holds editor settings and the dev container's own build arguments (AWS tools).
+        # The published image is built without it, so changing it must not ask for a new image.
+        self.write(".devcontainer/devcontainer.json", '{"build": {"args": {"INSTALL_AWS": "false"}}}\n')
+        self.commit()
+        first = dev_image.inputs_hash(self.repo)
+        self.write(".devcontainer/devcontainer.json", '{"build": {"args": {"INSTALL_AWS": "true"}}}\n')
+        self.commit()
+        self.assertEqual(dev_image.inputs_hash(self.repo), first)
+
+    def test_uncommitted_changes_to_the_images_files_are_seen(self):
+        self.assertFalse(dev_image.inputs_are_dirty(self.repo))
+        self.write("README.md", "two\n")
+        self.write(".devcontainer/devcontainer.json", "{}\n")
+        self.assertFalse(dev_image.inputs_are_dirty(self.repo))
+        self.write(".devcontainer/requirements.txt", "ruff\n")
+        self.assertTrue(dev_image.inputs_are_dirty(self.repo))
 
     def test_the_repository_comes_from_the_origin_remote(self):
         self.assertEqual(dev_image.repository(self.repo, {}), "Example-Org/My-Project")
@@ -117,12 +133,19 @@ class GitTest(unittest.TestCase):
         self.git("rm", "--quiet", "-r", ".devcontainer")
         self.commit()
         with self.assertRaises(dev_image.SetupError):
-            dev_image.folder_hash(self.repo)
+            dev_image.inputs_hash(self.repo)
+
+    def test_a_folder_with_nothing_but_settings_is_a_setup_error(self):
+        self.write(".devcontainer/devcontainer.json", "{}\n")
+        self.git("rm", "--quiet", ".devcontainer/Dockerfile")
+        self.commit()
+        with self.assertRaises(dev_image.SetupError):
+            dev_image.inputs_hash(self.repo)
 
     def test_name_prints_the_reference_for_the_checkout(self):
         code, out, _ = run_main(["name", "--repo", str(self.repo)])
         self.assertEqual(code, 0)
-        tag = dev_image.image_tag(dev_image.folder_hash(self.repo))
+        tag = dev_image.image_tag(dev_image.inputs_hash(self.repo))
         self.assertEqual(out, f"ghcr.io/example-org/my-project-dev:{tag}\n")
 
     def test_publish_refuses_uncommitted_changes_in_the_folder(self):
@@ -138,7 +161,7 @@ class GitTest(unittest.TestCase):
         with mock.patch.object(dev_image, "docker", side_effect=lambda *args: commands.append(list(args))):
             code, out, err = run_main(["publish", "--repo", str(self.repo)])
         self.assertEqual(code, 0, err)
-        tag = dev_image.image_tag(dev_image.folder_hash(self.repo))
+        tag = dev_image.image_tag(dev_image.inputs_hash(self.repo))
         reference = f"ghcr.io/example-org/my-project-dev:{tag}"
         self.assertEqual(commands, [
             ["build", "--provenance=false", "--sbom=false",
@@ -180,7 +203,7 @@ class RefTest(unittest.TestCase):
         self.assertEqual(len(looked), 2)
 
     def patched(self, exists):
-        return (mock.patch.object(dev_image, "folder_hash", return_value=HASH),
+        return (mock.patch.object(dev_image, "inputs_hash", return_value=HASH),
                 mock.patch.object(dev_image, "image_exists", side_effect=exists),
                 mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}))
 

@@ -38,7 +38,7 @@ CI reads the key from the `SECURE_BOOT_SIGNING_KEY` GitHub secret in both cases.
 
 **`.github/workflows/pr_checks.yml`**
 - Verify the ESP-IDF jobs run in the dev image (the `Find the dev image` step, `scripts/dev_image.py`) and
-  that an image is published for the current `.devcontainer/` (`./scripts/dev_image.py ref`)
+  that an image is published for the current `.devcontainer/Dockerfile` (`./scripts/dev_image.py ref`)
 - Verify the `target` matches the default board (`boards/default.txt`)
 
 ## Branch Protection
