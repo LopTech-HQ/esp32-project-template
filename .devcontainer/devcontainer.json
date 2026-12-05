@@ -15,7 +15,9 @@
   // repo's .git/config, so commits from the host use it too.
   "postCreateCommand": "git config core.hooksPath .githooks",
   "mounts": [
-    "source=extensionCache,target=/root/.vscode-server/extensions,type=volume",
+    // Keeps VS Code's extensions across container rebuilds. One volume per dev container; the Dockerfile
+    // makes the folder so the volume belongs to the dev user.
+    "source=vscode-extensions-${devcontainerId},target=/home/ubuntu/.vscode-server/extensions,type=volume",
     // AWS opt-in: uncomment to share your AWS login (~/.aws) with the container.
     // ~/.aws must exist on the host first. Guide: docs/cloud-key-storage-aws.md
     // "source=${localEnv:HOME}/.aws,target=/home/ubuntu/.aws,type=bind",
@@ -104,6 +106,7 @@
       ]
     }
   },
+  // For a Linux host: the paths below are Linux paths (README, "Host Support").
   "runArgs": [
     "--privileged",
     "--net=host", // Share host's network to access D-Bus for BLE and WiFi
@@ -112,7 +115,9 @@
     "-v",
     "/run/udev:/run/udev", // Access device management
     "-v",
-    "/dev/bus/usb:/dev/bus/usb", // Access USB devices (Bluetooth)
+    // The host's devices: boards and USB Bluetooth, also those plugged in after the container started.
+    // --privileged alone gives only the devices present at start.
+    "/dev:/dev",
     "-v",
     "/var/lib/bluetooth:/var/lib/bluetooth", // Access Bluetooth data
     "--env=DISPLAY",
