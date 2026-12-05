@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""The dev image: the image of the dev container, published so that CI runs in the same one.
+
+The image is built from .devcontainer/ on a developer's machine and pushed to the GitHub Container Registry.
+CI never builds it. It pulls the image whose tag is the git hash of the committed .devcontainer/ folder, so
+the versions in the Dockerfile are the only ones there are, and a change to that folder without a published
+image fails at once, with the command to run.
+
+  name      Print <image>:<tag> for this checkout. Looks at nothing but git.
+  ref       For CI. Print `image=<image>` and `tag=<tag>` of the published image for this checkout, in the
+            form of a GitHub Actions output file. Fails when no image is published for it.
+  publish   Build the image from .devcontainer/ and push it. Run `docker login ghcr.io` first, with a token
+            that may write packages.
+
+The image is ghcr.io/<owner>/<repository>-dev, in lower case as the registry wants it. In CI the repository
+is GITHUB_REPOSITORY, elsewhere the `origin` remote. `ref` looks for the repository's own image first and
+then for the template's, which has the same tag as long as the project has not changed .devcontainer/. So a
+project made from the template needs no image of its own until it changes its Dockerfile.
+
+`publish` refuses a .devcontainer/ with uncommitted changes, because the tag is the hash of the committed
+folder. It labels the image with the repository's address, which is what links the package to the repository
+on GitHub, and builds without provenance and SBOM attachments, so the image carries nothing from the machine
+that built it.
+
+Exit code: 0 on success, 1 when no image is published or docker fails, 2 on a usage or setup error.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+REGISTRY = "ghcr.io"
+FOLDER = ".devcontainer"
+# The repository this template lives in. Its image is the fallback of every project made from it.
+TEMPLATE_REPOSITORY = "LopTech-HQ/esp32-project-template"
+TAG_LENGTH = 12
+
+_REMOTE = re.compile(r"^(?:https://|ssh://git@|git@)github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$")
+
+
+class SetupError(Exception):
+    """The checkout or the machine is not set up for the command."""
+
+
+class RunError(Exception):
+    """git or docker failed."""
+
+
+def repository_from_remote(address):
+    """Returns <owner>/<repository> of a GitHub remote address."""
+    match = _REMOTE.match(address.strip())
+    if match is None:
+        raise SetupError(f"The origin remote is not a GitHub repository: '{address.strip()}'. The dev image "
+                         "is named after the repository on GitHub.")
+    return f"{match.group(1)}/{match.group(2)}"
+
+
+def image_name(repository):
+    return f"{REGISTRY}/{repository.lower()}-dev"
+
+
+def image_tag(folder_hash_):
+    return folder_hash_[:TAG_LENGTH]
+
+
+def git(root, *args):
+    """Runs git in the checkout and returns what it prints. Raises SetupError when git fails."""
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise SetupError(f"git {' '.join(args)} failed in {root}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def repository(root, environ=None):
+    """<owner>/<repository>: GITHUB_REPOSITORY in CI, the origin remote elsewhere."""
+    environ = os.environ if environ is None else environ
+    if environ.get("GITHUB_REPOSITORY"):
+        return environ["GITHUB_REPOSITORY"]
+    return repository_from_remote(git(root, "remote", "get-url", "origin"))
+
+
+def folder_hash(root):
+    """The git hash of the committed .devcontainer/ folder: it changes when a file in the folder changes."""
+    return git(root, "rev-parse", "--verify", f"HEAD:{FOLDER}").strip()
+
+
+def folder_is_dirty(root):
+    return bool(git(root, "status", "--porcelain", "--", FOLDER).strip())
+
+
+def candidates(repository_):
+    """The images that may hold this checkout's tag: the repository's own, then the template's."""
+    names = [image_name(repository_)]
+    template = image_name(TEMPLATE_REPOSITORY)
+    if template not in names:
+        names.append(template)
+    return names
+
+
+def image_exists(reference):
+    """True when the registry has the image. A registry that refuses the question counts as "no"."""
+    result = subprocess.run(["docker", "manifest", "inspect", reference], stdin=subprocess.DEVNULL,
+                            capture_output=True, check=False)
+    return result.returncode == 0
+
+
+def find_image(repository_, tag, exists=None):
+    """Returns the first candidate image that is published with this tag, or None."""
+    exists = image_exists if exists is None else exists
+    for name in candidates(repository_):
+        if exists(f"{name}:{tag}"):
+            return name
+    return None
+
+
+def docker(*args):
+    """Runs a docker command with its output on the terminal. Raises RunError when it fails."""
+    try:
+        result = subprocess.run(["docker", *args], stdin=subprocess.DEVNULL, check=False)
+    except FileNotFoundError:
+        raise SetupError("docker not found. Publish from a machine with Docker, outside the dev container.") \
+            from None
+    if result.returncode != 0:
+        raise RunError(f"docker {args[0]} failed with exit code {result.returncode}.")
+
+
+def cmd_name(root):
+    print(f"{image_name(repository(root))}:{image_tag(folder_hash(root))}")
+    return 0
+
+
+def cmd_ref(root):
+    repository_ = repository(root)
+    tag = image_tag(folder_hash(root))
+    name = find_image(repository_, tag)
+    if name is None:
+        looked = "\n".join(f"  {candidate}:{tag}" for candidate in candidates(repository_))
+        raise RunError(f"No dev image is published for this {FOLDER}/ (tag {tag}). Looked for:\n{looked}\n"
+                       f"Someone changed {FOLDER}/ and has not published the image yet. On a machine with "
+                       f"Docker, at this commit: docker login {REGISTRY}, then\n"
+                       "  ./scripts/dev_image.py publish")
+    print(f"image={name}")
+    print(f"tag={tag}")
+    return 0
+
+
+def cmd_publish(root):
+    if folder_is_dirty(root):
+        raise SetupError(f"{FOLDER}/ has uncommitted changes. Commit them first: the image's tag is the hash "
+                         "of the committed folder.")
+    repository_ = repository(root)
+    reference = f"{image_name(repository_)}:{image_tag(folder_hash(root))}"
+    folder = Path(root) / FOLDER
+    print(f"Building {reference} from {FOLDER}/ ...", flush=True)
+    docker("build", "--provenance=false", "--sbom=false",
+           "--label", f"org.opencontainers.image.source=https://github.com/{repository_}",
+           "--tag", reference, "--file", str(folder / "Dockerfile"), str(folder))
+    print(f"Pushing {reference} ...", flush=True)
+    docker("push", reference)
+    print(f"Published {reference}.\n"
+          "A new package is private. For a public repository make it public once, on GitHub under the "
+          "repository's Packages: pull requests from forks and projects made from this repository pull it "
+          "without a login.")
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="The dev image: name it, find it for CI, publish it.",
+                                     epilog="Full description: the comment at the top of this file.")
+    parser.add_argument("command", choices=("name", "ref", "publish"))
+    parser.add_argument("--repo", default=str(ROOT), metavar="<folder>",
+                        help="the checkout to work on (default: the one this script is in)")
+    args = parser.parse_args(argv)
+    try:
+        return {"name": cmd_name, "ref": cmd_ref, "publish": cmd_publish}[args.command](Path(args.repo))
+    except SetupError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+    except RunError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
