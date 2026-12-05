@@ -370,6 +370,14 @@ You don't need complete hardware details to start. The agent handles partial inf
 - **Pin assignments can change**: They only affect the concrete implementation (`.cpp` files), not the
   interfaces or business logic.
 
+### Working with a Board
+
+To check a board against the build, read its core dump, watch its serial log or erase its flash, run
+`scripts/board.py` (`info`, `coredump`, `monitor`, `erase`). It finds the board and the build on its own, and
+`info` exits 1 when the board does not match the build, so run it before flashing. A command that waits for
+input, such as `erase` without `--yes`, gets no answer from an agent and stops. The table of commands:
+`docs/board_tools.md`.
+
 ### Iterating on Requirements
 
 If the Phase 1 output doesn't match your intentions, provide specific corrections:

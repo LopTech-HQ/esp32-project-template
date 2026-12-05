@@ -118,6 +118,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
 | `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
 | `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
+| `Smoke e2e in QEMU` | `./tests/e2e/run_e2e.sh smoke --qemu` | the firmware does not boot to App in QEMU, or the core dump of a crash at boot does not name the crashing function, read by the e2e helper and by `scripts/board.py coredump --file` |
 
 The ESP-IDF jobs run in the dev image: the dev container's image, pulled from the GitHub Container Registry
 ([Dev Image](#dev-image)). The release workflow uses the same one. Every command in the table also runs

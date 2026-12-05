@@ -117,6 +117,10 @@ jobs:
                     # Builds a dev ZIP, writes it with esptool from its flash_args and boots it in QEMU.
                     - name: Dev ZIP in QEMU
                       command: ./scripts/check_release_boot_qemu.py --type dev
+                    # Builds the smoke suite and runs it in QEMU: the boot, the crash at boot and its core dump,
+                    # read by the e2e helper and by scripts/board.py from QEMU's flash image.
+                    - name: Smoke e2e in QEMU
+                      command: ./tests/e2e/run_e2e.sh smoke --qemu
         steps:
             - name: Checkout repository
               uses: actions/checkout@v6

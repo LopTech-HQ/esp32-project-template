@@ -4,9 +4,9 @@
         {
             "label": "Erase Flash",
             "type": "shell",
-            "command": "${config:idf.pythonBinPath} ${config:idf.espIdfPath}/tools/idf.py erase-flash -p ${config:idf.port}",
+            "command": "${config:idf.pythonBinPath} ${workspaceFolder}/scripts/board.py erase",
             "windows": {
-                "command": "${config:idf.pythonBinPathWin} ${config:idf.espIdfPathWin}\\tools\\idf.py erase-flash -p ${config:idf.portWin}",
+                "command": "${config:idf.pythonBinPathWin} ${workspaceFolder}\\scripts\\board.py erase",
                 "options": {
                     "env": {
                         "PATH": "${env:PATH};${config:idf.customExtraPaths}"
@@ -153,9 +153,9 @@
         {
             "label": "Monitor: Start the monitor",
             "type": "shell",
-            "command": "${config:idf.pythonBinPath} ${config:idf.espIdfPath}/tools/idf.py -p ${config:idf.port} monitor",
+            "command": "${config:idf.pythonBinPath} ${workspaceFolder}/scripts/board.py monitor",
             "windows": {
-                "command": "${config:idf.pythonBinPathWin} ${config:idf.espIdfPathWin}\\tools\\idf.py -p ${config:idf.portWin} monitor",
+                "command": "${config:idf.pythonBinPathWin} ${workspaceFolder}\\scripts\\board.py monitor",
                 "options": {
                     "env": {
                         "PATH": "${env:PATH};${config:idf.customExtraPaths}"
