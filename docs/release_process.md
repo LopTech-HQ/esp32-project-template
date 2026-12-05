@@ -169,9 +169,9 @@ git push origin --delete v1.0.0
    fails when its first boot burns other eFuses than [security_hardening.md](security_hardening.md) lists. It
    runs before the signing key is restored
 4. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
-5. **Run host tests** - Runs the host unit tests and the script tests inside ESP-IDF v5.5.2 Docker container
-6. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside ESP-IDF v5.5.2 Docker
-   container. A release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
+5. **Run host tests** - Runs the host unit tests and the script tests inside the dev image
+6. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside the dev image. A
+   release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
 7. **Upload artifact** - ZIP always available as a workflow artifact (downloadable from Actions tab)
 8. **Upload to GitHub Releases** - (if checkbox checked) Creates a GitHub Release with ZIP attached
 

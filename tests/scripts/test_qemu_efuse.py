@@ -3,7 +3,7 @@
 Three groups. The port guard, the eFuse file decoder and the argument handling need nothing but Python. The
 tests that read ESP-IDF's own QEMU description are skipped without an ESP-IDF Python environment, and the
 tests that start QEMU are skipped without qemu-system-xtensa, espefuse.py and esptool.py. The dev container
-and the ESP-IDF CI image have all of them, so there every test runs.
+and the dev image CI runs in have all of them, so there every test runs.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
