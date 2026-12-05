@@ -116,18 +116,41 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
 | `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
-| `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists |
+| `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
 | `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
 
-The ESP-IDF jobs run in Espressif's `esp-idf-ci-action` with the same ESP-IDF version as the dev container and
-the release workflow. When `IDF_VERSION` in `.devcontainer/Dockerfile` changes, change both workflows too.
-Every command in the table also runs locally in the dev container.
+The ESP-IDF jobs run in the dev image: the dev container's image, pulled from the GitHub Container Registry
+([Dev Image](#dev-image)). The release workflow uses the same one. Every command in the table also runs
+locally in the dev container.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 In the template itself every check also runs with the examples stripped (`scripts/strip_template_examples.py`):
 `.github/workflows/template_checks.yml` calls these checks with the strip as their setup command, and its jobs
 are named `Examples stripped / <check>`. Require them too. The strip removes this paragraph and that workflow.
 <!-- TEMPLATE-EXAMPLE-END strip -->
+
+### Dev Image
+
+CI does not build the dev container's image, it pulls it: `ghcr.io/<owner>/<repository>-dev`, tagged with the
+git hash of the committed `.devcontainer/` folder. So `.devcontainer/Dockerfile` is the only place that names
+the ESP-IDF version, the QEMU build and the tool versions, and CI runs with exactly those.
+
+A commit that changes `.devcontainer/` needs its image published, or the ESP-IDF jobs fail at their
+`Find the dev image` step with the command to run. On a machine with Docker, outside the dev container, with
+that commit checked out:
+
+```bash
+docker login ghcr.io              # once per machine, with a token that may write packages (write:packages)
+./scripts/dev_image.py publish    # builds the image from .devcontainer/ and pushes it under that commit's tag
+```
+
+To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
+`./scripts/dev_image.py name` prints the image a checkout belongs to.
+
+A new package on GitHub is private. For a public repository, make it public once (the package's settings,
+"Change visibility"), so that pull requests from forks can pull it; that cannot be undone. A project made
+from this template uses the template's image for as long as its `.devcontainer/` is unchanged, and from its
+first change on publishes its own in the same way.
 
 ### Formatting
 

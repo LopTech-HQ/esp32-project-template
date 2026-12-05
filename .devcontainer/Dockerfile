@@ -207,4 +207,11 @@ RUN mkdir -p /home/${CONTAINER_USER}/.shell_history \
         echo 'export HISTFILESIZE=20000'; \
     } >> /home/${CONTAINER_USER}/.bashrc
 
+# ## Entrypoint ############################################################
+# A plain `docker run <image> <command>` gets the ESP-IDF environment from here. That is how CI starts this
+# image (scripts/dev_image.py). The dev container does not run it: the Dev Containers tooling starts the
+# container with an entrypoint of its own, and a terminal there gets the same environment from ~/.bashrc
+# above. The script is the argument of `bash -c` and not a file, because activate.sh only loads when $0 is
+# a shell.
+ENTRYPOINT ["/bin/bash", "-c", "source /opt/esp/activate.sh > /dev/null || { echo 'Error: the ESP-IDF environment did not load (/opt/esp/activate.sh).' >&2; exit 1; }; exec \"$@\"", "bash"]
 CMD ["/bin/bash"]

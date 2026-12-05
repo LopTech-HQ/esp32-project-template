@@ -15,17 +15,18 @@ boot burns":
   3. esptool.py get_security_info reports the flags in EXPECTED_FLAGS, and a flash read, a plain flash write
      and erase_flash are refused;
   4. the bootloader, the app and every partition flagged `encrypted` (nvs_keys, coredump) are no longer in
-     flash as plain text.
+     flash as plain text;
+  5. the app starts after the lock: it burns its own eFuse, APP_START_EFUSES.
 
 So a change to sdkconfig.release that alters what a release unit burns fails here, and the guide's table has
 to change with it.
 
-Not checked, because not every QEMU build can do it: the app's start after the lock. QEMU builds older than
-esp-develop-9.2.2-20261109 read three flash pages wrongly while the bootloader encrypts the app, so the
-bootloader then rejects the app and the chip resets in a loop (docs/security_hardening.md, "QEMU", has the
-details). ESP-IDF v5.5.2's CI image has such a build; the dev container has a newer one, and there the app
-starts. What the app does at its first start (the ROM log eFuse, the NVS keys) is therefore only checked on
-the spare board. The script reports whether the app started and does not fail when it did not.
+Point 5 is required from QEMU build esp-develop-9.2.2-20261109 on, which is the build of the dev container
+and of the dev image CI runs in. Older builds read three flash pages wrongly while the bootloader encrypts
+the app, so the bootloader then rejects the app and the chip resets in a loop (docs/security_hardening.md,
+"QEMU", has the details). ESP-IDF v5.5.2's own tools are such a build. With one of those, or with a QEMU
+that does not name its build, the script reports that the app did not start and does not fail. What else
+the app does at its first start (the NVS keys, the silence on UART0) is only checked on the spare board.
 
 With --type dev it checks a dev ZIP instead: built and packed the same way, written with plain esptool from
 the arguments in the ZIP's flash_args, booted once, and the app must print the version in the ZIP's
@@ -47,7 +48,7 @@ a real key there is never used or copied. QEMU only: every chip access goes thro
 which takes no serial port. qemu_efuse.py refuses an @file argument, so the dev check passes flash_args'
 arguments themselves, read the way esptool reads `@flash_args`, with the images' paths in the unpacked ZIP.
 
-Needs an ESP-IDF environment with QEMU: the dev container, or ESP-IDF's CI image.
+Needs an ESP-IDF environment with QEMU: the dev container, or the dev image (scripts/dev_image.py).
 Exit code: 0 when every check passes, 1 when one fails, 2 on a usage or setup error.
 """
 
@@ -72,7 +73,12 @@ from qemu_efuse import RunError, SetupError  # noqa: E402
 BOARD = "esp32s3-qemu"
 KEY_FILE = "keys/secure_boot_signing_key.pem"
 FIRST_BOOT_TIMEOUT = 180.0
-APP_START_TIMEOUT = 15.0
+APP_START_TIMEOUT = 60.0
+# How long a QEMU build that cannot boot the locked image is given before the check moves on.
+OLD_QEMU_APP_START_TIMEOUT = 15.0
+# The first espressif/qemu build that boots a locked release image (espressif/qemu issue 159). Older builds
+# read three flash pages wrongly while the bootloader encrypts the app, so the app never starts in them.
+QEMU_FIXED_BUILD = 20261109
 DEV_BOOT_TIMEOUT = 60.0
 
 # Never copied into the build copy: git data, build output, and any key material.
@@ -134,6 +140,25 @@ def app_started(actual):
 def final_efuses(actual):
     """What the eFuse file has to hold in the end: the bootloader's burns, and the app's when it started."""
     return {**EXPECTED_EFUSES, **APP_START_EFUSES} if app_started(actual) else EXPECTED_EFUSES
+
+
+def qemu_build(version_text):
+    """The build date in QEMU's --version output (esp_develop_9.2.2_20261109 gives 20261109), or None."""
+    match = re.search(r"esp[_-]develop[_-][0-9.]+[_-](\d{8})\b", version_text)
+    return int(match.group(1)) if match else None
+
+
+def app_must_start(build_date):
+    """True for a QEMU build that boots a locked release image: there a missing app start is a fault."""
+    return build_date is not None and build_date >= QEMU_FIXED_BUILD
+
+
+def installed_qemu_build():
+    """The build date of the QEMU the check runs, or None when that QEMU does not name its build."""
+    program = qemu_efuse.find_tool(qemu_efuse.qemu_target().qemu_prog)
+    result = subprocess.run([program, "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            check=False)
+    return qemu_build(result.stdout)
 
 
 def compare_efuses(actual, expected):
@@ -363,7 +388,7 @@ def check(work, build, tcp_port, out=print):
     # starts at once and burns its own eFuse, which is then often in the file before it is read here. That
     # eFuse is left out of this comparison and checked at the end.
     actual = bootloader_efuses(decoded())
-    out("[1/4] First boot done: the bootloader secured the chip. The bootloader's eFuses in the file:")
+    out("[1/5] First boot done: the bootloader secured the chip. The bootloader's eFuses in the file:")
     for name, value in actual.items():
         shown = "(a key)" if EXPECTED_EFUSES.get(name, 0) is None else f"{value:#x}"
         out(f"    {name} = {shown}")
@@ -377,7 +402,7 @@ def check(work, build, tcp_port, out=print):
     key0 = image[4 * sum(qemu_efuse._BLOCK_WORDS[:4]):][:32]
     if key0 != key_digest(build, work):
         raise RunError("KEY0 is not the digest of the signing key's public key.")
-    out("[2/4] KEY0 is the Secure Boot digest of the key the image was signed with.")
+    out("[2/5] KEY0 is the Secure Boot digest of the key the image was signed with.")
 
     code, output = qemu_efuse.run_tool("esptool.py", ["get_security_info"], efuse, flash, tcp_port,
                                        capture=True)
@@ -385,7 +410,7 @@ def check(work, build, tcp_port, out=print):
     if code != 0 or flags is None:
         raise RunError(f"esptool.py get_security_info failed (exit {code}):\n{output}")
     names = set(qemu_efuse.security_flag_names(flags))
-    out(f"[3/4] esptool.py --no-stub get_security_info: Flags {flags:#x}.")
+    out(f"[3/5] esptool.py --no-stub get_security_info: Flags {flags:#x}.")
     out(qemu_efuse.indent(output[output.index("Security Information"):]))
     if names != EXPECTED_FLAGS:
         raise RunError(f"get_security_info flags differ: missing {sorted(EXPECTED_FLAGS - names)}, "
@@ -423,25 +448,32 @@ def check(work, build, tcp_port, out=print):
             before.seek(offset)
             if now.read(4096) == before.read(4096):
                 raise RunError(f"{name} at {offset:#x} is still in flash as plain text.")
-    out(f"[4/4] Encrypted in flash: the bootloader, the app, and the partitions flagged encrypted "
+    out(f"[4/5] Encrypted in flash: the bootloader, the app, and the partitions flagged encrypted "
         f"({', '.join(sorted(flagged))}).")
     for expected in ("nvs_keys", "coredump"):
         if expected not in flagged:
             raise RunError(f"The {expected} partition is not flagged encrypted in the partition table.")
 
-    qemu_efuse.boot(efuse, flash, APP_START_TIMEOUT, echo=False, done=lambda: app_started(decoded()))
+    build_date = installed_qemu_build()
+    must_start = app_must_start(build_date)
+    seconds = APP_START_TIMEOUT if must_start else OLD_QEMU_APP_START_TIMEOUT
+    qemu_efuse.boot(efuse, flash, seconds, echo=False, done=lambda: app_started(decoded()))
     final = decoded()
     problems = compare_efuses(final, final_efuses(final))
     if problems:
         raise RunError("The eFuses after the app had its chance to start are not the ones "
                        "docs/security_hardening.md lists:\n  " + "\n  ".join(problems))
     if app_started(final):
-        out("Also: the app started after the lock and burned UART_PRINT_CONTROL (ROM boot log off).")
+        out("[5/5] The app started after the lock and burned UART_PRINT_CONTROL (ROM boot log off).")
+    elif must_start:
+        raise RunError(f"The app did not start after the lock, in {seconds:g} s. This QEMU build "
+                       f"({build_date}) boots a locked release image, so this is a fault of the image, not "
+                       "the limit of older QEMU builds (docs/security_hardening.md, \"QEMU\").")
     else:
-        out("NOTE: the app did not start after the lock. That is the known limit of QEMU builds older than "
-            "esp-develop-9.2.2-20261109 (they read three flash pages wrongly during encryption), not a "
-            "fault of the image: docs/security_hardening.md, \"QEMU\". With a newer build it is a fault to "
-            "look into. The app's first start is checked on the spare board.")
+        out("[5/5] NOTE: the app did not start after the lock, and that is not checked here. QEMU builds "
+            f"older than esp-develop-9.2.2-{QEMU_FIXED_BUILD} cannot boot a locked image (they read three "
+            "flash pages wrongly during encryption), and this QEMU is older or does not name its build: "
+            "docs/security_hardening.md, \"QEMU\".")
     out("check_release_boot_qemu: PASSED")
 
 

@@ -12,6 +12,8 @@ on:
 
 permissions:
     contents: read
+    # pr_checks.yml pulls the dev image; a called workflow gets no more than its caller grants.
+    packages: read
 
 jobs:
     stripped:
