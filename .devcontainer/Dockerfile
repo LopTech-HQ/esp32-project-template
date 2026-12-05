@@ -1,8 +1,6 @@
-###############################################################################
-# Stage 1 — Download external tooling that can be fetched in parallel and
-#            discarded after extracting.  Keeps the final image free of
-#            zip/tar archives and download utilities.
-###############################################################################
+# --- Stage 1: downloads ---
+# External tools, fetched in parallel and discarded after extracting. Keeps the final image free of zip and
+# tar archives and download utilities.
 FROM ubuntu:24.04 AS downloads
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -19,7 +17,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl unzip wget xz-utils ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# -- EIM CLI (ESP-IDF Install Manager) ------------------------------------
+# --- EIM CLI (ESP-IDF Install Manager) ---
 RUN curl -fsSL "https://github.com/espressif/idf-im-ui/releases/download/${EIM_VERSION}/eim-cli-linux-x64.zip" \
         -o /tmp/eim-cli.zip \
     && unzip /tmp/eim-cli.zip -d /tmp/eim \
@@ -27,7 +25,7 @@ RUN curl -fsSL "https://github.com/espressif/idf-im-ui/releases/download/${EIM_V
     && chmod +x /usr/local/bin/eim \
     && rm -rf /tmp/eim-cli.zip /tmp/eim
 
-# -- QEMU for ESP32 emulation ---------------------------------------------
+# --- QEMU for ESP32 emulation ---
 RUN wget --no-verbose \
         "https://github.com/espressif/qemu/releases/download/${QEMU_TAG}/qemu-xtensa-softmmu-${QEMU_REL}-x86_64-linux-gnu.tar.xz" \
         -O /tmp/qemu.tar.xz \
@@ -35,17 +33,14 @@ RUN wget --no-verbose \
     && tar -xf /tmp/qemu.tar.xz -C /opt \
     && rm /tmp/qemu.tar.xz
 
-
-###############################################################################
-# Stage 2 — Final development image
-###############################################################################
+# --- Stage 2: the development image ---
 FROM ubuntu:24.04
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG CONTAINER_USER=ubuntu
 ARG IDF_VERSION=v5.5.2
 
-# ## System dependencies ##################################################
+# --- System dependencies ---
 # Includes prerequisites for ESP-IDF (git, python3, cmake, ninja, etc.),
 # Bluetooth/WiFi stack, and E2E testing tools.
 RUN apt-get update \
@@ -80,16 +75,16 @@ RUN apt-get update \
         ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# ## User setup ############################################################
+# --- User setup ---
 RUN id -u "${CONTAINER_USER}" > /dev/null 2>&1 || useradd -m -s /bin/bash "${CONTAINER_USER}" \
     && echo "${CONTAINER_USER} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/"${CONTAINER_USER}" \
     && chmod 0440 /etc/sudoers.d/"${CONTAINER_USER}"
 
-# ## Copy artifacts from downloads stage ###################################
+# --- Copy artifacts from downloads stage ---
 COPY --from=downloads /usr/local/bin/eim /usr/local/bin/eim
 COPY --from=downloads /opt/qemu /opt/qemu
 
-# ## Install ESP-IDF via EIM CLI ###########################################
+# --- Install ESP-IDF via EIM CLI ---
 # EIM installs:
 #   - ESP-IDF source into  -p <path>/<version>/esp-idf  → /opt/esp/<version>/esp-idf
 #   - Tools & venv into    ~/.espressif/tools/           → /root/.espressif/tools/
@@ -104,7 +99,7 @@ RUN eim install \
         -i "${IDF_VERSION}" \
         -t esp32s3 \
         --skip-prerequisites-check true \
-    # --- Relocate tools from /root/.espressif to /opt/esp -----------------
+    # --- Relocate tools from /root/.espressif to /opt/esp ---
     && mv /root/.espressif/tools /opt/esp/tools \
     && rmdir /root/.espressif 2>/dev/null || true \
     && sed -i "s|/root/.espressif/tools|/opt/esp/tools|g" \
@@ -113,21 +108,21 @@ RUN eim install \
         /opt/esp/tools/python/${IDF_VERSION}/venv/pyvenv.cfg \
     && find /opt/esp/tools/python/${IDF_VERSION}/venv/bin -type f \
         -exec sed -i "s|/root/.espressif/tools|/opt/esp/tools|g" {} + \
-    # --- Convenience symlinks ---------------------------------------------
+    # --- Convenience symlinks ---
     && ln -sf /opt/esp/${IDF_VERSION}/esp-idf /opt/esp/idf \
     && ln -sf /opt/esp/tools/python/${IDF_VERSION}/venv /opt/esp/python \
     && ln -sf /opt/esp/tools/activate_idf_${IDF_VERSION}.sh /opt/esp/activate.sh \
-    # --- Wrapper scripts for non-interactive contexts ---------------------
+    # --- Wrapper scripts for non-interactive contexts ---
     && printf '#!/bin/sh\nexec /opt/esp/tools/python/%s/venv/bin/python3 /opt/esp/%s/esp-idf/tools/idf.py "$@"\n' \
         "${IDF_VERSION}" "${IDF_VERSION}" > /usr/local/bin/idf.py \
     && printf '#!/bin/sh\nexec /opt/esp/tools/python/%s/venv/bin/python3 /opt/esp/%s/esp-idf/components/esptool_py/esptool/esptool.py "$@"\n' \
         "${IDF_VERSION}" "${IDF_VERSION}" > /usr/local/bin/esptool.py \
     && chmod +x /usr/local/bin/idf.py /usr/local/bin/esptool.py \
-    # --- Permissions & git safe directory ---------------------------------
+    # --- Permissions & git safe directory ---
     && chmod -R a+rX /opt/esp \
     && git config --system --add safe.directory /opt/esp/${IDF_VERSION}/esp-idf
 
-# ## Install extra Python dependencies into EIM's venv ####################
+# --- Install extra Python dependencies into EIM's venv ---
 # Use ESP-IDF's constraint file to prevent overwriting pinned dependencies
 # (e.g. esptool) with incompatible versions pulled in by other packages.
 COPY requirements.txt /tmp/
@@ -143,7 +138,7 @@ RUN . /opt/esp/python/bin/activate \
         -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
-# ## Optional: AWS tooling (off by default) ################################
+# --- Optional: AWS tooling (off by default) ---
 # Installs the AWS CLI v2 and boto3. Only needed when the secure boot signing
 # key's master copy is kept in an S3 bucket. To turn it on, set
 # "INSTALL_AWS": "true" under "build.args" in devcontainer.json and rebuild the
@@ -168,7 +163,7 @@ RUN case "${INSTALL_AWS}" in \
     fi \
     && rm /tmp/requirements-aws.txt
 
-# ## Format and lint tools #################################################
+# --- Format and lint tools ---
 # For .githooks/pre-commit, scripts/check_format.sh and scripts/lint.sh. Same versions as CI: Ubuntu 24.04's
 # clang-format is 18.1.3, and ruff is pinned here. ruff is linked onto PATH so the git hook finds it without
 # activating the ESP-IDF environment. A late layer, so adding it does not rebuild the ESP-IDF install.
@@ -179,12 +174,12 @@ RUN apt-get update \
     && /opt/esp/python/bin/pip install --no-cache-dir "ruff==${RUFF_VERSION}" \
     && ln -sf /opt/esp/python/bin/ruff /usr/local/bin/ruff
 
-# ## Environment ###########################################################
+# --- Environment ---
 ENV LC_ALL=C.UTF-8 \
     LANG=C.UTF-8 \
     PATH="/home/ubuntu/.local/bin:/opt/qemu/bin:${PATH}"
 
-# ## Switch to dev user ####################################################
+# --- Switch to dev user ---
 USER ${CONTAINER_USER}
 ENV USER=${CONTAINER_USER}
 WORKDIR /home/${CONTAINER_USER}
@@ -194,10 +189,14 @@ WORKDIR /home/${CONTAINER_USER}
 RUN mkdir -p /home/${CONTAINER_USER}/.espressif/tools \
     && cp /opt/esp/tools/eim_idf.json /home/${CONTAINER_USER}/.espressif/tools/eim_idf.json
 
-# ## Install Claude Code (native installer) ################################
-RUN curl -fsSL https://claude.ai/install.sh | bash
+# --- VS Code extension folder ---
+# devcontainer.json keeps the extensions VS Code installs in a volume mounted here, so a rebuilt container
+# does not install them again. The folder is made here, by the dev user, so the volume starts out owned by
+# that user: a volume mounted on a path the image does not have is owned by root, and VS Code cannot write
+# to it.
+RUN mkdir -p /home/${CONTAINER_USER}/.vscode-server/extensions
 
-# ## Shell configuration ###################################################
+# --- Shell configuration ---
 RUN mkdir -p /home/${CONTAINER_USER}/.shell_history \
     && { \
         echo 'source /opt/esp/activate.sh > /dev/null 2>&1'; \
@@ -207,7 +206,7 @@ RUN mkdir -p /home/${CONTAINER_USER}/.shell_history \
         echo 'export HISTFILESIZE=20000'; \
     } >> /home/${CONTAINER_USER}/.bashrc
 
-# ## Entrypoint ############################################################
+# --- Entrypoint ---
 # A plain `docker run <image> <command>` gets the ESP-IDF environment from here. That is how CI starts this
 # image (scripts/dev_image.py). The dev container does not run it: the Dev Containers tooling starts the
 # container with an entrypoint of its own, and a terminal there gets the same environment from ~/.bashrc

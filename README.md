@@ -206,9 +206,17 @@ For more detailed information, check out the
 [official espressif documentation on remote ports](https://docs.espressif.com/projects/esptool/en/latest/esp8266/esptool/remote-serial-ports.html)
 and [this useful blog post](https://www.hackster.io/leoribg/esp-idf-in-docker-dev-container-e8510f).
 
-## NOTE
+## Host Support
 
-Development under MacOS and Windows with VSCode containers are not tested. Feel free to contribute.
+The dev container is set up for a Linux host. It shares the host's network and binds Linux paths into the
+container (`/dev`, `/run/udev`, `/var/run/dbus`, `/var/lib/bluetooth`, `/tmp/.X11-unix`) for boards, BLE and
+Wi-Fi control. A board plugged in after the container started shows up in it.
+
+-   **macOS**: not tested. Docker Desktop binds only the folders it shares from the Mac
+    ([File sharing](https://docs.docker.com/desktop/settings-and-maintenance/settings/)), and these paths are
+    not among them, so the container is not expected to start as it is set up here. Contributions welcome.
+-   **Windows**: the WSL steps above, with the board reached over the network (step 2 of "Flash the Board").
+    Not tested.
 
 # Release Process
 
@@ -252,6 +260,12 @@ Phases 1 to 6 build a new project; 7 and 8 handle change requests in an existing
 | 8 | `/add-feature` | Implement the approved change with the smallest footprint |
 
 ## Using with Claude Code
+
+Claude Code runs on your computer, not in the dev container: install it there if you want it
+([setup](https://code.claude.com/docs/en/setup)). ESP-IDF commands such as `idf.py` exist only in the dev
+container. The format hook for agents and the commit hook use the clang-format, ruff and shellcheck of the
+machine they run on. Where one is missing, the format hook does nothing and the commit hook skips that check
+with a warning; CI still runs every check.
 
 1. Open the repository root in a terminal
 2. Run `claude` to enter Claude Code

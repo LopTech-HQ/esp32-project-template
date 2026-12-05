@@ -7,7 +7,8 @@ template.
 
 ## Prerequisites
 
-- Claude Code CLI (`npm install -g @anthropic-ai/claude-code`)
+- Claude Code, installed on your computer and not in the dev container
+  ([setup](https://code.claude.com/docs/en/setup))
 - Devcontainer running (opens automatically in VS Code)
 - A rough idea of what your ESP32 device should do (greenfield) OR an existing project to modify (CR)
 
