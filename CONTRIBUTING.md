@@ -147,8 +147,10 @@ docker login ghcr.io              # once per machine, with a token that may writ
 To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
 `./scripts/dev_image.py name` prints the image a checkout belongs to.
 
-A new package on GitHub is private. For a public repository, make it public once (the package's settings,
-"Change visibility"), so that pull requests from forks can pull it; that cannot be undone. A project made
+A new package on GitHub is private, and a private package that the repository may not read looks to CI like
+one that is not published. For a public repository, make it public once (the package's settings, "Change
+visibility"), so that pull requests from forks can pull it; that cannot be undone. To keep it private, give the
+repository read access instead (the package's settings, "Manage Actions access"). A project made
 from this template uses the template's image for as long as its `.devcontainer/` is unchanged, and from its
 first change on publishes its own in the same way.
 

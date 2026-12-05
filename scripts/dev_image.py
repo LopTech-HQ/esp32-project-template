@@ -8,7 +8,8 @@ image fails at once, with the command to run.
 
   name      Print <image>:<tag> for this checkout. Looks at nothing but git.
   ref       For CI. Print `image=<image>` and `tag=<tag>` of the published image for this checkout, in the
-            form of a GitHub Actions output file. Fails when no image is published for it.
+            form of a GitHub Actions output file. Fails when no image is published for it, or when the image
+            is private and may not be read: the registry gives the same answer for both.
   publish   Build the image from .devcontainer/ and push it. Run `docker login ghcr.io` first, with a token
             that may write packages.
 
@@ -140,10 +141,14 @@ def cmd_ref(root):
     name = find_image(repository_, tag)
     if name is None:
         looked = "\n".join(f"  {candidate}:{tag}" for candidate in candidates(repository_))
-        raise RunError(f"No dev image is published for this {FOLDER}/ (tag {tag}). Looked for:\n{looked}\n"
-                       f"Someone changed {FOLDER}/ and has not published the image yet. On a machine with "
-                       f"Docker, at this commit: docker login {REGISTRY}, then\n"
-                       "  ./scripts/dev_image.py publish")
+        raise RunError(f"No dev image for this {FOLDER}/ (tag {tag}) can be pulled here. Looked for:\n"
+                       f"{looked}\n"
+                       f"Either it is not published yet, because someone changed {FOLDER}/. On a machine "
+                       f"with Docker, at this commit: docker login {REGISTRY}, then\n"
+                       "  ./scripts/dev_image.py publish\n"
+                       "Or it is published but private, and this repository may not read it. Make the "
+                       "package public, or give the repository access in the package's settings on GitHub "
+                       "(\"Manage Actions access\").")
     print(f"image={name}")
     print(f"tag={tag}")
     return 0

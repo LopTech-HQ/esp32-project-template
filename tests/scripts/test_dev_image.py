@@ -201,6 +201,9 @@ class RefTest(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("./scripts/dev_image.py publish", err)
         self.assertIn(f"ghcr.io/example-org/my-project-dev:{TAG}", err)
+        # A private package the repository may not read looks the same to the registry's client.
+        self.assertIn("private", err)
+        self.assertIn("Manage Actions access", err)
 
 
 if __name__ == "__main__":
