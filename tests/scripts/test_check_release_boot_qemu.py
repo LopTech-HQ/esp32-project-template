@@ -92,6 +92,31 @@ class CompareEfusesTest(unittest.TestCase):
                          ["UART_PRINT_CONTROL: not expected, found 0x1"])
 
 
+class QemuBuildTest(unittest.TestCase):
+    """The app's start is required only where QEMU can boot a locked release image."""
+
+    def test_the_build_date_is_read_from_the_version_line(self):
+        text = "QEMU emulator version 9.2.2 (esp_develop_9.2.2_20261109)\nCopyright (c) 2003-2024 Fabrice Bellard"
+        self.assertEqual(check.qemu_build(text), 20261109)
+        for line, build in (("QEMU emulator version 9.2.2 (esp_develop_9.2.2_20250817)", 20250817),
+                            ("QEMU emulator version 10.1.0 (esp-develop-10.1.0-20270301)", 20270301)):
+            self.assertEqual(check.qemu_build(line), build)
+
+    def test_a_version_without_a_build_date_is_unknown(self):
+        # A QEMU somebody built from source prints no build name.
+        self.assertIsNone(check.qemu_build("QEMU emulator version 9.2.2"))
+        self.assertIsNone(check.qemu_build(""))
+
+    def test_the_app_must_start_from_the_fixed_build_on(self):
+        self.assertFalse(check.app_must_start(20250817))
+        self.assertFalse(check.app_must_start(20260417))
+        self.assertTrue(check.app_must_start(check.QEMU_FIXED_BUILD))
+        self.assertTrue(check.app_must_start(20270301))
+
+    def test_an_unknown_build_is_not_held_to_it(self):
+        self.assertFalse(check.app_must_start(None))
+
+
 class GuideTableTest(unittest.TestCase):
     """The guide's tables and the check's expected eFuses hold the same eFuses with the same values."""
 

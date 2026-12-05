@@ -17,6 +17,8 @@ on:
 
 permissions:
     contents: read
+    # To pull the dev image from the GitHub Container Registry while its package is private.
+    packages: read
 
 # A new push to a pull request cancels the run still going for the old commit. Runs on main always finish.
 # The group starts with the workflow's name (the caller's, when called), so a calling workflow never cancels
@@ -109,7 +111,7 @@ jobs:
                     - name: Build variants
                       command: ./scripts/check_variants.sh
                     # Builds a release ZIP with a throwaway key, writes it with esptool and boots it in the
-                    # image's QEMU.
+                    # dev image's QEMU.
                     - name: Release boot in QEMU
                       command: ./scripts/check_release_boot_qemu.py
                     # Builds a dev ZIP, writes it with esptool from its flash_args and boots it in QEMU.
@@ -126,11 +128,26 @@ jobs:
                   SETUP: ${{ inputs.setup }}
               run: bash -c "$SETUP"
 
-            # Same action and ESP-IDF version as the release workflow. The version must match IDF_VERSION in
-            # .devcontainer/Dockerfile.
+            # The image the check runs in: the dev image published for this checkout's Dockerfile, so the
+            # versions in its Dockerfile are the only ones (scripts/dev_image.py; CONTRIBUTING.md, "Dev Image").
+            # The login is for a private package; a public one is pulled without it. Docker warns that it
+            # stores the login unencrypted: it is this job's own token, which ends with the job, on a runner
+            # that is thrown away.
+            - name: Find the dev image
+              id: image
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: |
+                  echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+                  ./scripts/dev_image.py ref >> "$GITHUB_OUTPUT"
+
+            # Same action and image as the release workflow. The action runs the command in the image as
+            # root, which owns the files the runner checked out.
             - name: ${{ matrix.check.name }}
               uses: espressif/esp-idf-ci-action@v1.2.0
               with:
-                  esp_idf_version: v5.5.2
+                  esp_idf_docker_image: ${{ steps.image.outputs.image }}
+                  esp_idf_version: ${{ steps.image.outputs.tag }}
+                  extra_docker_args: --user root
                   target: esp32s3
                   command: ${{ matrix.check.command }}
