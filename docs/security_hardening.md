@@ -600,28 +600,28 @@ release image for the QEMU board, packs the release ZIP with `scripts/create_rel
 merged image to a blank chip with plain esptool, boots it, and checks that the eFuses are exactly the
 bootloader tables in [What the first boot burns](#what-the-first-boot-burns), that `KEY0` is the digest of
 the key it signed with, that `get_security_info` reports the state in
-[Serial after release](#serial-after-release), and that the flash is encrypted: the bootloader, the app and
-every partition flagged `encrypted`. It runs on every pull
+[Serial after release](#serial-after-release), that the flash is encrypted (the bootloader, the app and
+every partition flagged `encrypted`), and that the app starts after the lock. It runs on every pull
 request as the `Release boot in QEMU` check, so a change to `sdkconfig.release` that changes what a unit
 burns fails until this guide's table and the script's list are changed with it. The release workflow runs it
 again before it builds a release, on the commit that ships. With `--type dev` it packs a dev ZIP, writes it
 with the arguments in its `flash_args`, and checks that the app boots and prints the version in the ZIP's
 `release.json`: the `Dev ZIP in QEMU` check.
 
-**The app's start depends on the QEMU build.** The dev container has QEMU build
-`esp-develop-9.2.2-20261109`. With it the full release boot completes: after the first boot has locked the
-chip, the app starts and burns `UART_PRINT_CONTROL`, and the script reports that. ESP-IDF v5.5.2 itself
-names an older build, `esp-develop-9.2.2-20250817`, and its CI image has that one, so the
-`Release boot in QEMU` check runs on it. There the first boot works too: the bootloader burns every eFuse
-and encrypts the flash. At the next boot the ROM verifies the signed bootloader ("secure boot verification
-succeeded"), and then the bootloader rejects the app ("Checksum failed", seen with a diagnostic build that
-has bootloader logs on) and the chip resets in a loop. The cause is in QEMU (espressif/qemu issue 159, fixed
-in the 20261109 build): the emulated PSRAM answers flash commands as well, so the bootloader reads three
-256-byte pages of the app wrongly while it encrypts the flash, at flash offsets 0x30200, 0x49f00 and
-0x59f00, and encrypts what it read. A real chip does not do that. So the script reports whether the app
-started and passes either way: it started in the dev container, it did not in the CI check. What else the
-app does at its first start is not checked in QEMU: the silence on UART0 and the NVS keys. Those, and the
-unit's own report of its version, are lines 1, 6 and 8 of the spare-board checklist.
+**The app's start depends on the QEMU build.** The dev container has QEMU build `esp-develop-9.2.2-20261109`,
+and CI runs in the same image (CONTRIBUTING.md, "Dev Image"). With it the full release boot completes: after
+the first boot has locked the chip, the app starts and burns `UART_PRINT_CONTROL`, and the script fails when
+it does not. ESP-IDF v5.5.2 itself names an older build, `esp-develop-9.2.2-20250817`, which is what ESP-IDF's
+own Docker image and its tools installer provide. There the first boot works too: the bootloader burns every
+eFuse and encrypts the flash. At the next boot the ROM verifies the signed bootloader ("secure boot
+verification succeeded"), and then the bootloader rejects the app ("Checksum failed", seen with a diagnostic
+build that has bootloader logs on) and the chip resets in a loop. The cause is in QEMU (espressif/qemu issue
+159, fixed in the 20261109 build): the emulated PSRAM answers flash commands as well, so the bootloader reads
+three 256-byte pages of the app wrongly while it encrypts the flash, at flash offsets 0x30200, 0x49f00 and
+0x59f00, and encrypts what it read. A real chip does not do that. With such a build, or one that does not name
+its build, the script reports that the app did not start and passes. What else the app does at its first start
+is not checked in QEMU: the silence on UART0 and the NVS keys. Those, and the unit's own report of its
+version, are lines 1, 6 and 8 of the spare-board checklist.
 
 ---
 

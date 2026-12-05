@@ -116,7 +116,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
 | `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
-| `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists |
+| `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
 | `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
 
 The ESP-IDF jobs run in the dev image: the dev container's image, pulled from the GitHub Container Registry
