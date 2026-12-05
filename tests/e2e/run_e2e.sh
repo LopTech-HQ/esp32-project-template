@@ -35,7 +35,7 @@ usage() {
     sed -n '2,11s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
-# -- Parse arguments ---------------------------------------------------------
+# --- Parse arguments ---
 while [[ $# -gt 0 ]]; do
     case $1 in
         --qemu) QEMU=true; shift ;;
@@ -74,7 +74,7 @@ if ! command -v idf.py >/dev/null 2>&1; then
     exit 2
 fi
 
-# -- Target and board --------------------------------------------------------
+# --- Target and board ---
 if [[ "${QEMU}" == true ]]; then
     if [[ -n "${BOARD}" ]]; then
         echo "--qemu always uses the esp32s3-qemu board; drop --board" >&2
@@ -96,7 +96,7 @@ fi
 CHIP="$(sed -n 's/^CONFIG_IDF_TARGET="\(.*\)"$/\1/p' "${BOARD_FILE}")"
 BUILD_ROOT="${ROOT_DIR}/build_e2e/${BOARD}"
 
-# -- Suites ------------------------------------------------------------------
+# --- Suites ---
 SUITES=()
 if [[ "${SUITE}" == "all" ]]; then
     for dir in "${SUITES_DIR}"/*/; do
@@ -113,7 +113,7 @@ if [[ ${#SUITES[@]} -eq 0 ]]; then
     exit 2
 fi
 
-# -- Build every image of every suite ----------------------------------------
+# --- Build every image of every suite ---
 BUILT=()
 FAILED_BUILDS=()
 for suite in "${SUITES[@]}"; do
@@ -144,7 +144,7 @@ for suite in "${SUITES[@]}"; do
     fi
 done
 
-# -- Run the tests -----------------------------------------------------------
+# --- Run the tests ---
 PYTEST_RESULT=1
 if [[ ${#BUILT[@]} -gt 0 ]]; then
     if [[ "${QEMU}" == false && -z "${PORT}" ]]; then
@@ -169,7 +169,7 @@ if [[ ${#BUILT[@]} -gt 0 ]]; then
     PYTEST_RESULT=$?
 fi
 
-# -- Summary -----------------------------------------------------------------
+# --- Summary ---
 echo ""
 echo "E2E summary (${E2E_TARGET}, ${BOARD}):"
 for suite in "${BUILT[@]}"; do
