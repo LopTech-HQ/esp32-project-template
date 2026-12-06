@@ -95,28 +95,33 @@ def find_panic(text):
     return text[start:] if end < 0 else text[start:end].rstrip("\r")
 
 
-def coredump_from_flash_image(image, offset, size):
-    """Returns the core dump bytes stored in a flash image file, or None when the partition holds none.
+def coredump_from_partition(data):
+    """Returns the core dump bytes at the start of a coredump partition's contents, or None when it holds none.
 
     The partition starts with the dump's total length (a little-endian uint32), as ESP-IDF writes it.
     """
-    with open(image, "rb") as handle:
-        handle.seek(offset)
-        data = handle.read(size)
     if len(data) < 4:
         return None
     length = struct.unpack_from("<I", data, 0)[0]
-    if length in _NO_DUMP_LENGTHS or length > size:
+    if length in _NO_DUMP_LENGTHS or length > len(data):
         return None
     return data[:length]
+
+
+def coredump_from_flash_image(image, offset, size):
+    """Returns the core dump bytes stored in a flash image file, or None when the partition holds none."""
+    with open(image, "rb") as handle:
+        handle.seek(offset)
+        return coredump_from_partition(handle.read(size))
 
 
 def read_coredump(dut):
     """Reads the core dump from the device's flash, decodes it against the ELF and returns the decoded text.
 
-    In QEMU (the app has a flash image file) it reads the coredump partition from that file; on a board it
-    reads the flash over the serial port with esptool, as pytest-embedded does. The decoded text is also
-    saved as coredump.txt in the test's log folder.
+    In QEMU (the app has a flash image file) it reads the coredump partition from that file. On a board it
+    reads the partition through the DUT's own serial connection (pytest-embedded's dump_flash): the test holds
+    the port, so a second esptool or esp-coredump process cannot open it. Both are decoded the same way. The
+    decoded text is also saved as coredump.txt in the test's log folder.
     """
     from esp_coredump import CoreDump  # comes with ESP-IDF
 
@@ -125,24 +130,24 @@ def read_coredump(dut):
     if partition is None:
         raise AssertionError("The partition table has no coredump partition.")
 
-    output = io.StringIO()
-    if getattr(app, "image_path", None):
-        dump = coredump_from_flash_image(app.image_path, partition["offset"], partition["size"])
-        if dump is None:
-            raise AssertionError(f"No core dump in the coredump partition of {app.image_path}.")
-        with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as handle:
-            handle.write(dump)
-        try:
-            with redirect_stdout(output):
-                CoreDump(chip=app.target, core=handle.name, core_format="raw",
-                         prog=app.elf_file).info_corefile()
-        finally:
-            os.remove(handle.name)
+    image = getattr(app, "image_path", None)
+    if image:
+        dump = coredump_from_flash_image(image, partition["offset"], partition["size"])
+        where = image
     else:
-        core_format = "elf" if app.sdkconfig.get("ESP_COREDUMP_DATA_FORMAT_ELF") else "raw"
-        with dut.serial.disable_redirect_thread(), redirect_stdout(output):
-            CoreDump(chip=app.target, core_format=core_format, port=dut.serial.port,
-                     prog=app.elf_file).info_corefile()
+        dump = coredump_from_partition(dut.serial.dump_flash(partition="coredump"))
+        where = f"the board on {dut.serial.port}"
+    if dump is None:
+        raise AssertionError(f"No core dump in the coredump partition of {where}.")
+
+    output = io.StringIO()
+    with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as handle:
+        handle.write(dump)
+    try:
+        with redirect_stdout(output):
+            CoreDump(chip=app.target, core=handle.name, core_format="raw", prog=app.elf_file).info_corefile()
+    finally:
+        os.remove(handle.name)
 
     decoded = output.getvalue()
     with open(os.path.join(dut.logdir, "coredump.txt"), "w", encoding="utf-8") as handle:

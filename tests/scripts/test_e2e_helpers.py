@@ -131,5 +131,79 @@ class FlashImageTests(unittest.TestCase):
         self.assertIsNone(helpers.coredump_from_flash_image(image, 0x100, 64))
 
 
+class FakeCoreDump:
+    """Stands in for esp_coredump.CoreDump: records its arguments and prints the core file's bytes."""
+
+    calls = []
+
+    def __init__(self, **kwargs):
+        with open(kwargs["core"], "rb") as handle:
+            self.core = handle.read()
+        FakeCoreDump.calls.append(kwargs)
+
+    def info_corefile(self):
+        print(f"decoded {self.core!r}")
+
+
+class FakeSerial:
+    """A board connection that the test holds open: only its own dump_flash may read the flash."""
+
+    port = "/dev/ttyACM0"
+
+    def __init__(self, partition):
+        self.partition = partition
+        self.dumped = []
+
+    def dump_flash(self, partition=None, address=None, size=None, output=None):
+        self.dumped.append(partition)
+        return self.partition
+
+
+class ReadCoredumpOnABoardTests(unittest.TestCase):
+    """On a board the test holds the serial port, so the dump is read through the DUT's own connection."""
+
+    def setUp(self):
+        FakeCoreDump.calls = []
+        module = types.ModuleType("esp_coredump")
+        module.CoreDump = FakeCoreDump
+        saved = sys.modules.get("esp_coredump")
+        sys.modules["esp_coredump"] = module
+        self.addCleanup(self.restore_module, saved)
+        logdir = tempfile.TemporaryDirectory()
+        self.addCleanup(logdir.cleanup)
+        self.logdir = logdir.name
+
+    @staticmethod
+    def restore_module(saved):
+        if saved is None:
+            sys.modules.pop("esp_coredump", None)
+        else:
+            sys.modules["esp_coredump"] = saved
+
+    def board_dut(self, partition):
+        app = types.SimpleNamespace(partition_table={"coredump": {"offset": 0xF20000, "size": len(partition)}},
+                                    target="esp32s3", elf_file="app.elf", sdkconfig={})
+        return types.SimpleNamespace(app=app, serial=FakeSerial(partition), logdir=self.logdir)
+
+    def test_reads_the_partition_through_the_dut_and_decodes_the_dump(self):
+        dump = struct.pack("<I", 12) + b"abcdefgh"
+        dut = self.board_dut(dump + b"\xff" * 52)
+        decoded = helpers.read_coredump(dut)
+        self.assertEqual(dut.serial.dumped, ["coredump"])
+        self.assertEqual(decoded, f"decoded {dump!r}\n")
+        self.assertEqual(len(FakeCoreDump.calls), 1)
+        call = FakeCoreDump.calls[0]
+        self.assertNotIn("port", call, "esp-coredump must not open the port the test holds")
+        self.assertEqual((call["core_format"], call["prog"], call["chip"]), ("raw", "app.elf", "esp32s3"))
+        self.assertEqual(Path(self.logdir, "coredump.txt").read_text(encoding="utf-8"), decoded)
+
+    def test_an_empty_partition_fails_with_a_plain_message(self):
+        dut = self.board_dut(b"\xff" * 64)
+        with self.assertRaisesRegex(AssertionError,
+                                    "No core dump in the coredump partition of the board on /dev/ttyACM0"):
+            helpers.read_coredump(dut)
+        self.assertEqual(FakeCoreDump.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -294,8 +294,9 @@ tests/e2e/suites/smoke/
   seen in the log and the missing markers.
 - A panic (Guru Meditation, `abort()`, failed assert, stack overflow, heap corruption) fails a test unless it
   is marked `expect_crash`. The decoded core dump is saved as `coredump.txt` in the test's log folder.
-- `read_coredump(dut)` reads the core dump from flash (over the serial port on a board, from QEMU's flash
-  image in QEMU), decodes it against the ELF and returns the text.
+- `read_coredump(dut)` reads the core dump from flash (on a board through the test's own serial connection,
+  since the test holds the port; in QEMU from its flash image), decodes it against the ELF and returns the
+  text.
 - Device tests are off unless `E2E_TARGET` is `board` or `qemu`; plain `pytest` skips them and says why.
 - A device run where zero tests passed fails, also when every test was skipped or deselected.
 - Each test's serial log is saved in `build_e2e/<board>/logs/`.
