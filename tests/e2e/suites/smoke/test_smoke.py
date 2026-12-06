@@ -4,9 +4,15 @@ Runs on a board and in QEMU. Copy this folder to start a suite: tests here, sdkc
 sdkconfig.<image> for each extra image (see docs/skills/testing-strategy.md, Tier 3).
 """
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from e2e_helpers import expect_in_order, read_coredump
+
+BOARD_TOOLS = Path(__file__).resolve().parents[4] / "scripts" / "board.py"
 
 pytestmark = pytest.mark.qemu
 
@@ -33,3 +39,13 @@ def test_crash_at_boot_leaves_a_core_dump(dut):
     )
     decoded = read_coredump(dut)
     assert "testHookCrashAtBoot" in decoded, f"The core dump does not name the crashing function:\n{decoded}"
+
+    # In QEMU the board tools read the same core dump from QEMU's flash image (on a board the test holds the
+    # serial port, so this part is QEMU only).
+    image = getattr(dut.app, "image_path", None)
+    if image:
+        command = [sys.executable, str(BOARD_TOOLS), "coredump", "--file", str(image),
+                   "--build-dir", dut.app.binary_path]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        assert result.returncode == 0, f"board.py coredump --file failed:\n{result.stdout}\n{result.stderr}"
+        assert "testHookCrashAtBoot" in result.stdout, f"board.py did not name the function:\n{result.stdout}"

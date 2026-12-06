@@ -162,49 +162,65 @@ for testing BLE provisioning with Python script.
 
 ## Flash the Board
 
-This section explains how to flash your binary application into the board. The process differs slightly
-depending on whether you're using a Linux host or Windows with WSL.
+Build, flash and watch the board from the dev container's terminal or from VS Code. Each kind of build has its
+own folder: `build/` for the plain dev build, `build_dev/` and `build_release/` for the ZIP builds, and more
+([docs/skills/build-system.md](docs/skills/build-system.md), "Build folders").
 
-### 1. Install Drivers for Serial Communication
+### From the command line
 
-#### **Windows only**:
+```bash
+idf.py build                          # dev build in build/
+./scripts/board.py info               # is this board the one the build is for? (chip, flash, PSRAM)
+idf.py -p /dev/ttyACM0 flash          # write build/ to the board
+./scripts/board.py monitor            # watch it run, backtraces decoded; Ctrl+] quits
+```
 
--   [Download CP210X driver](https://www.silabs.com/documents/public/software/CP210x_Windows_Drivers.zip) and
-    install it.
--   After installation, connect your USB to serial cable and note the new `COM<X>` port in `Device Manager`.
+`idf.py -B <folder> -p <port> flash` writes another build folder. `-p` can be left out when only one board is
+connected.
 
-### 2. Set Up Telnet for Serial Port Access
+### From VS Code
 
-#### **Windows only**:
+- "ESP-IDF: Build your project", then "ESP-IDF: Flash your project", with the serial port picked in the
+  status bar.
+- Terminal, Run Task: "Monitor: Start the monitor" and "Erase Flash" call `scripts/board.py`, so they find
+  the board and save the monitor log the same way as the command line.
 
-Since we are developing in remote container we need to tunnel serial port access towards real physical Windows
-ports e.g. COM6. Here we will use the TELNET protocol to access the device communication port to flash and
-monitor:
+### The serial port
 
--   Download the latest version of `esp-tools` from [here](https://github.com/espressif/esptool/releases).
--   Extract the release and navigate to the extracted directory.
--   In `PowerShell`, run:
+- **Linux**: the board is `/dev/ttyACM0` or `/dev/ttyUSB0`, or a higher number when other USB serial devices
+  are connected. `./scripts/board.py info` shows which board it found.
+- **macOS and Windows**: Docker cannot pass a USB serial port into the container. Serve it from the host with
+  esptool's RFC 2217 server (`pip install esptool`; on Windows install the board's USB serial driver first,
+  CP210x or CH34x), then use `rfc2217://host.docker.internal:4000?ign_set_control` as the port in the
+  container:
     ```bash
-    .\esp_rfc2217_server.exe -v -p 4000 COM<X>
+    esp_rfc2217_server -v -p 4000 <port>    # COM6 on Windows, /dev/cu.usbserial-<n> on macOS
     ```
+    That server listens on every network interface: anyone on the network can reach the board while it runs.
+    The board tools start their own on 127.0.0.1 only (below). Espressif's guide:
+    [remote serial ports](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/remote-serial-ports.html).
 
-#### **Linux**:
+### Board tools
 
--   Typically, your device will be recognized as `/dev/ttyACM0` or `/dev/ttyUSB0`.
--   If other USB devices are connected, these device names might be assigned different numbers (e.g.,
-    `/dev/ttyACM1`). Ensure you're using the correct device for flashing.
+`scripts/board.py` covers the debug steps whose flags nobody remembers:
 
-### 3. Flash Your Project
+| Command | Does |
+|---|---|
+| `./scripts/board.py info` | Chip, flash size and in-package PSRAM, compared with the build. Exits 1 on a mismatch. |
+| `./scripts/board.py coredump` | The core dump on the board, decoded to the crashing function. `--file` reads a QEMU flash image. |
+| `./scripts/board.py monitor` | Serial monitor with decoded backtraces, saved to `<build dir>/monitor/<time>.log`. |
+| `./scripts/board.py erase` | Erases the whole flash after asking; `--yes` does not ask. |
 
--   In VS Code, click on the flash button or select `"ESP-IDF: Flash your project"`.
--   Ensure you've selected the correct serial port:
-    -   **Linux**: Use `/dev/ttyACM0`, `/dev/ttyUSB0`, or the appropriate device name.
-    -   **Windows**: Use the `rfc2217://host.docker.internal:4000?ign_set_control` port to flash over RFC
-        server.
+They take `--build-dir <folder>` for a build other than `build/`, and `--port <port>`. They run in the dev
+container, and on a host without ESP-IDF through Docker in the dev image, which they pull the first time. On
+macOS and Windows they start the RFC 2217 bridge themselves. Details and the setup per host:
+[docs/board_tools.md](docs/board_tools.md).
 
-For more detailed information, check out the
-[official espressif documentation on remote ports](https://docs.espressif.com/projects/esptool/en/latest/esp8266/esptool/remote-serial-ports.html)
-and [this useful blog post](https://www.hackster.io/leoribg/esp-idf-in-docker-dev-container-e8510f).
+### Release ZIPs
+
+A ZIP from `./scripts/build_release.sh` or the release workflow is flashed with any Espressif tool; the
+`README.md` inside it says how. A release ZIP locks the unit at its first boot, for good: never flash one to a
+dev board, and read [docs/security_hardening.md](docs/security_hardening.md) before flashing a real unit.
 
 ## Host Support
 
