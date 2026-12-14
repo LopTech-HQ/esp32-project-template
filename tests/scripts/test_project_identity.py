@@ -36,10 +36,7 @@ TEMPLATE_FILES = {
         "\n"
         "This is a template for ESP32 based projects.\n"
         "\n"
-        "<!-- TEMPLATE-EXAMPLE-BEGIN strip -->\n"
         "## Start a New Project\n"
-        "\n"
-        "<!-- TEMPLATE-EXAMPLE-END strip -->\n"
         "\n"
         "# Development Environment Setup\n"
     ),
