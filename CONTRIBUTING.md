@@ -91,10 +91,11 @@ Or use the Claude Code command `/generate-component`.
 # Host tests (no hardware needed — run these always)
 ./scripts/run_all_tests.sh --host
 
-# Formatting of every tracked C and C++ file, lint of shell and Python, agent doc references
+# Formatting of every tracked C and C++ file, lint of shell and Python, agent doc references, skill links
 ./scripts/check_format.sh
 ./scripts/lint.sh
 ./scripts/check_agent_docs.py
+./scripts/check_skill_links.py
 
 # All tests (requires hardware)
 ./scripts/run_all_tests.sh --all
@@ -111,6 +112,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
 | `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding |
 | `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist |
+| `Skill links` | `./scripts/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |

@@ -91,6 +91,24 @@ jobs:
             - name: Check agent doc references
               run: ./scripts/check_agent_docs.py
 
+    skill-links:
+        name: Skill links
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
+
+            # Each skill in .agents/skills/ needs its relative link in .claude/skills/ (ADR 0004).
+            - name: Check skill links
+              run: ./scripts/check_skill_links.py
+
     esp-idf:
         name: ${{ matrix.check.name }}
         runs-on: ubuntu-latest
