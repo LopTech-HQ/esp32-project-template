@@ -7,7 +7,8 @@ docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and
 - A repo path (starts with a top-level folder of the repo, such as scripts/ or docs/) must exist, as a tracked
   file or folder, or be git-ignored (a generated path such as build/sdkconfig).
 - A slash command (`/name`) must have a skill, .agents/skills/<name>/SKILL.md, unless it comes from a
-  plugin (EXTERNAL_COMMANDS). A file in .claude/commands/ does not count: only Claude Code reads it.
+  plugin (EXTERNAL_COMMANDS). A file in .claude/commands/ does not count: only Claude Code reads it. A plugin
+  skill named in full (`/plugin:name`) must be in EXTERNAL_COMMANDS as written.
 
 A Claude Code import line (`@AGENTS.md` alone on a line, as in CLAUDE.md) must name a tracked file, relative
 to the doc's folder: a dead import would drop every rule in it without a word.
@@ -33,11 +34,20 @@ DOC_GLOBS = [
     "docs/agent-usage-guide.md",
 ]
 
-# Slash commands that come from plugins, not from this repo's skills.
+# Slash commands that come from plugins, not from this repo's skills, as the docs write them. A skill whose
+# short name another installed skill also has is written in full, /<plugin>:<skill>: Claude Code ships its
+# own /code-review, so the docs name the plugin's /mattpocock-skills:code-review.
 EXTERNAL_COMMANDS = {
+    "diagnosing-bugs",
     "domain-modeling",
     "grill-with-docs",
+    "implement",
+    "implement-spec",
     "improve-codebase-architecture",
+    "mattpocock-skills:code-review",
+    "tdd",
+    "to-spec",
+    "to-tickets",
     "triage",
     "wayfinder",
 }
@@ -141,11 +151,13 @@ def check_reference(ref, is_link, doc, files, dirs, top_level):
         return None
     word = ref.split()[0]
 
-    command = re.fullmatch(r"/([a-z][a-z0-9-]*)", word)
+    command = re.fullmatch(r"/((?:[a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*)", word)
     if command:
         name = command.group(1)
         if name in EXTERNAL_COMMANDS | EXAMPLE_COMMANDS or f".agents/skills/{name}/SKILL.md" in files:
             return None
+        if ":" in name:
+            return f"slash command /{name}: not a known plugin skill (EXTERNAL_COMMANDS)"
         return f"slash command /{name}: no skill .agents/skills/{name}/"
 
     path = word.strip("\"'").rstrip(".,:;)")
