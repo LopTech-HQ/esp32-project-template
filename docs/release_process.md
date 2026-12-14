@@ -275,10 +275,17 @@ The same files for a dev and a release build. In a release build the bootloader 
 | `partition_table/partition-table.bin` | Compiled partition table                                                    |
 | `ota_data_initial.bin`                | OTA data partition initial state                                            |
 | `<ProjectName>.bin`                   | The app                                                                     |
-| `merged-binary.bin`                   | All of the above in one image, written at 0x0 (`idf.py merge-bin`)          |
+| `merged-binary.bin`                   | All of the above in one image, gaps included, written at 0x0 (`idf.py merge-bin`) |
 | `release.json`                        | Project, version, ESP-IDF and esptool versions, chip, board, build type, and `erase_first` (true for a release) |
 | `README.md`                           | How to flash it: esptool, Espressif's Flash Download Tool, or the flasher    |
 
 The bootloader is at 0x0 in a release build too because `sdkconfig.release` sets
 `CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT`. Without it ESP-IDF leaves the bootloader of a Secure Boot build
 out of its flashing files, and the check fails.
+
+Writing the separate images, as `flash_args` lists them, keeps the data the firmware has stored in NVS: none of
+them reaches the NVS partition, the first one after the partition table in `custom_partitions.csv`. The merged
+image fills the gaps between the images too, so writing it at 0x0 erases NVS. A dev ZIP's README says so for
+each way: the first esptool command and the LopTech flasher write the separate images, the second esptool
+command and the Flash Download Tool the merged image. In a release ZIP's README every way erases the flash
+first, so nothing is kept there.
