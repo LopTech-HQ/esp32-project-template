@@ -1,4 +1,4 @@
-// Linker wrap (docs/skills/testing-strategy.md, "Fault injection"): the component links the firmware with
+// Linker wrap (docs/standards/testing-strategy.md, "Fault injection"): the component links the firmware with
 // -Wl,--wrap=nvs_set_u32, so every call to nvs_set_u32() lands in __wrap_nvs_set_u32() below and fails.
 // __real_nvs_set_u32() would still reach the original. Built only with CONFIG_TEST_HOOK_FAULT_NVS_SET.
 #include <string>

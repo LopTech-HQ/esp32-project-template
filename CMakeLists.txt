@@ -2,7 +2,7 @@
 # in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.16)
 
-# sdkconfig overlay chain (docs/skills/build-system.md, "sdkconfig Layering"), applied in this order:
+# sdkconfig overlay chain (docs/standards/build-system.md, "sdkconfig Layering"), applied in this order:
 #   sdkconfig.defaults, boards/<board>.defaults   every build (-D BOARD=<name>, else boards/default.txt)
 #   sdkconfig.test                                -D TEST=ON: the firmware with its test hooks on
 #   tests/e2e/suites/<name>/sdkconfig.suite       -D SUITE=<name>: an e2e suite's overlay
@@ -99,8 +99,8 @@ if(_build_folder STREQUAL "build" AND NOT _variant_folder STREQUAL "build")
 endif()
 sdkconfig_layers_stamp()
 
-# Test-only faults (docs/skills/testing-strategy.md, "Fault injection"). Always listed; the component compiles
-# to nothing unless CONFIG_TEST_HOOK_FAULT_INJECTION and a fault's own option are on.
+# Test-only faults (docs/standards/testing-strategy.md, "Fault injection"). Always listed; the component
+# compiles to nothing unless CONFIG_TEST_HOOK_FAULT_INJECTION and a fault's own option are on.
 list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/tests/fault_injection")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

@@ -4,9 +4,9 @@ Analyze an incoming change request against the existing codebase before writing 
 
 ## Steps
 
-1. Read `docs/skills/change-management.md` — mandatory
-2. Read `docs/skills/architecture-patterns.md`
-3. Read `docs/skills/testing-strategy.md`
+1. Read `docs/standards/change-management.md` — mandatory
+2. Read `docs/standards/architecture-patterns.md`
+3. Read `docs/standards/testing-strategy.md`
 
 ## Gather Information
 
@@ -27,7 +27,7 @@ Before producing output, read ALL of:
 
 ## Produce Impact Report
 
-Follow the delta requirement format from `docs/skills/change-management.md`:
+Report in this format:
 
 **Change Request** — one-line summary
 **Current behavior** — cite the exact method

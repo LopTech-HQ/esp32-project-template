@@ -43,7 +43,7 @@ NOT_SET = re.compile(r"^# (CONFIG_[A-Za-z0-9_]+) is not set$")
 DEPRECATED_MARKER = "# Deprecated options for backward compatibility"
 # Keys that come only from the board file. A difference in them fails every build.
 BOARD_KEYS = re.compile(r"^CONFIG_(IDF_TARGET(_[A-Za-z0-9_]+)?|ESPTOOLPY_FLASHSIZE(_[0-9]+MB)?)$")
-DOC = 'docs/skills/build-system.md, "Checking the sdkconfig"'
+DOC = 'docs/standards/build-system.md, "Checking the sdkconfig"'
 
 
 def parse_config(text, stop_at_deprecated=False):

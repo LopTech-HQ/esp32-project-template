@@ -2,7 +2,7 @@
 
 The default image is the baseline (the boot counter works). boot_counter_fails replaces the whole module at
 link time; nvs_set_fails wraps one ESP-IDF call. In both, App must warn and still reach "Application
-running.". See docs/skills/testing-strategy.md, "Fault injection".
+running.". See docs/standards/testing-strategy.md, "Fault injection".
 """
 
 import re

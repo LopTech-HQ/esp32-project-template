@@ -1,4 +1,4 @@
-// Link-time override (docs/skills/testing-strategy.md, "Fault injection"): defines makeBootCounter() for
+// Link-time override (docs/standards/testing-strategy.md, "Fault injection"): defines makeBootCounter() for
 // real, so the linker takes it over main.cpp's weak one, and returns a boot counter that always fails. Built
 // only with CONFIG_TEST_HOOK_FAULT_BOOT_COUNTER.
 #include <memory>

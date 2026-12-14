@@ -99,7 +99,8 @@ jobs:
             matrix:
                 # The action runs the command inside single quotes: no single quote in a command.
                 check:
-                    # CI=1: sdkconfig drift or an UNRESOLVED key fails the build (docs/skills/build-system.md)
+                    # CI=1: sdkconfig drift or an UNRESOLVED key fails the build
+                    # (docs/standards/build-system.md)
                     - name: Firmware build
                       command: CI=1 idf.py build
                     - name: On-target test app build

@@ -164,7 +164,7 @@ for testing BLE provisioning with Python script.
 
 Build, flash and watch the board from the dev container's terminal or from VS Code. Each kind of build has its
 own folder: `build/` for the plain dev build, `build_dev/` and `build_release/` for the ZIP builds, and more
-([docs/skills/build-system.md](docs/skills/build-system.md), "Build folders").
+([docs/standards/build-system.md](docs/standards/build-system.md), "Build folders").
 
 ### From the command line
 
@@ -244,21 +244,22 @@ A release unit locks itself at its first boot and cannot be unlocked. Read
 
 # Agentic Development Workflows
 
-This template includes **Claude Code** agent configurations to support structured, standard-compliant ESP-IDF
-project development.
+This template includes agent configurations to support structured, standard-compliant ESP-IDF project
+development. `AGENTS.md` holds the instructions every coding agent reads; `CLAUDE.md` imports it for Claude
+Code.
 
 ## How It Works
 
-Agents use the skill documents in `docs/skills/` as their knowledge base:
+Agents follow the rules in `docs/standards/`:
 
 | Document | Covers |
 |---|---|
-| `docs/skills/architecture-patterns.md` | Interface/implementation separation, DI, composition root |
-| `docs/skills/coding-standards.md` | Naming, file organization, C++17, git conventions |
-| `docs/skills/testing-strategy.md` | 3-tier testing: host, on-target, E2E |
-| `docs/skills/build-system.md` | ESP-IDF CMake, managed components, sdkconfig |
-| `docs/skills/security-and-release.md` | Secure boot, flash encryption, release process |
-| `docs/skills/change-management.md` | Minimal-change principle, impact analysis, requirements update |
+| `docs/standards/architecture-patterns.md` | Interface/implementation separation, DI, composition root |
+| `docs/standards/coding-standards.md` | Naming, file organization, C++17, git conventions |
+| `docs/standards/testing-strategy.md` | 3-tier testing: host, on-target, E2E |
+| `docs/standards/build-system.md` | ESP-IDF CMake, managed components, sdkconfig |
+| `docs/standards/security-and-release.md` | Secure boot, flash encryption, release process |
+| `docs/standards/change-management.md` | Minimal-change principle, interface changes, behaviour patterns, regression checklist |
 
 ## Development Workflow
 

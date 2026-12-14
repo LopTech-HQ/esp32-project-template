@@ -4,9 +4,9 @@ Add a single new component to the existing project.
 
 ## Steps
 
-1. Read `docs/skills/architecture-patterns.md`
-2. Read `docs/skills/coding-standards.md`
-3. Read `docs/skills/testing-strategy.md`
+1. Read `docs/standards/architecture-patterns.md`
+2. Read `docs/standards/coding-standards.md`
+3. Read `docs/standards/testing-strategy.md`
 
 Ask the user:
 1. Component name (PascalCase, e.g. `SensorManager`)

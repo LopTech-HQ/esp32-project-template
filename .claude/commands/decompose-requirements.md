@@ -4,8 +4,8 @@ Break high-level business and hardware requirements into structured software req
 
 ## Steps
 
-1. Read `docs/skills/architecture-patterns.md`
-2. Read `docs/skills/coding-standards.md`
+1. Read `docs/standards/architecture-patterns.md`
+2. Read `docs/standards/coding-standards.md`
 3. Ask the user for (if not already provided):
    - High-level business purpose of the device
    - Hardware: ESP32 variant, peripherals, communication buses (SPI/I2C/UART/GPIO/CAN)

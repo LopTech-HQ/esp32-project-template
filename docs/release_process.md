@@ -12,7 +12,7 @@ build types are supported:
 Both local and CI builds use the same `build_release.sh` script, producing identical output. The script builds
 in `build_release/` (release) or `build_dev/` (dev), with its own `sdkconfig` inside it, so it never
 changes `build/`, the folder a plain `idf.py build` uses. How the configuration is layered:
-`docs/skills/build-system.md`, "sdkconfig Layering".
+`docs/standards/build-system.md`, "sdkconfig Layering".
 
 ---
 

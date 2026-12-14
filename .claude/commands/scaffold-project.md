@@ -9,7 +9,7 @@ First, strip the template's example code: run `./scripts/strip_template_examples
 result as `chore: Strip the template examples`. It refuses a tree with uncommitted changes.
 
 <!-- TEMPLATE-EXAMPLE-END strip -->
-1. Read ALL docs/skills/*.md files
+1. Read ALL docs/standards/*.md files
 2. Ask user to confirm/paste the approved architecture
 
 ## Files to Generate

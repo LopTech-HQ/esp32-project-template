@@ -18,7 +18,7 @@ them up again. Run it from the repository root. Each command finds the board and
   runner's rule (`tests/esp32/serial_runner.py`).
 - `--build-dir <folder>`: the build to compare with and decode against. Default `build/`. Others are
   `build_dev/`, `build_release/`, `build_test/`, `build_e2e/<board>/<suite>/<image>/` and so on
-  (`docs/skills/build-system.md`, "Build folders"). The folder must hold a built ELF, or the command stops
+  (`docs/standards/build-system.md`, "Build folders"). The folder must hold a built ELF, or the command stops
   and says so. `erase` needs no build.
 - `--bridge`: serve the port to the container over RFC 2217, as on macOS and Windows, on Linux too. It tests
   the macOS route on a Linux machine.

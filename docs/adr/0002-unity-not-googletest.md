@@ -12,5 +12,5 @@ on-target runner relies on Unity's `TEST_CASE` registration and its summary line
 
 ## Consequences
 
--   Mocks are hand-written, since there is no gmock (see `CLAUDE.md`).
+-   Mocks are hand-written, since there is no gmock (see `AGENTS.md`).
 -   Switching frameworks later means rewriting every test.

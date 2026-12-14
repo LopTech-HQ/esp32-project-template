@@ -1,4 +1,4 @@
-# Faults for e2e and on-target tests (docs/skills/testing-strategy.md, "Fault injection"). Each is off by
+# Faults for e2e and on-target tests (docs/standards/testing-strategy.md, "Fault injection"). Each is off by
 # default, because the fault-injection hook is on in every test build; a suite image turns one on. Keep the
 # CONFIG_TEST_HOOK_ prefix: release builds fail when any option with it is on.
 menu "Fault injection"
