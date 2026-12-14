@@ -46,17 +46,22 @@ Done when `scripts/template_examples.txt` is gone. The strip removes this sectio
 <!-- TEMPLATE-EXAMPLE-END strip -->
 ## Project identity
 
+`./scripts/project_identity.py show` prints each field and marks the ones still on the template's placeholder.
 Ask for:
 
-- the project name: it names the CMake project, the firmware binary and the release ZIPs;
-- the starting version, with the script's default;
-- the GitHub handles of the code owners, `@user` or `@org/team`.
+- the project name, 1 to 31 letters, digits, `_` and `-`: it names the CMake project, the firmware binary and
+  the release ZIPs;
+- a starting version, only when the project has released firmware already: `version.txt` holds the newest
+  release, and the template's `0.0.0` means none yet, so the default leaves it;
+- the code owners' GitHub handles (`@user` or `@org/team`), or none for a project with one developer, which
+  writes no `.github/CODEOWNERS`.
 
-Read `./scripts/project_identity.py --help` for the arguments, show the command with the answers, run it, show
-`git diff`, and commit as `chore: Set the project identity`.
+Show what `./scripts/project_identity.py set <name> --dry-run` would change, with `--start-version <version>`
+and one `--owner <handle>` per owner as answered. Then run it without `--dry-run`, show `git diff`, and commit
+as `chore: Set the project identity`. Exit 1 means a field holds another value already: show the fields it
+names and ask the user what to do.
 
-Done when the commit holds the name in the CMake file, the README title, the `docs/requirements.md` header and
-the changelog, the version in `version.txt`, and `.github/CODEOWNERS`.
+Done when the script printed "Set:" or "Already set:" for every field asked for, and the change is committed.
 
 ## Secure Boot and the signing key
 
