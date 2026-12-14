@@ -19,6 +19,7 @@ Before generating ANY code, read all documents in `docs/standards/`:
 - `docs/standards/security-and-release.md` — Secure boot, flash encryption, release process
 - `docs/standards/change-management.md` — Minimal-change principle, interface changes, behaviour patterns,
   regression checklist
+- `docs/standards/definition-of-done.md` — What every task meets before it is done; leftovers become issues
 
 ## Core Principle (Non-Negotiable)
 

@@ -78,19 +78,9 @@ create, their CMake and host test registration, and the wiring in `main.cpp` and
 
 ### Running Tests Before Opening a PR
 
-```bash
-# Host tests (no hardware needed — run these always)
-./scripts/run_all_tests.sh --host
-
-# Formatting of every tracked C and C++ file, lint of shell and Python, agent doc references, skill links
-./scripts/check_format.sh
-./scripts/lint.sh
-./scripts/check_agent_docs.py
-./scripts/check_skill_links.py
-
-# All tests (requires hardware)
-./scripts/run_all_tests.sh --all
-```
+Every pull request meets the definition of done in `docs/standards/definition-of-done.md`: the checks to
+run, with the command for each, and an issue for anything left unfinished. The pull request template has a
+section for the checks run and one for those issues.
 
 ### Pull Request Checks
 
