@@ -17,15 +17,16 @@ so, so the skill also finishes a setup that stopped halfway.
 
 ## Host check
 
-Run `./scripts/check_host.py`. It changes nothing. Exit 0: go on. Exit 1: take the missing tools one at a time.
-Name the tool and the README section the check gives for it, offer that section's install commands, run them
-only on a yes, and run the check again. Commands that need `sudo`, a password or an installer window are the
-user's to run: hand them over and wait. On native Windows the check points to WSL2: the setup goes on from a
-WSL2 shell, so stop until the user is in one.
+Run `./scripts/check_host.py`. It changes nothing. Exit 0: go on. Exit 1: take its `missing:` lines one at a
+time. Each ends with the README section that installs the item: offer that section's commands, run them only on
+a yes, and run the check again. Commands that need `sudo`, a password or an installer window are the user's to
+run: hand them over and wait. The USB serial driver line may not apply (the check says when): the user decides.
+On Windows without WSL the check points to the README's WSL route: the setup goes on from a WSL 2 shell, so
+stop until the user is in one. Exit 2: report its message and stop.
 
 The host gets only what the check names. ESP-IDF, the compilers, clang-format and QEMU come with the dev image.
 
-Done when the check exits 0.
+Done when the check exits 0, or every line still missing is one the user chose to skip.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 ## Template examples
