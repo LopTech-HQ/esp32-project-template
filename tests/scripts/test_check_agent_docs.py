@@ -1,4 +1,4 @@
-"""Tests for scripts/check_agent_docs.py (dead paths and slash commands in the agent docs).
+"""Tests for scripts/check_agent_docs.py (dead references in the agent docs).
 
 Each test builds a small git repository with a copy of the checker and the given files, runs the checker there
 the way CI does, and reads its exit code and report.

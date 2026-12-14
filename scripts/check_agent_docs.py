@@ -89,15 +89,27 @@ def doc_files():
     return seen
 
 
-def references(text):
-    """Yield (line number, reference, is_link) for code spans and link targets outside fenced blocks."""
+def unfenced_lines(text):
+    """Yield (line number, line) for the lines outside fenced code blocks."""
     in_fence = False
     for number, line in enumerate(text.splitlines(), start=1):
         if FENCE.match(line):
             in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
+        elif not in_fence:
+            yield number, line
+
+
+def repo_path(doc, path):
+    """Return path, relative to the doc's folder, as a repo path, or None when it points outside the repo."""
+    resolved = (doc.parent / path).resolve()
+    if not resolved.is_relative_to(ROOT):
+        return None
+    return str(resolved.relative_to(ROOT))
+
+
+def references(text):
+    """Yield (line number, reference, is_link) for code spans and link targets outside fenced blocks."""
+    for number, line in unfenced_lines(text):
         for match in CODE_SPAN.finditer(line):
             yield number, match.group(1).strip(), False
         for match in LINK.finditer(line):
@@ -108,25 +120,18 @@ def references(text):
 
 def imports(text):
     """Yield (line number, path) for Claude Code import lines outside fenced blocks."""
-    in_fence = False
-    for number, line in enumerate(text.splitlines(), start=1):
-        if FENCE.match(line):
-            in_fence = not in_fence
-            continue
+    for number, line in unfenced_lines(text):
         match = IMPORT.match(line.strip())
-        if match and not in_fence:
+        if match:
             yield number, match.group(1)
 
 
-def check_import(path, doc, files, dirs):
-    """Return an error message, or None when the imported file is in the repo or outside it (@~/...)."""
+def check_import(path, doc, files):
+    """Return an error message, or None when the imported file is tracked or outside the repo (@~/...)."""
     if path.startswith("~"):
         return None
-    resolved = (doc.parent / path).resolve()
-    if not resolved.is_relative_to(ROOT):
-        return None
-    rel = str(resolved.relative_to(ROOT))
-    if rel in files or rel in dirs:
+    rel = repo_path(doc, path)
+    if rel is None or rel in files:
         return None
     return f"import @{path}: not in the repo"
 
@@ -149,10 +154,9 @@ def check_reference(ref, is_link, doc, files, dirs, top_level):
         path = path[2:]
     elif is_link:
         # A markdown link is relative to the doc's own folder.
-        resolved = (doc.parent / path).resolve()
-        if not resolved.is_relative_to(ROOT):
+        path = repo_path(doc, path)
+        if path is None:
             return None
-        path = str(resolved.relative_to(ROOT))
     path = path.rstrip("/")
     if "/" not in path or path.split("/")[0] not in top_level:
         return None
@@ -176,7 +180,7 @@ def main():
             if problem:
                 errors.append(f"{rel}:{number}: {problem}")
         for number, path in imports(text):
-            problem = check_import(path, doc, files, dirs)
+            problem = check_import(path, doc, files)
             if problem:
                 errors.append(f"{rel}:{number}: {problem}")
     for error in errors:

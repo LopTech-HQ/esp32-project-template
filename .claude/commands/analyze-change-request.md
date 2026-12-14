@@ -39,6 +39,8 @@ test file
 **Composition root impact** — new wiring needed?
 **New files needed** — be conservative (most changes = zero new files)
 **Suggested pattern** — guard / observer / feature flag / plain modification
+**Requirements update** — the sections of `docs/requirements.md` that change
+**Out of scope** — what is NOT changing, to prevent scope creep
 **Acceptance criteria** — Given/When/Then per scenario
 
 ## Confirmation

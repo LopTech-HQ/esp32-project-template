@@ -7,14 +7,14 @@ instructions, follow the same rules and use the same skills.
     `CLAUDE.md` imports it with an `@AGENTS.md` line and adds only what applies to Claude Code alone: the
     format hook and the plugin that brings the engineering skills.
 -   **Rules**: the standards live in `docs/standards/`. They used to sit in a `skills` folder, but they are
-    rules, not skills. They are the only home of the rules: instructions and skills point there and never
-    repeat them.
+    rules, not skills. They are the only home of the rules for skills: a skill points there and never
+    repeats them. `AGENTS.md` keeps the short list of rules every agent must see before it reads further.
 -   **Skills**: each skill lives once in `.agents/skills/<name>/`, where Codex looks, and `.claude/skills/`
-    holds one symlink per skill for Claude Code. One symlink per skill, because Claude Code documents a
+    holds one symlink per skill for Claude Code (#60). One symlink per skill, because Claude Code documents a
     symlinked skill folder but not a symlinked `skills` folder.
 -   **Workflow**: work runs through Matt Pocock's engineering skills. A new project goes through `/wayfinder`,
-    `/to-spec` and `/to-tickets`; a change goes through grilling, an issue, `/triage` and `/implement`, built
-    with `/tdd` and checked with `/code-review`.
+    `/to-spec`, `/to-tickets` and `/implement-spec`; a change goes through grilling, an issue, `/triage` and
+    `/implement`, built with `/tdd` and checked with `/code-review`.
 -   **Change IDs**: a change is named by its issue ID in the project's own tracker, whatever the tracker: a
     GitHub `#N`, or a Linear or Plane key. The template's own change-request numbers are gone; the issue and
     its triage brief or spec carry what the impact report and the delta document used to.
