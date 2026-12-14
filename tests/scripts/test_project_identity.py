@@ -1,7 +1,8 @@
 """Tests for scripts/project_identity.py (sets the project's name, starting version and code owners).
 
 Each test writes the identity files, as the template ships them, into a temporary folder and runs the script
-there. No test touches this checkout's own files.
+there. No test writes to this checkout's own files; one reads them, to check that the script still finds
+every field in them.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -196,7 +197,8 @@ class SecondRunTests(IdentityTestCase):
         self.assertIn("project(smart_plug)", err)
 
     def test_a_run_after_a_partial_one_sets_the_rest(self):
-        files = dict(TEMPLATE_FILES, **{"README.md": TEMPLATE_FILES["README.md"].replace("# Project", "# smart_plug")})
+        readme = TEMPLATE_FILES["README.md"].replace("# Project", "# smart_plug")
+        files = dict(TEMPLATE_FILES, **{"README.md": readme})
         root = self.make_project(files)
 
         code, out, err = self.run_script(root, "set", "smart_plug")
@@ -206,7 +208,8 @@ class SecondRunTests(IdentityTestCase):
         self.assertIn("project(smart_plug)", self.read(root, "CMakeLists.txt"))
 
     def test_one_field_with_another_value_refuses_the_whole_run(self):
-        files = dict(TEMPLATE_FILES, **{"README.md": TEMPLATE_FILES["README.md"].replace("# Project", "# Garden")})
+        readme = TEMPLATE_FILES["README.md"].replace("# Project", "# Garden")
+        files = dict(TEMPLATE_FILES, **{"README.md": readme})
         root = self.make_project(files)
         before = self.snapshot(root)
 
@@ -245,6 +248,42 @@ class SecondRunTests(IdentityTestCase):
             "\n"
             "## [0.1.0] - 2026-12-01\n"))
 
+    def test_an_empty_added_heading_takes_the_entry(self):
+        changelog = TEMPLATE_FILES["CHANGELOG.md"] + "\n### Added\n\n### Fixed\n"
+        root = self.make_project(dict(TEMPLATE_FILES, **{"CHANGELOG.md": changelog}))
+
+        code, _, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(root, "CHANGELOG.md"), CHANGELOG_INTRO + (
+            "## [Unreleased]\n"
+            "\n"
+            "### Added\n"
+            "\n"
+            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+            "\n"
+            "### Fixed\n"))
+
+    def test_an_unreleased_heading_spelled_another_way_takes_the_entry(self):
+        # The release check reads "## [ unreleased ]" as [Unreleased] too.
+        changelog = TEMPLATE_FILES["CHANGELOG.md"].replace("## [Unreleased]", "## [ unreleased ]")
+        root = self.make_project(dict(TEMPLATE_FILES, **{"CHANGELOG.md": changelog}))
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(self.read(root, "CHANGELOG.md").endswith(
+            "## [ unreleased ]\n\n### Added\n\n"
+            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"))
+
+    def test_a_readme_that_is_only_its_title_takes_the_name(self):
+        root = self.make_project(dict(TEMPLATE_FILES, **{"README.md": "# Project"}))
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.read(root, "README.md"), "# smart_plug")
+
     def test_a_run_without_a_start_version_leaves_version_txt_as_it_is(self):
         root = self.make_project()
         self.assertEqual(self.run_script(root, "set", "smart_plug", "--start-version", "0.3.0")[0], 0)
@@ -253,6 +292,39 @@ class SecondRunTests(IdentityTestCase):
 
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.read(root, "version.txt"), "0.3.0\n")
+
+    def test_the_same_owners_in_another_order_or_case_count_as_already_set(self):
+        root = self.make_project()
+        first = self.run_script(root, "set", "smart_plug", "--owner", "alice", "--owner", "bob")
+        self.assertEqual(first[0], 0)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "Bob", "--owner", "alice")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Already set: .github/CODEOWNERS", out)
+
+    def test_folder_rules_added_to_codeowners_keep_it_set(self):
+        # The file invites them: a folder gets its own owners from a line below the * rule.
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "alice")[0], 0)
+        path = root / ".github/CODEOWNERS"
+        path.write_text(path.read_text(encoding="utf-8") + "/components/ @bob\n", encoding="utf-8")
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "alice")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_codeowners_with_other_owners_of_everything_refuses_the_run(self):
+        root = self.make_project(dict(TEMPLATE_FILES, **{".github/CODEOWNERS": "/docs/ @carol\n* @dave\n"}))
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "alice")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(".github/CODEOWNERS holds * @dave, not * @alice", err)
+        self.assertEqual(self.snapshot(root), before)
 
     def test_a_run_without_owners_leaves_codeowners_as_it_is(self):
         root = self.make_project()
@@ -270,7 +342,8 @@ class NotATemplateCopyTests(IdentityTestCase):
         root = self.make_project(files)
         before = self.snapshot(root)
 
-        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0", "--owner", "alice")
+        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0",
+                                         "--owner", "alice")
 
         self.assertEqual(code, 2, out + err)
         self.assertIn(message, err)
@@ -422,6 +495,19 @@ class SetTests(IdentityTestCase):
         codeowners = self.read(root, ".github/CODEOWNERS")
         rules = [line for line in codeowners.splitlines() if line and not line.startswith("#")]
         self.assertEqual(rules, ["* @alice @Example-Org/firmware-team"])
+
+    def test_owners_count_once_whatever_their_case(self):
+        # GitHub handles ignore case: @Alice and @alice are one user.
+        root = self.make_project()
+
+        code, _, err = self.run_script(root, "set", "smart_plug", "--owner", "alice", "--owner", "Alice",
+                                       "--owner", "@example-org/Firmware-Team",
+                                       "--owner", "@Example-Org/firmware-team")
+
+        self.assertEqual(code, 0, err)
+        rules = [line for line in self.read(root, ".github/CODEOWNERS").splitlines()
+                 if line and not line.startswith("#")]
+        self.assertEqual(rules, ["* @alice @example-org/Firmware-Team"])
 
     def test_writes_no_codeowners_without_handles(self):
         root = self.make_project()

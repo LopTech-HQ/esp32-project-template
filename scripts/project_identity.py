@@ -12,12 +12,15 @@ values and passes them to this script, which asks nothing.
                  CHANGELOG.md           an empty [Unreleased] gets an Added entry that names the project
                  version.txt            0.0.0                   becomes --start-version, if one is given
                  .github/CODEOWNERS     written with one rule, `* <every --owner>`, if any is given
-               It prints one line per field: "Set:", "Already set:", or with --dry-run "Would set:", and
-               then writes nothing. Every field is read before anything is written. A field that already
-               holds the value asked for is left as it is, so a second run with the same values changes
-               nothing. A field that holds a third value, neither the placeholder nor the one asked for,
-               refuses the whole run: nothing is written and each such field is named. The identity is set
-               once, on a fresh copy; renaming a project later is a change of its own.
+               It prints one line per field: "Set:" or "Already set:". With --dry-run it prints "Would set:"
+               instead of "Set:" and writes nothing.
+
+Every field is read, and every new file worked out, before anything is written. A field that already holds
+the value asked for is left as it is, so a second run with the same values changes nothing. A field that holds
+a third value, neither the placeholder nor the one asked for, refuses the whole run: nothing is written and
+each such field is named. The identity is set once, on a fresh copy; renaming a project later is a change of
+its own. For CODEOWNERS the value is the set of owners of the `*` rule, in any order or case, so rules added
+below it for single folders keep it set.
 
 The name becomes the CMake project, the firmware's file names (<name>.elf, <name>.bin), the release ZIP's name
 (<name>_<version>.zip) and the app description in the image, where ESP-IDF keeps 31 characters. So it is 1 to
@@ -26,11 +29,11 @@ all take it as it is.
 
 --start-version follows the release check's rule (scripts/check_release_version.py): MAJOR.MINOR.PATCH or
 MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters. version.txt holds the newest released version, so the
-template's 0.0.0 means nothing is released yet (docs/release_process.md, "Versions and changelog"); without
---start-version, version.txt is left as it is.
+template's 0.0.0 means nothing is released yet (docs/release_process.md, "Versions and changelog"). Without
+--start-version, version.txt is left as it is; after a release, a second run must leave the option out.
 
---owner, repeated, takes GitHub users (alice or @alice) and teams (@org/team). With none, no CODEOWNERS is
-written: a project with one developer has nobody else to review its pull requests.
+--owner, repeated, takes GitHub users (alice or @alice) and teams (@org/team), each once whatever its case.
+With none, no CODEOWNERS is written: a project with one developer has nobody else to review its pull requests.
 
 Exit code: 0 when the identity is set or already set, 1 when a field already holds another value, 2 on a
 usage error or when a file or a placeholder line is missing.
@@ -61,7 +64,31 @@ class RefusedError(Exception):
     """The identity is already set to other values."""
 
 
-class CmakeName:
+class Field:
+    """One placeholder of the identity: its file, how to read the value there, and how to write a new one."""
+
+    path = ""
+    placeholder = ""
+    argument = "name"  # the `set` argument that gives the value
+    optional = False  # True: a missing file reads as the placeholder, not as a setup error
+
+    def read(self, text):
+        """The value the file's text holds."""
+        raise NotImplementedError
+
+    def write(self, text, wanted):
+        """The file's text with the value set to wanted."""
+        raise NotImplementedError
+
+    def expected(self, wanted):
+        """The value read() returns once wanted is written."""
+        return wanted
+
+    def describe(self, value):
+        return value
+
+
+class CmakeName(Field):
     path = "CMakeLists.txt"
     placeholder = "Project"
     _LINE = re.compile(r"^project\(([^)\s]*)\)[ \t]*$", re.MULTILINE)
@@ -72,17 +99,14 @@ class CmakeName:
             raise SetupError(f"{self.path} has {len(found)} project(<name>) lines; the template has one.")
         return found[0]
 
-    def value(self, name):
-        return name
-
-    def write(self, text, name):
-        return self._LINE.sub(f"project({name})", text, count=1)
+    def write(self, text, wanted):
+        return self._LINE.sub(f"project({wanted})", text, count=1)
 
     def describe(self, value):
         return f"project({value})"
 
 
-class ReadmeTitle:
+class ReadmeTitle(Field):
     path = "README.md"
     placeholder = "Project"
 
@@ -92,11 +116,9 @@ class ReadmeTitle:
             raise SetupError(f"{self.path} does not start with a '# <title>' line.")
         return first[2:]
 
-    def value(self, name):
-        return name
-
-    def write(self, text, name):
-        return f"# {name}\n" + text.split("\n", 1)[1]
+    def write(self, text, wanted):
+        _, newline, rest = text.partition("\n")
+        return f"# {wanted}{newline}{rest}"
 
     def describe(self, value):
         return f"# {value}"
@@ -114,7 +136,7 @@ def align_table(lines):
     return out
 
 
-class RequirementsProject:
+class RequirementsProject(Field):
     path = "docs/requirements.md"
     placeholder = "<project name>"
     _ROW = re.compile(r"^\|\s*Project\s*\|\s*`([^`]*)`\s*\|\s*$")
@@ -122,21 +144,18 @@ class RequirementsProject:
     def _row(self, lines):
         rows = [index for index, line in enumerate(lines) if self._ROW.match(line)]
         if len(rows) != 1:
-            raise SetupError(f"{self.path} has {len(rows)} '| Project | `<name>` |' header rows; the template "
-                             "has one.")
+            raise SetupError(f"{self.path} has {len(rows)} '| Project | `<name>` |' header rows; the "
+                             "template has one.")
         return rows[0]
 
     def read(self, text):
         lines = text.split("\n")
         return self._ROW.match(lines[self._row(lines)]).group(1)
 
-    def value(self, name):
-        return name
-
-    def write(self, text, name):
+    def write(self, text, wanted):
         lines = text.split("\n")
         row = self._row(lines)
-        lines[row] = f"| Project | `{name}` |"
+        lines[row] = f"| Project | `{wanted}` |"
         start = row
         while start > 0 and lines[start - 1].startswith("|"):
             start -= 1
@@ -150,13 +169,18 @@ class RequirementsProject:
         return f"Project `{value}`"
 
 
-class ChangelogEntry:
+class ChangelogEntry(Field):
     path = "CHANGELOG.md"
-    placeholder = ""  # an empty [Unreleased], read by the release check's own rule
+    placeholder = ""  # an empty [Unreleased], by the release check's own rule
     OTHER_ENTRIES = "[Unreleased] with entries of its own"
     _ENTRY = "- `{}`, a firmware project made from the ESP32 project template."
     _FOUND = re.compile("^" + re.escape(_ENTRY).replace(r"\{\}", "([^`]*)") + "$", re.MULTILINE)
-    _UNRELEASED = re.compile(r"^## \[unreleased\]", re.IGNORECASE)
+
+    @staticmethod
+    def _heading(line):
+        """The name of a '## [<name>]' heading, as the release check reads it, or None."""
+        match = check_release_version.HEADING_RE.match(line)
+        return match.group(1).strip().lower() if match else None
 
     def read(self, text):
         found = self._FOUND.search(text)
@@ -165,19 +189,24 @@ class ChangelogEntry:
         unreleased, _ = check_release_version.parse_changelog(text)
         if unreleased is None:
             raise SetupError(f"{self.path} has no '## [Unreleased]' section.")
-        return self.OTHER_ENTRIES if check_release_version.unreleased_content(unreleased) else self.placeholder
+        if check_release_version.unreleased_content(unreleased):
+            return self.OTHER_ENTRIES
+        return self.placeholder
 
-    def value(self, name):
-        return name
-
-    def write(self, text, name):
+    def write(self, text, wanted):
         lines = text.split("\n")
-        heading = next(index for index, line in enumerate(lines) if self._UNRELEASED.match(line))
-        added = ["", "### Added", "", self._ENTRY.format(name)]
-        after = heading + 1 + len(added)
-        lines[heading + 1:heading + 1] = added
-        if after < len(lines) and lines[after].strip():
-            lines.insert(after, "")
+        start = next(index for index, line in enumerate(lines) if self._heading(line) == "unreleased")
+        end = next((index for index in range(start + 1, len(lines)) if self._heading(lines[index])),
+                   len(lines))
+        added = next((index for index in range(start + 1, end) if lines[index].strip() == "### Added"), None)
+        if added is None:
+            after, insert = start, ["", "### Added", "", self._ENTRY.format(wanted)]
+        else:
+            after, insert = added, ["", self._ENTRY.format(wanted)]
+        lines[after + 1:after + 1] = insert
+        following = after + 1 + len(insert)
+        if following < len(lines) and lines[following].strip():
+            lines.insert(following, "")
         return "\n".join(lines)
 
     def describe(self, value):
@@ -188,52 +217,62 @@ class ChangelogEntry:
         return f"the entry for `{value}`"
 
 
-class VersionFile:
+class VersionFile(Field):
     path = "version.txt"
     placeholder = "0.0.0"
+    argument = "start_version"
 
     def read(self, text):
         return text.strip()
 
-    def value(self, version):
-        return version
-
-    def write(self, text, version):
-        return f"{version}\n"
+    def write(self, text, wanted):
+        return f"{wanted}\n"
 
     def describe(self, value):
         return value or "nothing"
 
 
-class CodeOwners:
+class CodeOwners(Field):
+    """The owners of the `*` rule, as a sorted tuple of lower-case handles. GitHub ignores the case."""
+
     path = ".github/CODEOWNERS"
-    placeholder = ""  # no file
+    placeholder = ()  # no file
+    argument = "owner"
+    optional = True
+    NO_RULE = "a file without a '*' rule"
 
     def read(self, text):
-        return text
+        rules = [line.split() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+        everything = [rule[1:] for rule in rules if rule[0] == "*"]
+        # The last rule that matches a path wins.
+        return tuple(sorted(owner.lower() for owner in everything[-1])) if everything else self.NO_RULE
 
-    def value(self, handles):
-        return self.write("", handles)
-
-    def write(self, text, handles):
+    def write(self, text, wanted):
         return ("# Code owners: GitHub asks them to review every pull request.\n"
-                "# The last line that matches a path wins, so a folder gets its own owners from a line below\n"
-                "# this one, such as: /components/ @<handle>\n"
-                f"* {' '.join(handles)}\n")
+                "# The last line that matches a path wins, so a folder gets its own owners from a line\n"
+                "# below this one, such as: /components/ @<handle>\n"
+                f"* {' '.join(wanted)}\n")
+
+    def expected(self, wanted):
+        return tuple(sorted(owner.lower() for owner in wanted))
 
     def describe(self, value):
         if value == self.placeholder:
             return "no file"
-        rules = [line.strip() for line in value.splitlines() if line.strip() and not line.startswith("#")]
-        return "; ".join(rules) or "no rules"
+        if value == self.NO_RULE:
+            return value
+        return "* " + " ".join(value)
+
+
+FIELDS = (CmakeName(), ReadmeTitle(), RequirementsProject(), ChangelogEntry(), VersionFile(), CodeOwners())
 
 
 def check_name(name):
     if not NAME.fullmatch(name):
         raise SetupError(f"{name!r} cannot be the project name. Use 1 to 31 letters, digits, '_' and '-', "
-                         "starting with a letter or a digit: the name becomes the CMake project, the firmware's "
-                         "file names (<name>.bin) and the release ZIP's, and ESP-IDF keeps 31 characters of it "
-                         "in the image.")
+                         "starting with a letter or a digit: the name becomes the CMake project, the "
+                         "firmware's file names (<name>.bin) and the release ZIP's, and ESP-IDF keeps 31 "
+                         "characters of it in the image.")
 
 
 def check_version(version):
@@ -245,37 +284,38 @@ def check_version(version):
 
 
 def owner_handles(handles):
-    """The handles with one leading @ each, every handle once, in the order given."""
+    """The handles with one leading @ each, every handle once whatever its case, in the order given."""
     out = []
     for handle in handles:
         handle = "@" + handle.removeprefix("@")
         if not HANDLE.fullmatch(handle):
-            raise SetupError(f"{handle.removeprefix('@')!r} is not a GitHub handle. Use a user name (alice or "
-                             "@alice) or a team (@org/team).")
-        if handle not in out:
+            raise SetupError(f"{handle.removeprefix('@')!r} is not a GitHub handle. Use a user name (alice "
+                             "or @alice) or a team (@org/team).")
+        if handle.lower() not in (seen.lower() for seen in out):
             out.append(handle)
     return out
 
 
 def read_file(root, field):
-    """The field's file, or None when it is missing: then only CODEOWNERS is fine."""
+    """The field's file, or None when an optional file is missing."""
     path = root / field.path
     if path.is_file():
         return path.read_text(encoding="utf-8")
-    if isinstance(field, CodeOwners):
+    if field.optional:
         return None
     raise SetupError(f"{field.path} not found in {root}. Run this in a project made from the template.")
 
 
-FIELDS = (CmakeName(), ReadmeTitle(), RequirementsProject(), ChangelogEntry(), VersionFile(), CodeOwners())
+def current(field, text):
+    """The value the field holds now: its placeholder when an optional file is missing."""
+    return field.placeholder if text is None else field.read(text)
 
 
 def cmd_show(root, args):
     for field in FIELDS:
-        text = read_file(root, field)
-        current = field.placeholder if text is None else field.read(text)
-        mark = " (placeholder)" if current == field.placeholder else ""
-        print(f"{field.path}: {field.describe(current)}{mark}")
+        value = current(field, read_file(root, field))
+        mark = " (placeholder)" if value == field.placeholder else ""
+        print(f"{field.path}: {field.describe(value)}{mark}")
     return 0
 
 
@@ -283,25 +323,21 @@ def cmd_set(root, args):
     check_name(args.name)
     if args.start_version is not None:
         check_version(args.start_version)
-    owners = owner_handles(args.owner)
-    wanted = [(CmakeName(), args.name), (ReadmeTitle(), args.name), (RequirementsProject(), args.name),
-              (ChangelogEntry(), args.name)]
-    if args.start_version is not None:
-        wanted.append((VersionFile(), args.start_version))
-    if owners:
-        wanted.append((CodeOwners(), owners))
+    answers = {"name": args.name, "start_version": args.start_version, "owner": owner_handles(args.owner)}
 
-    plan, conflicts = [], []
-    for field, wish in wanted:
+    changes, unchanged, conflicts = [], [], []
+    for field in FIELDS:
+        wanted = answers[field.argument]
+        if not wanted:
+            continue  # an option not given: the field stays as it is
         text = read_file(root, field)
-        current = field.placeholder if text is None else field.read(text)
-        target = field.value(wish)
-        if current == target:
-            plan.append((field, None, wish))
-        elif current == field.placeholder:
-            plan.append((field, text or "", wish))
+        now, target = current(field, text), field.expected(wanted)
+        if now == target:
+            unchanged.append(field)
+        elif now == field.placeholder:
+            changes.append((field, field.write(text or "", wanted), target))
         else:
-            conflicts.append(f"  {field.path} holds {field.describe(current)}, not {field.describe(target)}")
+            conflicts.append(f"  {field.path} holds {field.describe(now)}, not {field.describe(target)}")
     if conflicts:
         raise RefusedError("The project identity is already set to other values, so nothing was changed:\n"
                            + "\n".join(conflicts) + "\n"
@@ -309,17 +345,14 @@ def cmd_set(root, args):
                            "setup is committed, restore these files (git checkout -- <file>) and run this "
                            "again.")
 
-    for field, text, wish in plan:
-        shown = f"{field.path}: {field.describe(field.value(wish))}"
-        if text is None:
-            print(f"Already set: {shown}")
-        elif args.dry_run:
-            print(f"Would set: {shown}")
-        else:
+    for field in unchanged:
+        print(f"Already set: {field.path}: {field.describe(field.expected(answers[field.argument]))}")
+    for field, new_text, target in changes:
+        if not args.dry_run:
             path = root / field.path
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(field.write(text, wish), encoding="utf-8")
-            print(f"Set: {shown}")
+            path.write_text(new_text, encoding="utf-8")
+        print(f"{'Would set' if args.dry_run else 'Set'}: {field.path}: {field.describe(target)}")
     return 0
 
 
@@ -330,17 +363,17 @@ def main(argv=None):
     repo.add_argument("--repo", default=str(ROOT), metavar="<folder>",
                       help="the checkout to work on (default: the one this script is in)")
     commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+    commands.add_parser("show", parents=[repo], help="print the identity, marking each placeholder",
+                        epilog="Full description: the comment at the top of this file.")
     set_parser = commands.add_parser("set", parents=[repo], help="set the identity",
                                      epilog="Full description: the comment at the top of this file.")
     set_parser.add_argument("name", help="the project name: 1 to 31 letters, digits, '_' and '-'")
     set_parser.add_argument("--start-version", metavar="<version>",
-                            help="the version for version.txt (default: leave it; the template's 0.0.0 means "
-                                 "nothing is released yet)")
+                            help="the version for version.txt (default: leave it; the template's 0.0.0 "
+                                 "means nothing is released yet)")
     set_parser.add_argument("--owner", action="append", default=[], metavar="<handle>",
                             help="a GitHub user or @org/team for CODEOWNERS; repeat for more")
     set_parser.add_argument("--dry-run", action="store_true", help="print what would change, change nothing")
-    commands.add_parser("show", parents=[repo], help="print the identity, marking each placeholder",
-                        epilog="Full description: the comment at the top of this file.")
     args = parser.parse_args(argv)
     try:
         return {"set": cmd_set, "show": cmd_show}[args.command](Path(args.repo), args)
