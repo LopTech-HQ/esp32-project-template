@@ -31,6 +31,7 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 | Format check passes                                       | `./scripts/check_format.sh`                                     | Always                            |
 | Lint passes                                               | `./scripts/lint.sh`                                             | Always                            |
 | Agent doc check passes                                    | `./scripts/check_agent_docs.py`                                 | Always                            |
+| Skill link check passes                                   | `./scripts/check_skill_links.py`                                | Always                            |
 | Every pull request check passes                           | `gh pr checks <number>`                                         | Always, once the PR is open       |
 | The PR description lists every command run and its result | `gh pr view <number>`                                           | Always, once the PR is open       |
 
