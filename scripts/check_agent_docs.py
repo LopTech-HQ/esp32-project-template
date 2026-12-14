@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Check that the paths and slash commands the agent docs reference exist.
 
-Agent docs: AGENTS.md, CLAUDE.md, .claude/commands/*.md, docs/standards/*.md, docs/agents/*.md,
-docs/agent-usage-guide.md. In each, every inline code span and markdown link target is read:
+Agent docs: AGENTS.md, CLAUDE.md, .claude/commands/*.md, the skill files (.agents/skills/**/*.md),
+docs/standards/*.md, docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and markdown link target is read:
 
 - A repo path (starts with a top-level folder of the repo, such as scripts/ or docs/) must exist, as a tracked
   file or folder, or be git-ignored (a generated path such as build/sdkconfig).
-- A slash command (`/name`) must have .claude/commands/<name>.md, unless it comes from a plugin
-  (EXTERNAL_COMMANDS).
+- A slash command (`/name`) must have a skill, .agents/skills/<name>/SKILL.md, or a command,
+  .claude/commands/<name>.md, unless it comes from a plugin (EXTERNAL_COMMANDS).
 
 A Claude Code import line (`@AGENTS.md` alone on a line, as in CLAUDE.md) must name a tracked file, relative
 to the doc's folder: a dead import would drop every rule in it without a word.
@@ -28,12 +28,13 @@ DOC_GLOBS = [
     "AGENTS.md",
     "CLAUDE.md",
     ".claude/commands/*.md",
+    ".agents/skills/**/*.md",
     "docs/standards/*.md",
     "docs/agents/*.md",
     "docs/agent-usage-guide.md",
 ]
 
-# Slash commands that come from plugins, not from .claude/commands/.
+# Slash commands that come from plugins, not from this repo's skills.
 EXTERNAL_COMMANDS = {
     "domain-modeling",
     "grill-with-docs",
@@ -147,7 +148,9 @@ def check_reference(ref, is_link, doc, files, dirs, top_level):
         name = command.group(1)
         if name in EXTERNAL_COMMANDS | EXAMPLE_COMMANDS or f".claude/commands/{name}.md" in files:
             return None
-        return f"slash command /{name}: no .claude/commands/{name}.md"
+        if f".agents/skills/{name}/SKILL.md" in files:
+            return None
+        return f"slash command /{name}: no skill .agents/skills/{name}/"
 
     path = word.strip("\"'").rstrip(".,:;)")
     if path.startswith("./"):
