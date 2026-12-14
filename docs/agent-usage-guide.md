@@ -62,19 +62,17 @@ Signing key master copy: team password manager
 ### 2. Chart the requirements: `/wayfinder`
 
 Start `/wayfinder` with a few lines on what the device should do. It grills you to name the destination,
-then charts the way as a map of decision tickets on the tracker. For a new project:
+then charts the way as a map of decision tickets on the tracker. Work through the map one ticket per session:
+`/wayfinder` with the map's issue number.
 
-- The destination is a filled `docs/requirements.md`, plus the tickets that build it.
-- The map's Notes point to `docs/standards/new-project.md`: the firmware checklist, the schematic and
-  datasheets to ask for, and the rule that every datasheet fact is cited by page.
-
-Then work through the map one ticket per session: `/wayfinder` with the map's issue number.
+The destination, the line for the map's Notes, the firmware checklist, the schematic and datasheets to ask
+for, and the rule for datasheet facts are in `docs/standards/new-project.md`.
 
 ### 3. Build it: `/to-spec`, `/to-tickets`, `/implement-spec`
 
-When no ticket is left on the map, `/to-spec` writes the spec from its decisions and `/to-tickets` cuts the
-spec into build tickets with their blocking edges. `/implement-spec` builds them on one branch: each ticket
-test-first with `/tdd`, and reviewed before it is merged.
+When no ticket is left on the map, `/to-spec` writes the spec, `/to-tickets` cuts it into build tickets and
+`/implement-spec` builds them, each test-first with `/tdd`, then reviews the branch
+(`docs/standards/new-project.md`, "The Flow").
 
 ---
 
@@ -86,9 +84,9 @@ test-first with `/tdd`, and reviewed before it is merged.
    `needs-triage`.
 3. **`/triage`** checks the issue, asks what is missing and writes the agent brief, then labels it
    `ready-for-agent` (`docs/agents/triage-labels.md`).
-4. **`/implement`** with the issue. The agent reads `docs/standards/change-management.md` first, builds the
-   change test-first with `/tdd`, then reviews it with `/mattpocock-skills:code-review`. The work is done
-   when it meets `docs/standards/definition-of-done.md`.
+4. **`/implement`** with the issue. The agent reads `docs/standards/change-management.md` first and builds
+   the change test-first with `/tdd`. Review it with `/mattpocock-skills:code-review` before the pull
+   request. The work is done when it meets `docs/standards/definition-of-done.md`.
 
 Smaller asks need no skill. For a new module, the agent follows `docs/standards/architecture-patterns.md`,
 "Adding a Module"; for missing tests, `docs/standards/testing-strategy.md`, "Choosing a Test Tier".
@@ -113,7 +111,7 @@ below).
 
 `/mattpocock-skills:code-review` reviews the changes since the branch the work started from, usually `main`.
 It checks them against the rules in `docs/standards/` and against the issue they came from, in two passes, and
-reports both side by side. `/implement` runs it on its own; run it yourself on any branch or pull request.
+reports both side by side. Run it on any branch or pull request when the work is done.
 
 ---
 

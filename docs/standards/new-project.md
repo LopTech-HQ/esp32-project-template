@@ -11,9 +11,10 @@ first ticket. `/new-project` sets up the copy of the template; this checklist is
 2. `/wayfinder` charts the requirements as a map of decision tickets on the tracker. The map's destination is
    a filled `docs/requirements.md`, plus the tickets that build it. Its Notes point to this file, so every
    session on the map works through the checklist and the datasheet rule below.
-3. When the way is clear, `/to-spec` writes the spec from the map's decisions, `/to-tickets` cuts it into
-   build tickets with their blocking edges, and `/implement-spec` builds them, each ticket test-first and
-   reviewed before it is merged (`docs/standards/definition-of-done.md`).
+3. When no ticket is left on the map, `/to-spec`, in a session that has read the map, writes the spec from
+   its decisions. `/to-tickets` cuts the spec into build tickets with their blocking edges, and
+   `/implement-spec` builds them on one branch, each ticket test-first, then reviews the branch. Each ticket
+   meets `docs/standards/definition-of-done.md`.
 
 A line for the map's Notes:
 
@@ -43,8 +44,9 @@ question on the map, never a guess.
 States, behaviour, diagrams and components (sections 7 to 10) follow from these answers, through the map's
 tickets and the rules in `docs/standards/architecture-patterns.md`.
 
-`./scripts/board.py info` compares a board's chip, flash and PSRAM with the build, so the Flash and PSRAM
-answer can be checked on the first board that arrives.
+`./scripts/board.py info` compares a board's chip, flash size and in-package PSRAM with the build, so those
+answers can be checked on the first board that arrives. PSRAM on the board, outside the chip's package, it
+does not see.
 
 ---
 

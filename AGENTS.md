@@ -20,7 +20,8 @@ Before generating ANY code, read all documents in `docs/standards/`:
 - `docs/standards/change-management.md` — Minimal-change principle, interface changes, behaviour patterns,
   regression checklist
 - `docs/standards/definition-of-done.md` — What every task meets before it is done; leftovers become issues
-- `docs/standards/new-project.md` — Requirements checklist for a new project; datasheet facts cited by page
+- `docs/standards/new-project.md` — Requirements checklist for a new project; datasheet facts cited with page
+  and quote
 
 ## Core Principle (Non-Negotiable)
 
@@ -93,19 +94,19 @@ its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/sk
 
 The skills below `/new-project` come from Matt Pocock's skills plugin ("Agent skills" below).
 
-| Skill                            | Purpose                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------- |
+| Skill                            | Purpose                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
 | `/new-project`                   | Set up a copy of the template as a new project, from the host check to the first PR checks |
-| `/wayfinder`                     | Chart a new project's requirements as a map of decision tickets                             |
-| `/to-spec`                       | Write the spec from the map's decisions                                                     |
-| `/to-tickets`                    | Cut a spec into build tickets with their blocking edges                                     |
-| `/implement-spec`                | Build a spec's tickets on one branch, each test-first and reviewed                          |
-| `/grill-with-docs`               | Question a change until the plan holds; record new terms and decisions                      |
-| `/triage`                        | Check an issue, reproduce a bug, and write the agent brief                                  |
-| `/implement`                     | Build one issue test-first, then review it                                                  |
-| `/tdd`                           | Write a failing test first, then the code that passes it                                    |
-| `/diagnosing-bugs`               | Diagnosis loop for a hard bug or a performance regression                                   |
-| `/mattpocock-skills:code-review` | Review a branch against `docs/standards/` and the issue it came from                        |
+| `/wayfinder`                     | Chart a new project's requirements as a map of decision tickets                            |
+| `/to-spec`                       | Write the spec from the map's decisions                                                    |
+| `/to-tickets`                    | Cut a spec into build tickets with their blocking edges                                    |
+| `/implement-spec`                | Build a spec's tickets on one branch, each test-first, then review it                      |
+| `/grill-with-docs`               | Question a change until the plan holds; record new terms and decisions                     |
+| `/triage`                        | Check an issue, reproduce a bug, and write the agent brief                                 |
+| `/implement`                     | Build one issue test-first, then review it                                                 |
+| `/tdd`                           | Write a failing test first, then the code that passes it                                   |
+| `/diagnosing-bugs`               | Diagnosis loop for a hard bug or a performance regression                                  |
+| `/mattpocock-skills:code-review` | Review a branch against `docs/standards/` and the issue it came from                       |
 
 The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex. Start `/new-project` yourself
 when asked to set up the project; it asks before each change. `docs/agent-usage-guide.md` puts the skills in
@@ -124,8 +125,6 @@ For a change to an existing project, read `docs/standards/change-management.md` 
 These sections configure Matt Pocock's engineering skills
 ([mattpocock/skills](https://github.com/mattpocock/skills): `/triage`, `/grill-with-docs`, `/wayfinder` and
 the others). Without the skills installed they have no effect, and the rest of this file applies as usual.
-`.claude/settings.json` enables the plugin for Claude Code, and the README, "Using with Claude Code", gives
-the command that installs it.
 
 ### Issue tracker
 

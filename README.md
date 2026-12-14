@@ -342,7 +342,7 @@ Agents follow the rules in `docs/standards/`:
 | `docs/standards/security-and-release.md` | Secure boot, flash encryption, release process |
 | `docs/standards/change-management.md` | Minimal-change principle, interface changes, behaviour patterns, regression checklist |
 | `docs/standards/definition-of-done.md` | What every task meets before it is done; leftovers become issues |
-| `docs/standards/new-project.md` | Requirements checklist for a new project; datasheet facts cited by page |
+| `docs/standards/new-project.md` | Requirements checklist for a new project; datasheet facts cited with page and quote |
 
 ## Development Workflow
 
@@ -356,7 +356,7 @@ reads it through `.claude/skills/`. The other skills come from Matt Pocock's ski
 | `/wayfinder` | Chart a new project's requirements as a map of decision tickets |
 | `/to-spec` | Write the spec from the map's decisions |
 | `/to-tickets` | Cut a spec into build tickets with their blocking edges |
-| `/implement-spec` | Build a spec's tickets on one branch, each test-first and reviewed |
+| `/implement-spec` | Build a spec's tickets on one branch, each test-first, then review it |
 | `/grill-with-docs` | Question a change until the plan holds; record new terms and decisions |
 | `/triage` | Check an issue, reproduce a bug, and write the agent brief |
 | `/implement` | Build one issue test-first, then review it |
