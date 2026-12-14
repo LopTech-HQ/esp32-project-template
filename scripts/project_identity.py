@@ -26,7 +26,8 @@ all take it as it is.
 
 --start-version follows the release check's rule (scripts/check_release_version.py): MAJOR.MINOR.PATCH or
 MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters. version.txt holds the newest released version, so the
-default, 0.0.0, means nothing is released yet (docs/release_process.md, "Versions and changelog").
+template's 0.0.0 means nothing is released yet (docs/release_process.md, "Versions and changelog"); without
+--start-version, version.txt is left as it is.
 
 --owner, repeated, takes GitHub users (alice or @alice) and teams (@org/team). With none, no CODEOWNERS is
 written: a project with one developer has nobody else to review its pull requests.
@@ -280,10 +281,13 @@ def cmd_show(root, args):
 
 def cmd_set(root, args):
     check_name(args.name)
-    check_version(args.start_version)
+    if args.start_version is not None:
+        check_version(args.start_version)
     owners = owner_handles(args.owner)
     wanted = [(CmakeName(), args.name), (ReadmeTitle(), args.name), (RequirementsProject(), args.name),
-              (ChangelogEntry(), args.name), (VersionFile(), args.start_version)]
+              (ChangelogEntry(), args.name)]
+    if args.start_version is not None:
+        wanted.append((VersionFile(), args.start_version))
     if owners:
         wanted.append((CodeOwners(), owners))
 
@@ -329,8 +333,9 @@ def main(argv=None):
     set_parser = commands.add_parser("set", parents=[repo], help="set the identity",
                                      epilog="Full description: the comment at the top of this file.")
     set_parser.add_argument("name", help="the project name: 1 to 31 letters, digits, '_' and '-'")
-    set_parser.add_argument("--start-version", default="0.0.0", metavar="<version>",
-                            help="version.txt's version (default: 0.0.0, nothing released yet)")
+    set_parser.add_argument("--start-version", metavar="<version>",
+                            help="the version for version.txt (default: leave it; the template's 0.0.0 means "
+                                 "nothing is released yet)")
     set_parser.add_argument("--owner", action="append", default=[], metavar="<handle>",
                             help="a GitHub user or @org/team for CODEOWNERS; repeat for more")
     set_parser.add_argument("--dry-run", action="store_true", help="print what would change, change nothing")

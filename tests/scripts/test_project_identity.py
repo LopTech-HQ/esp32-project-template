@@ -248,6 +248,15 @@ class SecondRunTests(IdentityTestCase):
             "\n"
             "## [0.1.0] - 2026-12-01\n"))
 
+    def test_a_run_without_a_start_version_leaves_version_txt_as_it_is(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--start-version", "0.3.0")[0], 0)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.read(root, "version.txt"), "0.3.0\n")
+
     def test_a_run_without_owners_leaves_codeowners_as_it_is(self):
         root = self.make_project()
         self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "alice")[0], 0)
@@ -264,7 +273,7 @@ class NotATemplateCopyTests(IdentityTestCase):
         root = self.make_project(files)
         before = self.snapshot(root)
 
-        code, out, err = self.run_script(root, "set", "smart_plug")
+        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0", "--owner", "alice")
 
         self.assertEqual(code, 2, out + err)
         self.assertIn(message, err)
