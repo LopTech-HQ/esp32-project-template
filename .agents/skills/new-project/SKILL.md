@@ -123,5 +123,5 @@ which the section above made sure of.
 ## Report
 
 End with the commits made, the checks run and their results, and what is left to the user: the master copy if
-not confirmed, branch protection, and the next step, the requirements and the architecture through the issue
-workflow (`AGENTS.md`, "Agent skills").
+not confirmed, branch protection, and the next step: the requirements, charted with `/wayfinder` from the
+checklist in `docs/standards/new-project.md` (`docs/agent-usage-guide.md`, "New Project").
