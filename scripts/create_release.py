@@ -215,6 +215,17 @@ def readme_text(info, flasher, files):
     frequency = settings["flash_freq"]
     frequency = f"{frequency[:-1]}MHz" if frequency.endswith("m") else frequency
     erase = [esptool_command(chip, "erase_flash")] if release else []
+    # The data the firmware keeps in NVS survives a dev write of the separate images: none of them reaches the
+    # NVS partition. The merged image fills the gaps between them, NVS included. A release write erases the
+    # whole flash first, and then both esptool commands write the same flash.
+    flash_it_intro = ["Pick one of the three ways. Each one erases the flash first."] if release else [
+        "Pick one of the three ways. To keep the data the firmware has stored in the NVS partition, use the first",
+        "esptool command or the LopTech flasher: they write the separate images. The second esptool command and",
+        "the Flash Download Tool write the merged image, which erases that data."]
+    separate_images_note = [] if release else ["This writes the separate images and keeps the data in NVS.", ""]
+    merged_intro = ("Or write the merged image instead, the same flash in one file:" if release else
+                    "Or write the merged image instead. It fills the gaps between the images too, so it erases "
+                    "the data in NVS:")
     lines = [
         f"# {info['project']} {info['version']}",
         "",
@@ -247,7 +258,8 @@ def readme_text(info, flasher, files):
         "",
         "| File | What it is |",
         "| --- | --- |",
-        f"| `{merged}` | The whole flash as one image, written at 0x0. |",
+        f"| `{merged}` | The images below in one file, written at 0x0. It fills the gaps between them too, NVS "
+        "included. |",
         f"| `{FLASH_ARGS}` | The images below with their offsets and the flash settings, for esptool. |",
         f"| `{FLASHER_ARGS}` | The same, for tools that read JSON. |",
     ]
@@ -269,7 +281,7 @@ def readme_text(info, flasher, files):
         "",
         "## Flash it",
         "",
-        "Pick one of the three ways." + (" Each one erases the flash first." if release else ""),
+        *flash_it_intro,
         "",
         "### esptool, on Linux, macOS or Windows",
         "",
@@ -286,7 +298,8 @@ def readme_text(info, flasher, files):
         esptool_command(chip, write, '"@flash_args"'),
         "```",
         "",
-        "Or write the merged image instead, the same flash in one file:",
+        *separate_images_note,
+        merged_intro,
         "",
         "```",
         *erase,
@@ -299,7 +312,8 @@ def readme_text(info, flasher, files):
         "",
         "### Flash Download Tool, on Windows",
         "",
-        f"Espressif's [Flash Download Tool]({FLASH_DOWNLOAD_TOOL.format(chip=chip)}):",
+        f"Espressif's [Flash Download Tool]({FLASH_DOWNLOAD_TOOL.format(chip=chip)}) writes the merged image"
+        + (":" if release else ", so it erases the data in NVS:"),
         "",
         f"1. Start the tool once and close it: it creates `configure/{chip}/security.conf`. In that file",
         "   `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` must be `False`, their"
@@ -328,7 +342,7 @@ def readme_text(info, flasher, files):
         f"[esp32-gui-flasher]({FLASHER}), on Linux, from the command line or in a window. Use a version that",
         f"reads `{RELEASE_JSON}`."
         + (" An older version burns eFuses from the PC for a release ZIP: never use one for this ZIP."
-           if release else ""),
+           if release else " It writes the separate images, so it keeps the data in NVS."),
     ]
     if release:
         lines += [

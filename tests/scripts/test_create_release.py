@@ -84,6 +84,13 @@ def fake_merge(build_dir, project_dir):
     return build_dir / create_release.MERGED_IMAGE
 
 
+def readme_section(readme, heading):
+    """The part of a README from the line that starts with heading to the next line that starts with #."""
+    start = readme.index("\n" + heading) + 1
+    end = readme.find("\n#", start)
+    return readme[start:] if end == -1 else readme[start:end]
+
+
 class Fixture(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
@@ -152,6 +159,46 @@ class ZipContentsTest(Fixture):
         self.assertIn(f"Leave it powered for at least {create_release.FIRST_BOOT_WAIT}", readme)
         self.assertIn("Only after the first boot: this command resets the unit", readme)
         self.assertLess(readme.index("## The first boot"), readme.index("## Check a unit"))
+
+    def test_the_contents_table_says_the_merged_image_fills_the_gaps(self):
+        _, readme = self.check_contents("dev")
+        self.assertIn("| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the gaps "
+                      "between them too, NVS included. |", readme)
+        self.assertNotIn("The whole flash", readme)
+
+    def test_a_dev_readme_says_which_ways_keep_nvs_before_the_ways(self):
+        _, readme = self.check_contents("dev")
+        intro = " ".join(readme_section(readme, "## Flash it").split())
+        self.assertIn("To keep the data the firmware has stored in the NVS partition, use the first esptool "
+                      "command or the LopTech flasher: they write the separate images. The second esptool "
+                      "command and the Flash Download Tool write the merged image, which erases that data.", intro)
+
+    def test_a_dev_readme_says_which_esptool_command_keeps_nvs(self):
+        _, readme = self.check_contents("dev")
+        esptool = readme_section(readme, "### esptool")
+        keeps = esptool.index("This writes the separate images and keeps the data in NVS.")
+        erases = esptool.index("Or write the merged image instead. It fills the gaps between the images too, so it "
+                               "erases the data in NVS:")
+        self.assertLess(esptool.index('write_flash "@flash_args"'), keeps)
+        self.assertLess(keeps, erases)
+        self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
+        self.assertNotIn("the same flash in one file", readme)
+
+    def test_a_dev_readme_says_the_flash_download_tool_erases_nvs(self):
+        _, readme = self.check_contents("dev")
+        tool = readme_section(readme, "### Flash Download Tool")
+        self.assertIn(") writes the merged image, so it erases the data in NVS:\n", tool)
+
+    def test_a_dev_readme_says_the_flasher_keeps_nvs(self):
+        _, readme = self.check_contents("dev")
+        flasher = readme_section(readme, "### The LopTech flasher")
+        self.assertIn("It writes the separate images, so it keeps the data in NVS.", flasher)
+
+    def test_a_release_readme_says_nothing_of_keeping_nvs(self):
+        # Every way erases the whole flash first, and after the erase both esptool commands write the same flash.
+        _, readme = self.check_contents("release")
+        self.assertNotIn("the data in NVS", readme)
+        self.assertIn("Or write the merged image instead, the same flash in one file:", readme)
 
     def test_the_readme_gives_espressifs_own_esptool_commands(self):
         # The commands `idf.py build` prints, with the port added; the quotes keep @ from PowerShell.
