@@ -1,6 +1,6 @@
 # Tests
 
-This project uses a 3-tier testing strategy. See `docs/skills/testing-strategy.md` for full details.
+This project uses a 3-tier testing strategy. See `docs/standards/testing-strategy.md` for full details.
 
 ## Tier 1: Host Unit Tests (`tests/host/`)
 

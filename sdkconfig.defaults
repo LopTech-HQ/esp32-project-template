@@ -1,5 +1,5 @@
 # Base configuration for every build: dev, test and release, on every board.
-# The overlay chain and the build folders: docs/skills/build-system.md, "sdkconfig Layering".
+# The overlay chain and the build folders: docs/standards/build-system.md, "sdkconfig Layering".
 # The chip, the flash size and the PSRAM settings belong to the board file (boards/<board>.defaults).
 
 # Custom Partition Table for 16MB Flash with OTA Support. A board with another flash size overrides it.

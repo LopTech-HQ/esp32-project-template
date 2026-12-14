@@ -6,7 +6,7 @@
 #   sdkconfig_layers_stamp()     one variant per build folder (after SDKCONFIG_DEFAULTS, before project.cmake)
 #   sdkconfig_layers_check()     drift check of the generated sdkconfig (after project())
 #   sdkconfig_layers_forbid_test_hooks()   release guard (after project())
-# The chain, boards and build folders: docs/skills/build-system.md, "sdkconfig Layering".
+# The chain, boards and build folders: docs/standards/build-system.md, "sdkconfig Layering".
 
 include_guard(GLOBAL)
 
@@ -37,7 +37,7 @@ function(sdkconfig_layers_begin)
     if(DEFINED CACHE{SDKCONFIG_DEFAULTS} OR NOT "$ENV{SDKCONFIG_DEFAULTS}" STREQUAL "")
         sdkconfig_layers_fail("SDKCONFIG_DEFAULTS is set (-D or environment). This project builds the "
             "overlay chain itself from -D BOARD=, -D TEST=ON, -D SUITE= and -D PROJECT_RELEASE_BUILD=ON. "
-            "Unset SDKCONFIG_DEFAULTS and use those switches (docs/skills/build-system.md, "
+            "Unset SDKCONFIG_DEFAULTS and use those switches (docs/standards/build-system.md, "
             "\"sdkconfig Layering\")."
             UNSET SDKCONFIG_DEFAULTS)
     endif()
@@ -170,7 +170,7 @@ function(sdkconfig_layers_check)
         RESULT_VARIABLE result)
     if(NOT result EQUAL 0)
         message(FATAL_ERROR "sdkconfig check failed for ${sdkconfig} (errors above). See "
-            "docs/skills/build-system.md, \"Checking the sdkconfig\".")
+            "docs/standards/build-system.md, \"Checking the sdkconfig\".")
     endif()
 endfunction()
 

@@ -16,7 +16,7 @@
 #   - Dev builds embed <version>-dev+<git sha>, set by the top-level CMakeLists.txt. --name only names the
 #     ZIP.
 #
-# Configuration (docs/skills/build-system.md, "sdkconfig Layering"): the top-level CMakeLists.txt assembles
+# Configuration (docs/standards/build-system.md, "sdkconfig Layering"): the top-level CMakeLists.txt assembles
 # the sdkconfig overlay chain from the switches this script passes:
 #   - dev:     sdkconfig.defaults, then boards/<board>.defaults
 #   - release: the same, then sdkconfig.release (-D PROJECT_RELEASE_BUILD=ON). CMake fails a release whose
@@ -24,7 +24,7 @@
 #   --board <name> picks boards/<name>.defaults; without it, the default board in boards/default.txt.
 # After the build this script checks the final sdkconfig once more and fails, before packaging, if any
 # CONFIG_TEST_HOOK_* option is on, and fails if the ELF holds any fault-injection code (fault_injection::
-# symbols, see docs/skills/testing-strategy.md, "Fault injection").
+# symbols, see docs/standards/testing-strategy.md, "Fault injection").
 #
 # Build directory: build_release/ for a release, build_dev/ for a dev package, plus _<board> for a board
 # other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh

@@ -64,7 +64,7 @@ Rules:
 
 ### Code Standards
 
-See `docs/skills/coding-standards.md` for:
+See `docs/standards/coding-standards.md` for:
 - C++17 naming conventions
 - File organization rules
 - Clang-format settings
@@ -73,7 +73,7 @@ See `docs/skills/coding-standards.md` for:
 ### Adding a New Component
 
 Production code lives in the shared `components/app_core` component; `main/` holds only the composition root
-(`main.cpp`). Follow the 4-file pattern (see `docs/skills/architecture-patterns.md`):
+(`main.cpp`). Follow the 4-file pattern (see `docs/standards/architecture-patterns.md`):
 1. `components/app_core/<name>/<name>_if.hpp` — interface
 2. `components/app_core/<name>/<name>.hpp` — implementation header
 3. `components/app_core/<name>/<name>.cpp` — implementation (ESP-IDF calls here only)

@@ -1,4 +1,4 @@
-# Test-only faults (docs/skills/testing-strategy.md, "Fault injection"). The firmware always lists this
+# Test-only faults (docs/standards/testing-strategy.md, "Fault injection"). The firmware always lists this
 # component, and it compiles to nothing unless CONFIG_TEST_HOOK_FAULT_INJECTION and a fault's own option are
 # on.
 # sdkconfig.release pins them all off, and scripts/build_release.sh fails on any fault symbol in the ELF.

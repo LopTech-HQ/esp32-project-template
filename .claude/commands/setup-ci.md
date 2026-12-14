@@ -4,7 +4,7 @@ Finalise CI workflow and CODEOWNERS for this project.
 
 ## Steps
 
-1. Read `docs/skills/security-and-release.md`
+1. Read `docs/standards/security-and-release.md`
 
 Ask the user:
 1. Project name (for release ZIP and GitHub Release title)

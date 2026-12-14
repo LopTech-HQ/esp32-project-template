@@ -10,7 +10,7 @@ template.
 - Claude Code, installed on your computer and not in the dev container
   ([setup](https://code.claude.com/docs/en/setup))
 - Devcontainer running (opens automatically in VS Code)
-- A rough idea of what your ESP32 device should do (greenfield) OR an existing project to modify (CR)
+- A rough idea of what your ESP32 device should do (greenfield) OR an existing project to modify
 
 ---
 
@@ -397,7 +397,7 @@ Add: FR-004: The device shall trigger an immediate sensor read when button is pr
 When in doubt, run Phase 7 first. The impact report is cheap — it costs one confirmation step but prevents
 silently breaking existing behavior.
 
-### Keeping the Skills Docs Current
+### Keeping the Standards Current
 
-If your team adopts a new convention or changes a standard, update the relevant file in `docs/skills/`. Claude
-Code picks up the change automatically on the next command.
+If your team adopts a new convention or changes a standard, update the relevant file in `docs/standards/`.
+Claude Code picks up the change automatically on the next command.

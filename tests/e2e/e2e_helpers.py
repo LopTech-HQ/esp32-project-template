@@ -1,7 +1,7 @@
 """Helpers for the e2e suites: serial markers in order, panic detection and core dump reading.
 
 Generic on purpose: nothing here knows a product. Tests import it as `from e2e_helpers import ...`
-(tests/e2e is on sys.path through its conftest.py). See docs/skills/testing-strategy.md, Tier 3.
+(tests/e2e is on sys.path through its conftest.py). See docs/standards/testing-strategy.md, Tier 3.
 """
 
 import io

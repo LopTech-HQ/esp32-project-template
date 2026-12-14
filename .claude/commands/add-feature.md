@@ -4,9 +4,9 @@ Implement an approved change request from /analyze-change-request with minimal f
 
 ## Steps
 
-1. Read `docs/skills/change-management.md` — minimal-change principle is mandatory
-2. Read `docs/skills/coding-standards.md`
-3. Read `docs/skills/testing-strategy.md`
+1. Read `docs/standards/change-management.md` — minimal-change principle is mandatory
+2. Read `docs/standards/coding-standards.md`
+3. Read `docs/standards/testing-strategy.md`
 4. Ask user to paste the approved impact report if not in context
 
 ## Implementation Order

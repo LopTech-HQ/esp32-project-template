@@ -1,6 +1,6 @@
 # On-target test app: a separate ESP-IDF app that runs every on-target test once and prints one Unity summary.
 # It builds the production code through the shared app_core component (ADR 0001), never a copy of it.
-# Run it with ./tests/esp32/run_tests.sh (see docs/skills/testing-strategy.md).
+# Run it with ./tests/esp32/run_tests.sh (see docs/standards/testing-strategy.md).
 cmake_minimum_required(VERSION 3.16)
 
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../components")

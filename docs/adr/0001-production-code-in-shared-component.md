@@ -14,5 +14,5 @@ Kconfig options and `REQUIRES` travel with it.
 
 ## Consequences
 
-Host test paths, `/generate-component`, `/scaffold-project` and the `CLAUDE.md` rule about listing every
+Host test paths, `/generate-component`, `/scaffold-project` and the `AGENTS.md` rule about listing every
 `.cpp` in `main/CMakeLists.txt` change to point at the shared component.

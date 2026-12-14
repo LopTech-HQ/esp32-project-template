@@ -6,7 +6,7 @@
 #       registers the test with CTest as <name>_tests.
 #
 # Host tests never see ESP-IDF: business logic is tested through mocks of its interfaces, and wrappers that
-# call ESP-IDF get on-target tests (docs/skills/testing-strategy.md).
+# call ESP-IDF get on-target tests (docs/standards/testing-strategy.md).
 #
 # check_host_tests_registered() goes last in CMakeLists.txt: the configure fails when a *_tests.cpp file has
 # no helper call, because a test that is not registered passes by not existing.

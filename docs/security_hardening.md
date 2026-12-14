@@ -2,7 +2,7 @@
 
 What a release build does to an ESP32-S3, what can never be undone afterwards, and the order to do things in.
 Read it before the first release unit is powered on. The short reference is
-`docs/skills/security-and-release.md`, and the build and release steps are in
+`docs/standards/security-and-release.md`, and the build and release steps are in
 [release_process.md](release_process.md).
 
 - **Chip:** ESP32-S3 only. [Other chips](#other-chips) says what differs.

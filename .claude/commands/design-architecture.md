@@ -4,8 +4,8 @@ Design the complete component architecture from approved Phase 1 requirements.
 
 ## Steps
 
-1. Read `docs/skills/architecture-patterns.md` — mandatory
-2. Read `docs/skills/coding-standards.md` — mandatory
+1. Read `docs/standards/architecture-patterns.md` — mandatory
+2. Read `docs/standards/coding-standards.md` — mandatory
 3. Ask user to confirm/paste the approved requirements document
 
 ## Output

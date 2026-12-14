@@ -10,7 +10,7 @@ Markers (pytest.ini):
   expect_crash      the test expects a panic. Without it, a panic fails the test.
 
 Guards: a device run where zero tests passed fails, and a panic fails a test not marked expect_crash.
-See docs/skills/testing-strategy.md, Tier 3.
+See docs/standards/testing-strategy.md, Tier 3.
 """
 
 import json
