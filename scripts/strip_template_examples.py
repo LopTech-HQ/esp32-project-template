@@ -16,10 +16,10 @@ What is an example is written down in scripts/template_examples.txt (the manifes
 - [names] lists text that must not be left anywhere afterwards. A name still found fails the strip, so an
   example mention that has no markers is caught.
 
-Run it once, first thing in a new project (/scaffold-project does). It refuses a git tree with uncommitted
-changes or untracked files, checks everything before it changes anything, and stages the result for one
-commit. The manifest, this script and its tests are examples too: the strip removes them, so a second run
-reports that there is nothing to strip.
+Run it once, first thing in a new project (/new-project does when the Template cleanup workflow did not). It
+refuses a git tree with uncommitted changes or untracked files, checks everything before it changes anything,
+and stages the result for one commit. The manifest, this script and its tests are examples too: the strip
+removes them, so a second run reports that there is nothing to strip.
 
 Exit code: 0 when stripped (or nothing to strip, or a dry run that found no problem), 1 on any problem (nothing
 is changed then), 2 on a usage error. Standard library only.

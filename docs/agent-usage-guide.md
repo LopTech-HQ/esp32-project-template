@@ -16,16 +16,9 @@ template.
 
 ## Workflows at a Glance
 
-**New project:**
-```
-/scaffold-project    ← Generates all code files from an approved architecture
-        ↓
-/setup-ci            ← One-time CI finalisation
-```
-
-Both are skills in `.agents/skills/`, and only you start them: `/scaffold-project` in Claude Code,
-`$scaffold-project` in Codex. Everything else runs through the issue workflow in `AGENTS.md`, "Agent skills",
-and the rules in `docs/standards/`:
+**New project:** `/new-project`, a skill in `.agents/skills/`. Start it yourself (`/new-project` in Claude
+Code, `$new-project` in Codex), or ask an agent to set up the project. Everything else runs through the issue
+workflow in `AGENTS.md`, "Agent skills", and the rules in `docs/standards/`:
 
 | Situation | Use |
 |---|---|
@@ -36,63 +29,30 @@ and the rules in `docs/standards/`:
 
 ---
 
-## Full Project Scaffold (`/scaffold-project`)
+## New Project (`/new-project`)
 
-### What the agent generates
+Takes a fresh copy of the template to a project that builds and passes every pull request check. It asks
+before each change:
 
-Given confirmed architecture, generates ALL files:
+- **Host check**: Docker, git, gh and Python on your computer, with the README section for anything missing.
+<!-- TEMPLATE-EXAMPLE-BEGIN strip -->
+- **Template examples**: strips them when the Template cleanup workflow did not.
+<!-- TEMPLATE-EXAMPLE-END strip -->
+- **Project identity**: the project name, the starting version and the code owners.
+- **Secure Boot**: on or off; when on, where the signing key's master copy is kept (a password manager by
+  default, AWS S3 as an opt-in, `docs/cloud-key-storage-aws.md`), then the key and its GitHub secret.
+- **First build and the pull request checks**, then the branch protection steps for you to apply.
 
-```
-components/app_core/i2c_bus/i2c_bus_if.hpp
-components/app_core/i2c_bus/i2c_bus.hpp
-components/app_core/i2c_bus/i2c_bus.cpp
-components/app_core/gpio_handler/gpio_handler_if.hpp
-components/app_core/gpio_handler/gpio_handler.hpp
-components/app_core/gpio_handler/gpio_handler.cpp
-components/app_core/sensor_manager/sensor_data_if.hpp
-components/app_core/sensor_manager/sensor_manager.hpp
-components/app_core/sensor_manager/sensor_manager.cpp
-components/app_core/uart_command_handler/uart_handler_if.hpp
-components/app_core/uart_command_handler/uart_command_handler.hpp
-components/app_core/uart_command_handler/uart_command_handler.cpp
-components/app_core/led_controller/led_controller.hpp
-components/app_core/led_controller/led_controller.cpp
-components/app_core/app/app.hpp       (updated with all deps)
-components/app_core/app/app.cpp       (init/run implemented)
-components/app_core/CMakeLists.txt    (all sources listed)
-main/main.cpp                         (composition root, fully wired)
-
-tests/host/sensor_manager_tests.cpp
-tests/host/uart_command_handler_tests.cpp
-tests/host/led_controller_tests.cpp
-tests/host/CMakeLists.txt  (all test targets)
-```
-
-### After scaffold
-
-```bash
-idf.py build                          # Should compile clean
-./scripts/run_all_tests.sh --host     # Host tests should pass
-```
-
----
-
-## CI Setup (`/setup-ci`)
-
-One-time setup to finalise the CI workflow for your project.
-
-### Example input
+### Example answers
 
 ```
 Project name: TemperatureMonitor
-Team: @alice, @bob
-ESP-IDF version: v5.5.2
-Secure Boot: yes (for production)
-Signing key master copy: team password manager (default, no cloud)
+Code owners: @alice, @bob
+Secure Boot: on
+Signing key master copy: team password manager
 ```
 
-To keep the master copy in AWS S3 instead, answer with the bucket and region. The skill then turns on the
-optional AWS tools; see `docs/cloud-key-storage-aws.md`.
+Then write the requirements and the architecture through the issue workflow.
 
 ---
 

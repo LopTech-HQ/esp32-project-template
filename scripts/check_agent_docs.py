@@ -50,8 +50,7 @@ EXAMPLE_SEGMENT = re.compile(r"^(foo|sensor_manager|watchdog_manager)([_.].*)?$"
 EXAMPLE_COMMANDS = {"command-name"}
 # Files a skill or a rule creates in a generated project, so they do not exist in the template itself.
 CREATED_PATHS = {
-    "components/app_core/common/commands.hpp",  # /scaffold-project
-    ".github/CODEOWNERS",  # /setup-ci
+    ".github/CODEOWNERS",  # /new-project, with scripts/project_identity.py
     "components/app_core/idf_component.yml",  # build-system.md: add one when production code needs a library
     "main/Kconfig.projbuild",  # build-system.md: add one when the composition root needs an option
 }

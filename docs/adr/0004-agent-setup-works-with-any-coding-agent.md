@@ -41,6 +41,7 @@ instructions, follow the same rules and use the same skills.
 -   `docs/standards/change-management.md` keeps the minimal-change rule, read before writing, the
     interface-change table, the behaviour patterns and the regression checklist, and nothing about the
     impact report or the delta format.
--   `.claude/commands/` is gone (#60). `/scaffold-project` and `/setup-ci` are skills in `.agents/skills/`;
-    the other six commands' jobs went to the issue workflow and to recipes in `docs/standards/`.
+-   `.claude/commands/` is gone (#60). `/scaffold-project` and `/setup-ci` became skills in `.agents/skills/`,
+    then one, `/new-project` (#61); the other six commands' jobs went to the issue workflow and to recipes in
+    `docs/standards/`.
     `scripts/check_skill_links.py` fails a PR when a skill has no right link in `.claude/skills/`.

@@ -1,3 +1,0 @@
-# Codex: start this skill only when the user names it ($scaffold-project), never on its own.
-policy:
-    allow_implicit_invocation: false

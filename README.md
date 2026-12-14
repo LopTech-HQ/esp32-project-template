@@ -18,8 +18,8 @@ or if that workflow failed, strip by hand:
 git commit -m "chore: Strip the template examples"
 ```
 
-`/scaffold-project` runs the same script as its first step when it is still there. The script needs a clean
-git tree, fails if any example name is left behind, and removes itself, this section included.
+`/new-project` runs the same script when the workflow did not. The script needs a clean git tree, fails if any
+example name is left behind, and removes itself, this section included.
 
 <!-- TEMPLATE-EXAMPLE-END strip -->
 
@@ -264,13 +264,12 @@ Agents follow the rules in `docs/standards/`:
 
 ## Development Workflow
 
-Two skills set up a new project. They live in `.agents/skills/`, Claude Code reads them through
-`.claude/skills/`, and only you start them:
+One skill sets up a new project. It lives in `.agents/skills/`, and Claude Code reads it through
+`.claude/skills/`. Start it yourself, or ask an agent to set up the project; it asks before each change:
 
 | Skill | Purpose |
 |---|---|
-| `/scaffold-project` | Full project scaffold from an approved architecture |
-| `/setup-ci` | Finalise CI, CODEOWNERS and the signing key setup |
+| `/new-project` | Host check, template examples, project name and code owners, signing key, first PR checks |
 
 Requirements, architecture and changes run through the issue workflow in `AGENTS.md`, "Agent skills". Adding
 a module and choosing a test tier are recipes in `docs/standards/architecture-patterns.md` and
@@ -286,7 +285,7 @@ with a warning; CI still runs every check.
 
 1. Open the repository root in a terminal
 2. Run `claude` to enter Claude Code
-3. Start a new project with `/scaffold-project`, or a change with an issue (`AGENTS.md`, "Agent skills")
+3. Set up a new project with `/new-project`, or start a change with an issue (`AGENTS.md`, "Agent skills")
 
 See [docs/agent-usage-guide.md](docs/agent-usage-guide.md) for a detailed walkthrough with examples.
 
