@@ -1,6 +1,6 @@
 ---
 name: setup-ci
-description: Finalise the CI workflows, CODEOWNERS and the release signing key setup for this project. Started only by the user.
+description: "Finalise the CI workflows, CODEOWNERS and the release signing key setup for this project. Started only by the user."
 disable-model-invocation: true
 ---
 

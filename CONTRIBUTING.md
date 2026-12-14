@@ -73,18 +73,8 @@ See `docs/standards/coding-standards.md` for:
 ### Adding a New Component
 
 Production code lives in the shared `components/app_core` component; `main/` holds only the composition root
-(`main.cpp`). Follow the 4-file pattern (see `docs/standards/architecture-patterns.md`):
-1. `components/app_core/<name>/<name>_if.hpp` — interface
-2. `components/app_core/<name>/<name>.hpp` — implementation header
-3. `components/app_core/<name>/<name>.cpp` — implementation (ESP-IDF calls here only)
-4. `tests/host/<name>_tests.cpp` — host unit test
-
-Update:
-- `components/app_core/CMakeLists.txt` — add source to SRCS
-- `tests/host/CMakeLists.txt` — one `add_host_test()` call
-
-The full recipe, with the wiring in `main.cpp` and `App`: `docs/standards/architecture-patterns.md`, "Adding a
-Module".
+(`main.cpp`). Follow the recipe in `docs/standards/architecture-patterns.md`, "Adding a Module": the files to
+create, their CMake and host test registration, and the wiring in `main.cpp` and `App`.
 
 ### Running Tests Before Opening a PR
 

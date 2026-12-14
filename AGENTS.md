@@ -89,7 +89,7 @@ each one through its link in `.claude/skills/` (ADR 0004). A new skill is a fold
 its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
 `./scripts/check_skill_links.py` checks the links.
 
-Only the user starts these two (`/<name>` in Claude Code, `$<name>` in Codex):
+Only the user starts these (`/<name>` in Claude Code, `$<name>` in Codex), never an agent on its own:
 
 | Skill               | Purpose                                                          |
 | ------------------- | ---------------------------------------------------------------- |

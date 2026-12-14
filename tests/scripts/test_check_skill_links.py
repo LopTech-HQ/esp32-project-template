@@ -87,6 +87,13 @@ class CheckSkillLinksTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(".claude/skills/local: not a link; a skill goes in .agents/skills/local", result.stdout)
 
+    def test_a_plain_file_in_either_folder_is_not_a_skill(self):
+        result = self.run_check({**skill("build"), ".agents/skills/README.md": "# Skills\n",
+                                 ".claude/skills/README.md": "# Links\n"},
+                                {".claude/skills/build": "../../.agents/skills/build"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Skill link check PASSED: 1 skills.", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
