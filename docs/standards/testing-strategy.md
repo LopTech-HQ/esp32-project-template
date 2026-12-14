@@ -20,6 +20,26 @@ Each tier increases confidence but also cost (time, hardware). The goal is to:
 
 ---
 
+## Choosing a Test Tier
+
+Test each behaviour in the cheapest tier that can see it:
+
+| The code | Test | Where |
+|---|---|---|
+| Business logic: decisions, state, parsing, sequencing, behind `*If` interfaces | Host test, a hand-written mock for each interface it depends on | `tests/host/<module>_tests.cpp` |
+| A wrapper: a class whose `.cpp` calls ESP-IDF (a driver, NVS, a timer, FreeRTOS) | On-target test | `tests/esp32/main/<module>_tests.cpp` |
+| What only the whole firmware shows: boot, logs, commands over serial, HTTP or BLE | E2E test, in QEMU when the suite needs no real peripheral | `tests/e2e/suites/<suite>/` |
+| Recovery from a failure no outside input can cause | Fault injection, in an e2e suite image | `tests/fault_injection/` |
+
+- Every new module gets host tests: at least a happy path and an error or timeout case. A queue dependency
+  gets an `X86Queue`, a task runner a `StdThreadRunner` (`tests/host/utils/`).
+- An e2e test adds to a suite, or starts one by copying `tests/e2e/suites/smoke/` with its
+  `sdkconfig.suite`. It gets an extra image only for what cannot change at runtime ("Suites and images").
+- With the TDD skill, a seam here is an `*If` interface: the test drives the module through it, with mocks
+  for the interfaces behind it. A wrapper is tested on target.
+
+---
+
 ## Tier 1: Host Unit Tests
 
 **Location**: `tests/host/`

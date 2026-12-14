@@ -295,3 +295,48 @@ Most ESP-IDF wrapper classes hold OS handles (queues, semaphores, tasks) that mu
 - `std::unique_ptr` for exclusive ownership (e.g. `App` itself in `main.cpp`)
 - `std::unique_ptr` for queue message ownership when passing heap-allocated objects through queues
 - Never use raw `new`/`delete` in business logic code
+
+---
+
+## Adding a Module
+
+The steps for one new module, here a folder `foo/` with the class `Foo`. Read `coding-standards.md` and
+`testing-strategy.md` first.
+
+Decide before writing:
+
+- The name: a PascalCase class (`Foo`) in a snake_case folder (`foo/`).
+- Its responsibility in one sentence, and the methods its interface exposes.
+- The `*If` interfaces it depends on. Each comes in through the constructor.
+- Whether it needs a background task (`TaskRunner`) or a queue (`QueueIf<T>`, see "Inter-Task
+  Communication").
+- The ESP-IDF APIs it calls, if any. A module that calls ESP-IDF is a wrapper: the calls stay in its `.cpp`,
+  and business logic reaches it only through its interface.
+
+Create:
+
+1. `components/app_core/foo/foo_if.hpp`: the interface ("Interface Definition Rules").
+2. `components/app_core/foo/foo.hpp` and `components/app_core/foo/foo.cpp`: the implementation ("Concrete
+   Implementation Rules").
+3. `tests/host/foo_tests.cpp`: host tests, with a hand-written mock for each interface it depends on, and at
+   least a happy path and an error or timeout case.
+4. For a wrapper, `tests/esp32/main/foo_tests.cpp`: its on-target test (`testing-strategy.md`, "Choosing a
+   Test Tier").
+
+Register:
+
+5. `components/app_core/CMakeLists.txt`: add `"foo/foo.cpp"` to `SRCS`, and each ESP-IDF component its `.cpp`
+   uses to `PRIV_REQUIRES` (`build-system.md`).
+6. `tests/host/CMakeLists.txt`: one `add_host_test(foo SRCS ${APP_CORE_DIR}/foo/foo.cpp)` call. A
+   `*_tests.cpp` file without one fails the host run. The on-target test needs no registration.
+
+Wire:
+
+7. `main/main.cpp`: create `Foo` and pass it to each module that depends on `FooIf` ("Composition Root
+   Pattern"). Create it through a factory only when a device test must replace it.
+8. For a top-level module that `App` sequences: a constructor parameter and an `m_foo` member in
+   `components/app_core/app/app.hpp`, its init call in `App::init()` (`components/app_core/app/app.cpp`), and
+   a mock for it in `tests/host/app_tests.cpp`.
+
+Check: no ESP-IDF include in `foo_if.hpp` or `foo.hpp`, the Rule of Five and a `TAG` on `Foo`, the `m_` prefix
+on every member, and `docs/requirements.md` updated when the module changes what the firmware does.

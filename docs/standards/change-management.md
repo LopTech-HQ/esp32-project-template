@@ -45,7 +45,7 @@ Do not infer file contents from filenames. Read them.
 | Existing behavior needs a parameter added   | Add overload; deprecate old signature if needed                   |
 | Behavior change that all callers must adopt | Change method, update all call sites and mocks                    |
 | Change isolated to one implementation       | Modify the `.cpp` only — leave interface unchanged                |
-| New component needed to coordinate behavior | Add a module (`architecture-patterns.md`); inject via constructor |
+| New component needed to coordinate behavior | Add a module (`architecture-patterns.md`, "Adding a Module")      |
 
 **Never remove a method from an interface** without first verifying no call sites exist.
 
