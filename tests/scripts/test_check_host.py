@@ -26,11 +26,16 @@ import check_host  # noqa: E402
 
 LINUX = ("Linux", "6.8.0-49-generic")
 WSL2 = ("Linux", "5.15.167.4-microsoft-standard-WSL2")
+# The first WSL 2 kernels, before the -WSL2 suffix.
+WSL2_OLD_KERNEL = ("Linux", "4.19.128-microsoft-standard")
 WSL1 = ("Linux", "4.4.0-19041-Microsoft")
 MACOS = ("Darwin", "24.1.0")
 WINDOWS = ("Windows", "10")
 
 DOCKER_RUNNING = ("27.3.1\n", 0)
+DOCKER_WSL_INTEGRATION_OFF = ("The command 'docker' could not be found in this WSL 2 distro.\n"
+                              "We recommend to activate the WSL integration in Docker Desktop settings.\n", 1)
+APPLE_STUB = ("xcode-select: note: No developer tools were found, requesting install.\n", 1)
 DOCKER_STOPPED = ("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon "
                   "running?\n", 1)
 DOCKER_NO_PERMISSION = ("permission denied while trying to connect to the Docker daemon socket at "
@@ -77,11 +82,12 @@ class FakeMachine:
         self.bin = self.dir / "bin"
         self.bin.mkdir()
         self.root = self.dir / "root"
-        self.root.mkdir()
+        self.usr_bin = self.root / "usr" / "bin"
+        self.usr_bin.mkdir(parents=True)
         self.log = self.dir / "calls.log"
         self.log.touch()
 
-    def tool(self, name, answer=("", 0), **by_first_arg):
+    def tool(self, name, answer=("", 0), folder=None, **by_first_arg):
         """A fake tool on PATH. It prints answer, or by_first_arg[<its first argument>] when one is given:
         tool("python3", version=("Python 3.12.3\\n", 0)) answers `python3 --version`."""
         answers = self.dir / "answers" / name
@@ -94,7 +100,7 @@ class FakeMachine:
         output, code = answer
         (answers / "default").write_text(output)
         cases.append(f'    *) /bin/cat "{answers / "default"}"; exit {code} ;;')
-        script = self.bin / name
+        script = (folder or self.bin) / name
         script.write_text("#!/bin/sh\n"
                           f'echo "{name} $*" >> "{self.log}"\n'
                           'case "$1" in\n' + "\n".join(cases) + "\nesac\n")
@@ -138,7 +144,7 @@ class FakeMachine:
         stdout, stderr = io.StringIO(), io.StringIO()
         with mock.patch("platform.system", return_value=self.system), \
                 mock.patch("platform.release", return_value=self.release), \
-                mock.patch.dict(os.environ, {"PATH": str(self.bin)}), \
+                mock.patch.dict(os.environ, {"PATH": f"{self.bin}{os.pathsep}{self.usr_bin}"}), \
                 mock.patch.object(check_host, "FILE_SYSTEM_ROOT", self.root), \
                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             try:
@@ -228,6 +234,20 @@ class LinuxTest(CheckHostTest):
         line = self.assert_missing(out, "Python", ("Host Tools", "Python 3"))
         self.assertIn("did not run", line)
 
+    def test_a_tool_that_answers_without_a_version_counts_as_missing(self):
+        machine = self.machine(LINUX).all_tools().tool("gh", ("gh version \n", 0))
+        code, out, err = machine.check()
+        self.assertEqual(code, 1, out + err)
+        line = self.assert_missing(out, "GitHub CLI (gh)", ("Host Tools", "GitHub CLI"))
+        self.assertIn("unexpected answer", line)
+
+    def test_any_other_docker_error_is_passed_on_as_docker_said_it(self):
+        machine = self.machine(WSL2).all_tools(docker=DOCKER_WSL_INTEGRATION_OFF).windows_side()
+        code, out, err = machine.check()
+        self.assertEqual(code, 1, out + err)
+        line = self.assert_missing(out, "Docker", ("Host Tools", "Docker"))
+        self.assertIn("could not be found in this WSL 2 distro", line)
+        self.assertNotIn("not running", line)
 
     def test_a_tool_that_cannot_be_started_counts_as_missing(self):
         machine = self.machine(LINUX).all_tools()
@@ -281,6 +301,32 @@ class MacTest(CheckHostTest):
                 code, out, err = self.machine(MACOS).all_tools().mac_drivers(driver).check()
                 self.assertEqual(code, 0, out + err)
 
+    def test_apples_stubs_are_never_run_without_the_command_line_tools(self):
+        machine = self.mac().without("git").without("python3")
+        machine.tool("git", APPLE_STUB, folder=machine.usr_bin)
+        machine.tool("python3", APPLE_STUB, folder=machine.usr_bin)
+        machine.tool("xcode-select", ("xcode-select: error: unable to get active developer directory\n", 2))
+        code, out, err = machine.check()
+        self.assertEqual(code, 1, out + err)
+        git = self.assert_missing(out, "git", ("Host Tools", "git"))
+        python = self.assert_missing(out, "Python", ("Host Tools", "Python 3"))
+        self.assert_missing(out, "esptool", ("Host Tools", "esptool"))
+        self.assertIn("command line tools", git)
+        self.assertIn("command line tools", python)
+        run = [call.split()[0] for call in machine.calls()]
+        self.assertNotIn("git", run)
+        self.assertNotIn("python3", run)
+
+    def test_apples_git_and_python3_run_once_the_command_line_tools_are_there(self):
+        machine = self.mac().without("git").without("python3")
+        machine.tool("git", ("git version 2.39.5 (Apple Git-154)\n", 0), folder=machine.usr_bin)
+        machine.tool("python3", folder=machine.usr_bin, version=("Python 3.9.6\n", 0), c=("", 0))
+        machine.tool("xcode-select", ("/Library/Developer/CommandLineTools\n", 0))
+        code, out, err = machine.check()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("ok: git 2.39.5", out)
+        self.assertIn("ok: Python 3.9.6", out)
+
     def test_the_git_stub_of_a_mac_without_command_line_tools_counts_as_missing(self):
         machine = self.mac().tool(
             "git", ("xcode-select: note: No developer tools were found, requesting install.\n", 1))
@@ -321,7 +367,8 @@ class WslTest(CheckHostTest):
     def test_no_usb_serial_driver_on_windows_is_named_with_its_section(self):
         code, out, err = self.wsl(drivers=()).check()
         self.assertEqual(code, 1, out + err)
-        self.assert_missing(out, "USB serial driver on Windows", ("Host Tools", "USB Serial Driver"))
+        line = self.assert_missing(out, "USB serial driver on Windows", ("Host Tools", "USB Serial Driver"))
+        self.assertIn("own USB port", line)
 
     def test_any_of_the_three_drivers_is_enough(self):
         for driver in ("silabser", "ch341ser", "ch343ser"):
@@ -344,6 +391,19 @@ class WslTest(CheckHostTest):
                                              ("Host Tools", "USB Serial Driver"))
                 self.assertIn("could not check", esptool)
                 self.assertIn("could not check", driver)
+
+    def test_the_first_wsl_2_kernels_count_as_wsl_2(self):
+        code, out, err = self.machine(WSL2_OLD_KERNEL).all_tools().windows_side().check()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Host: WSL", out)
+        self.assertNotIn("WSL 2", out)
+
+    def test_powershell_output_after_its_answer_does_not_hide_the_answer(self):
+        noise = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\"><Obj S=\"progress\" RefId=\"0\"></Obj></Objs>\r\n"
+        machine = self.wsl(answer=("driver silabser\r\nesptool\r\ndone\r\n" + noise, 0))
+        code, out, err = machine.check()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("ok: esptool on Windows", out)
 
     def test_wsl_1_is_pointed_to_wsl_2(self):
         machine = self.machine(WSL1).all_tools().windows_side()
@@ -410,7 +470,7 @@ class CommandLineTest(CheckHostTest):
 
     def test_it_only_asks_and_never_installs_or_looks_for_esp_idf(self):
         asked = {("docker", "version"), ("git", "--version"), ("gh", "--version"), ("python3", "--version"),
-                 ("python3", "-c"), ("powershell.exe", "-NoProfile")}
+                 ("python3", "-c"), ("powershell.exe", "-NoProfile"), ("xcode-select", "-p")}
         machines = [self.machine(MACOS).all_tools(esptool=False),
                     self.machine(WSL2).all_tools().windows_side(),
                     self.machine(WINDOWS).windows_side()]

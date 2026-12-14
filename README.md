@@ -81,6 +81,8 @@ ESP-IDF and the other toolchains live in the dev container, so the host needs on
 | USB serial driver | built in | built in | in Windows |
 
 On Windows, run the check in WSL. It asks Windows about esptool and the driver through `powershell.exe`.
+On Linux the board tools find the board with pyserial, which `pip install esptool` brings, or take
+`--port` and do without ([docs/board_tools.md](docs/board_tools.md)); the check leaves it out.
 
 ### Docker
 
