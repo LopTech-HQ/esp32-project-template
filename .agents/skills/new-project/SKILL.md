@@ -75,10 +75,13 @@ Ask, in order:
       `.devcontainer/devcontainer.json`, uncomment the `~/.aws` mount line there, and commit as
       `chore: Turn on the AWS tools for the signing key`. Point the user to `docs/cloud-key-storage-aws.md`
       for the login, the bucket, its access rights and the upload, with their bucket and region filled in.
-3. **Make the key.** Read `./scripts/signing_key.py --help`, then run `./scripts/signing_key.py new`. It checks
-   the gh login and the right to set the repository's secrets before it makes anything, makes the key in the
-   dev image at `keys/secure_boot_signing_key.pem` (git-ignored), and sets the `SECURE_BOOT_SIGNING_KEY` secret
-   from it. Pass on what it prints; when a check fails, give the user the manual route it prints.
+3. **Make the key.** Run `./scripts/signing_key.py new` on the host; `--repo <owner>/<name>` when `origin` is
+   not the project's GitHub repository. It checks the gh login and the repository's secrets before it makes
+   anything, makes the key in the dev image at `keys/secure_boot_signing_key.pem` (git-ignored), and sets the
+   `SECURE_BOOT_SIGNING_KEY` secret from it. It never replaces a secret or a key file: a key already in
+   `keys/` is the one it sends. Pass on what it prints. When it stops because the repository has the secret
+   already, an earlier run did this step: go on. On any other exit 1 or 2, its message says what to do by hand
+   (log in and run it again, or add the secret on GitHub): give the user that route.
 
 The key file stays unread. Work with its path only: no command, message, log or commit of yours shows its
 contents.

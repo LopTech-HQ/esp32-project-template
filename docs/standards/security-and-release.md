@@ -83,16 +83,16 @@ in the dev container and covers the bucket, access rights and every command.
 
 ### Generating a New Key
 
+Once per project, when it turns Secure Boot on (`/new-project` asks):
+
 ```bash
-espsecure.py generate_signing_key --version 2 keys/secure_boot_signing_key.pem
-
-# Store the master copy first: add the .pem file to the team password manager
-# or to encrypted offline storage.
-
-# Encode for GitHub Secret
-base64 -w 0 keys/secure_boot_signing_key.pem
-# Paste into: GitHub repo → Settings → Secrets → SECURE_BOOT_SIGNING_KEY
+./scripts/signing_key.py new
 ```
+
+It checks the gh login and the repository's secrets first, makes the key in the dev image at
+`keys/secure_boot_signing_key.pem` and sets the `SECURE_BOOT_SIGNING_KEY` secret from it, without printing it.
+It never replaces a secret or a key file. Then store the master copy. The route by hand:
+`docs/release_process.md`, "Generating a New Key".
 
 ### Getting the Key for a Local Release Build
 

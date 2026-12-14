@@ -183,12 +183,7 @@ For release builds, the following secret must be configured:
 | ------------------------- | ----------------------------------- |
 | `SECURE_BOOT_SIGNING_KEY` | Base64-encoded RSA-3072 signing key |
 
-To set it up (one-time):
-
-```sh
-base64 -w 0 keys/secure_boot_signing_key.pem
-# Copy output → GitHub repo Settings → Secrets → New secret → SECURE_BOOT_SIGNING_KEY
-```
+`./scripts/signing_key.py new` sets it up, once per project: see [Generating a New Key](#generating-a-new-key).
 
 ---
 
