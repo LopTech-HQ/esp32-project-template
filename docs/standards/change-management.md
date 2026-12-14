@@ -62,9 +62,9 @@ Do not infer file contents from filenames. Read them.
 - [ ] `components/app_core/CMakeLists.txt` SRCS list is updated if any new `.cpp` files were added
 - [ ] `tests/host/CMakeLists.txt` is updated if any new test executables were added
 - [ ] `main/main.cpp` wiring is updated if new components or dependencies were introduced
-- [ ] Clang-format has been applied to all modified files
 - [ ] `docs/requirements.md` updated: a changelog row with the issue ID, the revision header, and every state
       definition, behaviour table, diagram and requirement statement the change touches
+- [ ] The rest of the definition of done is met: `docs/standards/definition-of-done.md`
 
 ---
 

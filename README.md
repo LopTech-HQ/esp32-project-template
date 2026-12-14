@@ -260,6 +260,7 @@ Agents follow the rules in `docs/standards/`:
 | `docs/standards/build-system.md` | ESP-IDF CMake, managed components, sdkconfig |
 | `docs/standards/security-and-release.md` | Secure boot, flash encryption, release process |
 | `docs/standards/change-management.md` | Minimal-change principle, interface changes, behaviour patterns, regression checklist |
+| `docs/standards/definition-of-done.md` | What every task meets before it is done; leftovers become issues |
 
 ## Development Workflow
 
