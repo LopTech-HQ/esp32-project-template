@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Check that the paths and slash commands the agent docs reference exist.
 
-Agent docs: AGENTS.md, CLAUDE.md, .claude/commands/*.md, the skill files (.agents/skills/**/*.md),
-docs/standards/*.md, docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and markdown link target is read:
+Agent docs: AGENTS.md, CLAUDE.md, the skill files (.agents/skills/**/*.md), docs/standards/*.md,
+docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and markdown link target is read:
 
 - A repo path (starts with a top-level folder of the repo, such as scripts/ or docs/) must exist, as a tracked
   file or folder, or be git-ignored (a generated path such as build/sdkconfig).
-- A slash command (`/name`) must have a skill, .agents/skills/<name>/SKILL.md, or a command,
-  .claude/commands/<name>.md, unless it comes from a plugin (EXTERNAL_COMMANDS).
+- A slash command (`/name`) must have a skill, .agents/skills/<name>/SKILL.md, unless it comes from a
+  plugin (EXTERNAL_COMMANDS). A file in .claude/commands/ does not count: only Claude Code reads it.
 
 A Claude Code import line (`@AGENTS.md` alone on a line, as in CLAUDE.md) must name a tracked file, relative
 to the doc's folder: a dead import would drop every rule in it without a word.
@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DOC_GLOBS = [
     "AGENTS.md",
     "CLAUDE.md",
-    ".claude/commands/*.md",
     ".agents/skills/**/*.md",
     "docs/standards/*.md",
     "docs/agents/*.md",
@@ -49,7 +48,7 @@ PLACEHOLDER = re.compile(r"[<>*{}$\[\]|]|\.\.\.")
 EXAMPLE_SEGMENT = re.compile(r"^(foo|sensor_manager|watchdog_manager)([_.].*)?$")
 # Example slash command names in prose.
 EXAMPLE_COMMANDS = {"command-name"}
-# Files a command creates in a generated project, so they do not exist in the template itself.
+# Files a skill or a rule creates in a generated project, so they do not exist in the template itself.
 CREATED_PATHS = {
     "components/app_core/common/commands.hpp",  # /scaffold-project
     ".github/CODEOWNERS",  # /setup-ci
@@ -146,9 +145,7 @@ def check_reference(ref, is_link, doc, files, dirs, top_level):
     command = re.fullmatch(r"/([a-z][a-z0-9-]*)", word)
     if command:
         name = command.group(1)
-        if name in EXTERNAL_COMMANDS | EXAMPLE_COMMANDS or f".claude/commands/{name}.md" in files:
-            return None
-        if f".agents/skills/{name}/SKILL.md" in files:
+        if name in EXTERNAL_COMMANDS | EXAMPLE_COMMANDS or f".agents/skills/{name}/SKILL.md" in files:
             return None
         return f"slash command /{name}: no skill .agents/skills/{name}/"
 

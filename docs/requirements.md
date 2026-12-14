@@ -10,7 +10,7 @@
 This is the single source of truth for what the firmware does. Code and this document change together: a
 change that is implemented but not reflected here is incomplete (`docs/standards/change-management.md`).
 
-Fill the sections from the `/decompose-requirements` output, then keep them current with every change.
+Fill the sections when the project starts, then keep them current with every change.
 
 ---
 

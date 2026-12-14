@@ -263,18 +263,17 @@ Agents follow the rules in `docs/standards/`:
 
 ## Development Workflow
 
-Phases 1 to 6 build a new project; 7 and 8 handle change requests in an existing one.
+Two skills set up a new project. They live in `.agents/skills/`, Claude Code reads them through
+`.claude/skills/`, and only you start them:
 
-| Phase | Claude Command | Purpose |
-|---|---|---|
-| 1 | `/decompose-requirements` | Requirements decomposition |
-| 2 | `/design-architecture` | Architecture design |
-| 3 | `/scaffold-project` | Full project scaffold |
-| 4 | `/generate-component` | Add a component |
-| 5 | `/generate-tests` | Generate tests |
-| 6 | `/setup-ci` | Finalise CI |
-| 7 | `/analyze-change-request` | Impact report and requirements delta, confirmed before any change |
-| 8 | `/add-feature` | Implement the approved change with the smallest footprint |
+| Skill | Purpose |
+|---|---|
+| `/scaffold-project` | Full project scaffold from an approved architecture |
+| `/setup-ci` | Finalise CI, CODEOWNERS and the signing key setup |
+
+Requirements, architecture and changes run through the issue workflow in `AGENTS.md`, "Agent skills". Adding
+a module and choosing a test tier are recipes in `docs/standards/architecture-patterns.md` and
+`docs/standards/testing-strategy.md`, which any agent follows when asked.
 
 ## Using with Claude Code
 
@@ -286,8 +285,7 @@ with a warning; CI still runs every check.
 
 1. Open the repository root in a terminal
 2. Run `claude` to enter Claude Code
-3. Use `/decompose-requirements` to start Phase 1
-4. Confirm requirements before proceeding to each next phase
+3. Start a new project with `/scaffold-project`, or a change with an issue (`AGENTS.md`, "Agent skills")
 
 See [docs/agent-usage-guide.md](docs/agent-usage-guide.md) for a detailed walkthrough with examples.
 

@@ -83,7 +83,8 @@ Update:
 - `components/app_core/CMakeLists.txt` — add source to SRCS
 - `tests/host/CMakeLists.txt` — one `add_host_test()` call
 
-Or use the Claude Code command `/generate-component`.
+The full recipe, with the wiring in `main.cpp` and `App`: `docs/standards/architecture-patterns.md`, "Adding a
+Module".
 
 ### Running Tests Before Opening a PR
 

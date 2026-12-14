@@ -72,6 +72,13 @@ class CheckAgentDocsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("AGENTS.md:3: slash command /setup-ci: no skill .agents/skills/setup-ci/", result.stdout)
 
+    def test_slash_command_with_only_a_claude_command_file_is_reported(self):
+        # Only Claude Code reads .claude/commands/; a shared skill goes in .agents/skills/ (ADR 0004).
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/setup-ci`.\n",
+                                   ".claude/commands/setup-ci.md": "# Setup CI\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /setup-ci: no skill .agents/skills/setup-ci/", result.stdout)
+
     def test_dead_path_in_a_skill_is_reported(self):
         skill = ".agents/skills/setup-ci/SKILL.md"
         result = self.run_checker({skill: "---\nname: setup-ci\n---\n\nRead `docs/standards/gone.md`.\n"})
