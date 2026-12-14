@@ -19,20 +19,14 @@
 
 ## Checks Run
 
-<!-- Every command run for this PR, where it ran (host, dev container, dev image, QEMU or board) and its
-     result: the exit code and the test counts. Add the e2e and board runs when they apply. A check that did
-     not run is not listed as passed: say why, and link its leftover issue.
-     The checklist: docs/standards/definition-of-done.md -->
+<!-- One row for every command the definition of done asks of this change
+     (docs/standards/definition-of-done.md): where it ran (host, dev container, dev image, QEMU or board) and
+     its result, the exit code and the test counts. A check that did not run is not listed as passed: say
+     why, and link its leftover issue. -->
 
-| Command | Where | Result |
-| --- | --- | --- |
-| `./tests/host/run_tests.sh` | | |
-| `./scripts/run_all_tests.sh --scripts` | | |
-| `CI=1 idf.py build` | | |
-| `CI=1 ./tests/esp32/run_tests.sh --build-only` | | |
-| `./scripts/check_format.sh` | | |
-| `./scripts/lint.sh` | | |
-| `./scripts/check_agent_docs.py` | | |
+| Command                     | Where     | Result           |
+| --------------------------- | --------- | ---------------- |
+| `./tests/host/run_tests.sh` | dev image | exit 0, N passed |
 
 ## Leftovers
 
