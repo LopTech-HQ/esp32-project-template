@@ -20,6 +20,8 @@ Before generating ANY code, read all documents in `docs/standards/`:
 - `docs/standards/change-management.md` — Minimal-change principle, interface changes, behaviour patterns,
   regression checklist
 - `docs/standards/definition-of-done.md` — What every task meets before it is done; leftovers become issues
+- `docs/standards/new-project.md` — Requirements checklist for a new project; datasheet facts cited with page
+  and quote
 
 ## Core Principle (Non-Negotiable)
 
@@ -90,16 +92,31 @@ each one through its link in `.claude/skills/` (ADR 0004). A new skill is a fold
 its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
 `./scripts/check_skill_links.py` checks the links.
 
-| Skill          | Purpose                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------- |
-| `/new-project` | Set up a copy of the template as a new project, from the host check to the first PR checks |
+The skills below `/new-project` come from Matt Pocock's skills plugin ("Agent skills" below).
+
+| Skill                            | Purpose                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `/new-project`                   | Set up a copy of the template as a new project, from the host check to the first PR checks |
+| `/wayfinder`                     | Chart a new project's requirements as a map of decision tickets                            |
+| `/to-spec`                       | Write the spec from the map's decisions                                                    |
+| `/to-tickets`                    | Cut a spec into build tickets with their blocking edges                                    |
+| `/implement-spec`                | Build a spec's tickets on one branch, each test-first, then review it                      |
+| `/grill-with-docs`               | Question a change until the plan holds; record new terms and decisions                     |
+| `/triage`                        | Check an issue, reproduce a bug, and write the agent brief                                 |
+| `/implement`                     | Build one issue test-first, then review it                                                 |
+| `/tdd`                           | Write a failing test first, then the code that passes it                                   |
+| `/diagnosing-bugs`               | Diagnosis loop for a hard bug or a performance regression                                  |
+| `/mattpocock-skills:code-review` | Review a branch against `docs/standards/` and the issue it came from                       |
 
 The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex. Start `/new-project` yourself
-when asked to set up the project; it asks before each change.
+when asked to set up the project; it asks before each change. `docs/agent-usage-guide.md` puts the skills in
+order for a new project, a change, a bug and a review. Most plugin skills only the user can start: when one
+fits the task, name it to the user. The review skill is named in full because Claude Code ships its own
+review command of the same short name.
 
-Requirements, architecture and changes run through the issue workflow ("Agent skills" below). The recipes
-live in the rules: adding a module in `docs/standards/architecture-patterns.md`, "Adding a Module", and the
-choice of test tier in `docs/standards/testing-strategy.md`, "Choosing a Test Tier".
+A new project's requirements start from `docs/standards/new-project.md`. The recipes live in the rules:
+adding a module in `docs/standards/architecture-patterns.md`, "Adding a Module", and the choice of test tier
+in `docs/standards/testing-strategy.md`, "Choosing a Test Tier".
 
 For a change to an existing project, read `docs/standards/change-management.md` before any other action.
 

@@ -14,7 +14,7 @@ instructions, follow the same rules and use the same skills.
     symlinked skill folder but not a symlinked `skills` folder.
 -   **Workflow**: work runs through Matt Pocock's engineering skills. A new project goes through `/wayfinder`,
     `/to-spec`, `/to-tickets` and `/implement-spec`; a change goes through grilling, an issue, `/triage` and
-    `/implement`, built with `/tdd` and checked with `/code-review`.
+    `/implement`, built with `/tdd` and checked with `/mattpocock-skills:code-review`.
 -   **Change IDs**: a change is named by its issue ID in the project's own tracker, whatever the tracker: a
     GitHub `#N`, or a Linear or Plane key. The template's own change-request numbers are gone; the issue and
     its triage brief or spec carry what the impact report and the delta document used to.

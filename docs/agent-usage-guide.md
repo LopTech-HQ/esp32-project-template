@@ -1,7 +1,8 @@
 # Agent Usage Guide
 
-Step-by-step guide for using the AI agentic workflows to develop and evolve ESP-IDF projects from this
-template.
+How to work on a project made from this template with a coding agent: which skills to start for a new
+project, a change, a bug and a review. The agent's instructions are in `AGENTS.md`, and the rules it follows
+are in `docs/standards/`.
 
 ---
 
@@ -9,27 +10,33 @@ template.
 
 - Claude Code, installed on your computer and not in the dev container
   ([setup](https://code.claude.com/docs/en/setup))
+- Matt Pocock's skills: `.claude/settings.json` enables the plugin, and the README, "Using with Claude Code",
+  gives the command that installs it
 - Devcontainer running (opens automatically in VS Code)
-- A rough idea of what your ESP32 device should do (greenfield) OR an existing project to modify
 
 ---
 
-## Workflows at a Glance
+## The Flows at a Glance
 
-**New project:** `/new-project`, a skill in `.agents/skills/`. Start it yourself (`/new-project` in Claude
-Code, `$new-project` in Codex), or ask an agent to set up the project. Everything else runs through the issue
-workflow in `AGENTS.md`, "Agent skills", and the rules in `docs/standards/`:
+| Flow        | Skills, in order                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------ |
+| New project | `/new-project`, then `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`                        |
+| Change      | `/grill-with-docs`, an issue, `/triage`, `/implement` with `/tdd` and `/mattpocock-skills:code-review` |
+| Bug         | An issue, `/triage`, `/implement` with `/tdd`; `/diagnosing-bugs` for a hard one                       |
+| Review      | `/mattpocock-skills:code-review` against the branch the work started from                              |
 
-| Situation | Use |
-|---|---|
-| Requirements and architecture of a new project | The issue workflow |
-| A change to an existing project | The issue workflow; the agent reads `docs/standards/change-management.md` first |
-| A new module | Ask for it: the agent follows `docs/standards/architecture-patterns.md`, "Adding a Module" |
-| Tests missing or stale | Ask for them: the agent picks the tier in `docs/standards/testing-strategy.md`, "Choosing a Test Tier" |
+`/new-project` is the repo's own skill, in `.agents/skills/`; the rest come from the plugin. You type
+`/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/grill-with-docs`, `/triage` and `/implement`
+yourself: an agent can only suggest them. An agent may start `/new-project`, `/tdd`, `/diagnosing-bugs` and
+the review on its own. In Codex a skill starts with `$` in place of `/`.
+
+The review skill is named in full because Claude Code ships a review command of the same short name.
 
 ---
 
-## New Project (`/new-project`)
+## New Project
+
+### 1. Set up the copy: `/new-project`
 
 Takes a fresh copy of the template to a project that builds and passes every pull request check. It asks
 before each change:
@@ -43,7 +50,7 @@ before each change:
   default, AWS S3 as an opt-in, `docs/cloud-key-storage-aws.md`), then the key and its GitHub secret.
 - **First build and the pull request checks**, then the branch protection steps for you to apply.
 
-### Example answers
+Example answers:
 
 ```
 Project name: TemperatureMonitor
@@ -52,22 +59,63 @@ Secure Boot: on
 Signing key master copy: team password manager
 ```
 
-Then write the requirements and the architecture through the issue workflow.
+### 2. Chart the requirements: `/wayfinder`
+
+Start `/wayfinder` with a few lines on what the device should do. It grills you to name the destination,
+then charts the way as a map of decision tickets on the tracker. Work through the map one ticket per session:
+`/wayfinder` with the map's issue number.
+
+The destination, the line for the map's Notes, the firmware checklist, the schematic and datasheets to ask
+for, and the rule for datasheet facts are in `docs/standards/new-project.md`.
+
+### 3. Build it: `/to-spec`, `/to-tickets`, `/implement-spec`
+
+When no ticket is left on the map, `/to-spec` writes the spec, `/to-tickets` cuts it into build tickets and
+`/implement-spec` builds them, each test-first with `/tdd`, then reviews the branch
+(`docs/standards/new-project.md`, "The Flow").
+
+---
+
+## Change
+
+1. **Grill the idea**: `/grill-with-docs`. It questions the plan until it holds, records new terms in
+   `GLOSSARY.md` and decisions in `docs/adr/`.
+2. **An issue** on the tracker with what the grilling settled (`docs/agents/issue-tracker.md`), labelled
+   `needs-triage`.
+3. **`/triage`** checks the issue, asks what is missing and writes the agent brief, then labels it
+   `ready-for-agent` (`docs/agents/triage-labels.md`).
+4. **`/implement`** with the issue. The agent reads `docs/standards/change-management.md` first and builds
+   the change test-first with `/tdd`. Review it with `/mattpocock-skills:code-review` before the pull
+   request. The work is done when it meets `docs/standards/definition-of-done.md`.
+
+Smaller asks need no skill. For a new module, the agent follows `docs/standards/architecture-patterns.md`,
+"Adding a Module"; for missing tests, `docs/standards/testing-strategy.md`, "Choosing a Test Tier".
+
+---
+
+## Bug
+
+1. **An issue**: what happened, what you expected, and the steps that make it happen.
+2. **`/triage`** reproduces the bug from those steps before it writes the brief. A bug it cannot reproduce
+   goes back to you for more detail.
+3. **`/implement`** with the issue: a test that fails because of the bug comes first (`/tdd`), then the fix.
+4. **A hard one**: `/diagnosing-bugs` runs a diagnosis loop for a bug that resists a first look, or a
+   performance regression.
+
+For a crash on a board, `scripts/board.py` reads the core dump and the serial log ("Working with a Board"
+below).
+
+---
+
+## Review
+
+`/mattpocock-skills:code-review` reviews the changes since the branch the work started from, usually `main`.
+It checks them against the rules in `docs/standards/` and against the issue they came from, in two passes, and
+reports both side by side. Run it on any branch or pull request when the work is done.
 
 ---
 
 ## Tips
-
-### Providing Hardware Information
-
-You don't need complete hardware details to start. The agent handles partial information:
-
-- **Early in hardware development**: Describe peripherals in words. The agent will design interfaces that can
-  be replaced when pin assignments are finalized.
-- **Late in hardware development**: Provide a schematic image or netlist — Claude Code can parse image
-  attachments.
-- **Pin assignments can change**: They only affect the concrete implementation (`.cpp` files), not the
-  interfaces or business logic.
 
 ### Working with a Board
 

@@ -81,6 +81,31 @@ class CheckAgentDocsTests(unittest.TestCase):
         self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/",
                       result.stdout)
 
+    def test_plugin_skills_of_the_flows_pass(self):
+        flows = ("# Agents\n\n"
+                 "New project: `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`.\n"
+                 "Change: `/grill-with-docs`, `/triage`, `/implement`, `/tdd`.\n"
+                 "Bug: `/diagnosing-bugs`.\n")
+        result = self.run_checker({"AGENTS.md": flows})
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_plugin_review_skill_named_in_full_passes(self):
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:code-review`.\n"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_review_skill_by_its_short_name_is_reported(self):
+        # Claude Code ships its own /code-review, so the docs name the plugin's in full.
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nReview with `/code-review`.\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /code-review: no skill .agents/skills/code-review/",
+                      result.stdout)
+
+    def test_unknown_plugin_skill_named_in_full_is_reported(self):
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:no-such-skill`.\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /mattpocock-skills:no-such-skill: not a known plugin skill",
+                      result.stdout)
+
     def test_dead_path_in_a_skill_is_reported(self):
         skill = ".agents/skills/new-project/SKILL.md"
         result = self.run_checker({skill: "---\nname: new-project\n---\n\nRead `docs/standards/gone.md`.\n"})

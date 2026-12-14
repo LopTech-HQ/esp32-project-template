@@ -342,19 +342,31 @@ Agents follow the rules in `docs/standards/`:
 | `docs/standards/security-and-release.md` | Secure boot, flash encryption, release process |
 | `docs/standards/change-management.md` | Minimal-change principle, interface changes, behaviour patterns, regression checklist |
 | `docs/standards/definition-of-done.md` | What every task meets before it is done; leftovers become issues |
+| `docs/standards/new-project.md` | Requirements checklist for a new project; datasheet facts cited with page and quote |
 
 ## Development Workflow
 
-One skill sets up a new project. It lives in `.agents/skills/`, and Claude Code reads it through
-`.claude/skills/`. Start it yourself, or ask an agent to set up the project; it asks before each change:
+The repo's own skill, `/new-project`, sets up a new project. It lives in `.agents/skills/`, and Claude Code
+reads it through `.claude/skills/`. The other skills come from Matt Pocock's skills plugin
+([mattpocock/skills](https://github.com/mattpocock/skills)):
 
 | Skill | Purpose |
 |---|---|
-| `/new-project` | Host check, template examples, project name and code owners, signing key, first PR checks |
+| `/new-project` | Set up a copy of the template as a new project, from the host check to the first PR checks |
+| `/wayfinder` | Chart a new project's requirements as a map of decision tickets |
+| `/to-spec` | Write the spec from the map's decisions |
+| `/to-tickets` | Cut a spec into build tickets with their blocking edges |
+| `/implement-spec` | Build a spec's tickets on one branch, each test-first, then review it |
+| `/grill-with-docs` | Question a change until the plan holds; record new terms and decisions |
+| `/triage` | Check an issue, reproduce a bug, and write the agent brief |
+| `/implement` | Build one issue test-first, then review it |
+| `/tdd` | Write a failing test first, then the code that passes it |
+| `/diagnosing-bugs` | Diagnosis loop for a hard bug or a performance regression |
+| `/mattpocock-skills:code-review` | Review a branch against `docs/standards/` and the issue it came from |
 
-Requirements, architecture and changes run through the issue workflow in `AGENTS.md`, "Agent skills". Adding
-a module and choosing a test tier are recipes in `docs/standards/architecture-patterns.md` and
-`docs/standards/testing-strategy.md`, which any agent follows when asked.
+[docs/agent-usage-guide.md](docs/agent-usage-guide.md) puts them in order for a new project, a change, a bug
+and a review. Adding a module and choosing a test tier are recipes in `docs/standards/architecture-patterns.md`
+and `docs/standards/testing-strategy.md`, which any agent follows when asked.
 
 ## Using with Claude Code
 
@@ -365,10 +377,25 @@ machine they run on. Where one is missing, the format hook does nothing and the 
 with a warning; CI still runs every check.
 
 1. Open the repository root in a terminal
-2. Run `claude` to enter Claude Code
-3. Set up a new project with `/new-project`, or start a change with an issue (`AGENTS.md`, "Agent skills")
+2. Install Matt Pocock's skills, once per clone:
+    ```bash
+    claude plugin install mattpocock-skills@claude-plugins-official --scope project
+    ```
+3. Run `claude` to enter Claude Code
+4. Set up a new project with `/new-project`, then follow the flows in
+   [docs/agent-usage-guide.md](docs/agent-usage-guide.md)
 
-See [docs/agent-usage-guide.md](docs/agent-usage-guide.md) for a detailed walkthrough with examples.
+`.claude/settings.json` enables the plugin for everyone who trusts the folder, but enabling does not install
+it, and the plugin loads only once it is installed. Claude Code's install prompt for a project's plugins may
+not appear ([anthropics/claude-code#32606](https://github.com/anthropics/claude-code/issues/32606)), so run the
+command in step 2. On a computer where no interactive Claude Code session has run yet, the official
+marketplace is not registered: run `claude plugin marketplace add anthropics/claude-plugins-official` first.
+A session that is already open loads the plugin with `/reload-plugins`
+([plugin docs](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)).
+
+Codex: install the skills as their
+[upstream instructions](https://github.com/mattpocock/skills#installation-30-second-setup) say. Untested with
+this template (#68).
 
 # Testing
 
