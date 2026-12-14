@@ -31,12 +31,11 @@ for testing BLE provisioning with Python script.
 
 ## Common Setup
 
-1. **Install Docker**:
+1. **Install the host tools**:
 
-    - **Linux**: Follow the
-      [official Docker installation guide for Linux](https://docs.docker.com/engine/install/).
-    - **Windows**: Install Docker for Windows Desktop from
-      [Docker's guide](https://docs.docker.com/desktop/setup/install/windows-install/).
+    - Docker, git, the GitHub CLI and Python 3; on macOS and Windows also esptool and the board's USB serial
+      driver. "Host Tools" below says how for each.
+    - `./scripts/check_host.py` lists the ones missing, each with its section there. It installs nothing.
 
 2. **Install VS Code**:
 
@@ -66,6 +65,85 @@ for testing BLE provisioning with Python script.
         ```
     - Ensure you clone the repository in a location with good performance, preferably not in a Windows
       filesystem if using WSL.
+
+## Host Tools
+
+ESP-IDF and the other toolchains live in the dev container, so the host needs only the tools below.
+`./scripts/check_host.py` checks them: it names each missing one with its section here and installs nothing.
+
+| Tool | Linux | macOS | Windows |
+|---|---|---|---|
+| Docker, running | Docker Engine | Docker Desktop | Docker Desktop, with WSL integration |
+| git | yes | yes | in WSL |
+| GitHub CLI (`gh`) | yes | yes | in WSL |
+| Python 3.9 or later, as `python3` | yes | yes | in WSL |
+| esptool | not needed | for `python3` | in Windows |
+| USB serial driver | built in | built in | in Windows |
+
+On Windows, run the check in WSL. It asks Windows about esptool and the driver through `powershell.exe`.
+On Linux the board tools find the board with pyserial, which `pip install esptool` brings, or take
+`--port` and do without ([docs/board_tools.md](docs/board_tools.md)); the check leaves it out.
+
+### Docker
+
+- **Linux**: Docker Engine, from the [installation guide for Linux](https://docs.docker.com/engine/install/).
+  Start it with `sudo systemctl enable --now docker`, and add your user to the `docker` group ("Add User to
+  Docker Group" below).
+- **macOS**: Docker Desktop, from
+  [Docker's guide](https://docs.docker.com/desktop/setup/install/mac-install/). Start the Docker Desktop app.
+- **Windows**: Docker Desktop, from
+  [Docker's guide](https://docs.docker.com/desktop/setup/install/windows-install/), with WSL integration on
+  for your Ubuntu (step 2 of "Alternate Development Environment: Windows with WSL"), and your WSL user in the
+  `docker` group (step 3 there). Start the Docker Desktop app.
+
+The check asks Docker for its version, so it also fails while Docker is stopped, or while your user may not
+use it.
+
+### git
+
+- **Linux and WSL**: `sudo apt install git`, or your distribution's package manager.
+- **macOS**: `xcode-select --install`, which brings git with Apple's command line tools, or
+  `brew install git`.
+
+### GitHub CLI
+
+- **Linux and WSL**: from GitHub's apt repository, as the
+  [Linux install guide](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) says. The distribution's
+  own package can be too old.
+- **macOS**: `brew install gh`.
+
+Then log in once: `gh auth login`.
+
+### Python 3
+
+The host scripts (`scripts/*.py`) run with `python3`, version 3.9 or later.
+
+- **Linux and WSL**: `sudo apt install python3`. Ubuntu has it already.
+- **macOS**: `brew install python`, or the `python3` of Apple's command line tools (`xcode-select --install`)
+  when it is 3.9 or later.
+
+### esptool
+
+macOS and Windows only. Docker there cannot pass the board's USB serial port into the container, so esptool's
+RFC 2217 server serves it from the host ("The serial port" under "Flash the Board").
+
+- **macOS**: `python3 -m pip install esptool`, for the same `python3` the scripts run with: the board tools
+  start the server with it.
+- **Windows**: in Windows, not in WSL. Install [Python for Windows](https://www.python.org/downloads/windows/)
+  with its "Add python.exe to PATH" option, then run `py -m pip install esptool` in PowerShell. The check
+  looks for the `esp_rfc2217_server` command this adds.
+
+### USB Serial Driver
+
+The board's USB-to-UART chip, CP210x (Silicon Labs) or CH34x (WCH), needs a driver on the computer the board
+is plugged into. Linux has both. A board plugged in on the ESP32-S3's own USB port needs none: skip this one.
+
+- **macOS**: macOS carries drivers for both chips (`AppleUSBSLCOM` and `AppleUSBCHCOM`), and the check looks
+  for them. If it finds neither, install the chip maker's driver, as for Windows.
+- **Windows**: Windows Update usually installs the driver the first time the board is plugged in. Plug the
+  board in, wait for its COM port in Device Manager, then run the check again. Otherwise install the chip
+  maker's driver: [CP210x](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers) from Silicon
+  Labs, or from [WCH](https://www.wch-ic.com/) CH341SER for CH340 and CH341, CH343SER for CH343 and CH9102.
 
 ## Preferred Development Environment: Linux Host
 
@@ -98,6 +176,9 @@ for testing BLE provisioning with Python script.
       terminal.
 
 ## Alternate Development Environment: Windows with WSL
+
+Windows without WSL is not supported: the scripts and the dev container run in WSL 2. Windows itself needs
+only esptool and the board's USB serial driver ("Host Tools").
 
 1. **Install Ubuntu in WSL**:
 
