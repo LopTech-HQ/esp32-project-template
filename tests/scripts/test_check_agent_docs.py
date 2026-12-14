@@ -70,14 +70,16 @@ class CheckAgentDocsTests(unittest.TestCase):
     def test_slash_command_without_a_skill_folder_is_reported(self):
         result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/new-project`.\n"})
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/", result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/",
+                      result.stdout)
 
     def test_slash_command_with_only_a_claude_command_file_is_reported(self):
         # Only Claude Code reads .claude/commands/; a shared skill goes in .agents/skills/ (ADR 0004).
         result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/new-project`.\n",
                                    ".claude/commands/new-project.md": "# New Project\n"})
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/", result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/",
+                      result.stdout)
 
     def test_dead_path_in_a_skill_is_reported(self):
         skill = ".agents/skills/new-project/SKILL.md"

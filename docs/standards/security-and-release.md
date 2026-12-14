@@ -83,16 +83,9 @@ in the dev container and covers the bucket, access rights and every command.
 
 ### Generating a New Key
 
-Once per project, when it turns Secure Boot on (`/new-project` asks):
-
-```bash
-./scripts/signing_key.py new
-```
-
-It checks the gh login and the repository's secrets first, makes the key in the dev image at
-`keys/secure_boot_signing_key.pem` and sets the `SECURE_BOOT_SIGNING_KEY` secret from it, without printing it.
-It never replaces a secret or a key file. Then store the master copy. The route by hand:
-`docs/release_process.md`, "Generating a New Key".
+Once per project, when it turns Secure Boot on: `./scripts/signing_key.py new` makes the key and sets the
+`SECURE_BOOT_SIGNING_KEY` secret, without printing it. Then store the master copy. What it checks, and the
+route by hand: `docs/release_process.md`, "Generating a New Key".
 
 ### Getting the Key for a Local Release Build
 

@@ -94,8 +94,8 @@ its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/sk
 | -------------- | ------------------------------------------------------------------------------------------- |
 | `/new-project` | Set up a copy of the template as a new project, from the host check to the first PR checks |
 
-The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex. Start `/new-project` yourself when
-asked to set up the project; it asks before each change.
+The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex. Start `/new-project` yourself
+when asked to set up the project; it asks before each change.
 
 Requirements, architecture and changes run through the issue workflow ("Agent skills" below). The recipes
 live in the rules: adding a module in `docs/standards/architecture-patterns.md`, "Adding a Module", and the

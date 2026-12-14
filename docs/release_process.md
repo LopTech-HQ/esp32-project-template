@@ -183,7 +183,8 @@ For release builds, the following secret must be configured:
 | ------------------------- | ----------------------------------- |
 | `SECURE_BOOT_SIGNING_KEY` | Base64-encoded RSA-3072 signing key |
 
-`./scripts/signing_key.py new` sets it up, once per project: see [Generating a New Key](#generating-a-new-key).
+`./scripts/signing_key.py new` sets it up, once per project: see
+[Generating a New Key](#generating-a-new-key).
 
 ---
 
@@ -211,13 +212,13 @@ Docker):
 ./scripts/signing_key.py new    # --repo <owner>/<name> for another repository than origin's
 ```
 
-It first checks that gh is logged in, that GitHub lets your account read the repository's secrets (the access
-that setting one needs), and that the repository has no `SECURE_BOOT_SIGNING_KEY` secret yet; it never
-replaces one. Then it makes a Secure Boot V2 RSA-3072 key in the dev image, writes it to
-`keys/secure_boot_signing_key.pem` (git-ignored, mode 600) and sets the secret to its base64, passed to
-`gh secret set` on stdin. The key is never printed. When a check fails it makes nothing and says why. When
-setting the secret fails, the key stays in `keys/`, and running the script again sends that same key. Exit
-codes and every option: the comment at the top of the script.
+It first checks that gh is logged in, that GitHub lets your account list the repository's secrets, and that
+the repository has no `SECURE_BOOT_SIGNING_KEY` secret yet; it never replaces one. Then it makes a Secure Boot
+V2 RSA-3072 key in the dev image, writes it to `keys/secure_boot_signing_key.pem` (git-ignored, mode 600) and
+sets the secret to its base64, passed to `gh secret set` on stdin. The key is never printed. When a check
+fails it makes nothing and says why. When setting the secret fails, as it does for a token that may only read
+secrets, the key stays in `keys/`, and running the script again sends that same key. Exit codes and every
+option: the comment at the top of the script.
 
 Then store the master copy: add `keys/secure_boot_signing_key.pem` to the team password manager or to
 encrypted offline storage (or to S3, with the AWS opt-in). GitHub never shows a secret again.
