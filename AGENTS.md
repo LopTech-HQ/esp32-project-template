@@ -90,12 +90,12 @@ each one through its link in `.claude/skills/` (ADR 0004). A new skill is a fold
 its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
 `./scripts/check_skill_links.py` checks the links.
 
-Only the user starts these (`/<name>` in Claude Code, `$<name>` in Codex), never an agent on its own:
+| Skill          | Purpose                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| `/new-project` | Set up a copy of the template as a new project, from the host check to the first PR checks |
 
-| Skill               | Purpose                                                          |
-| ------------------- | ---------------------------------------------------------------- |
-| `/scaffold-project` | Generate the full project scaffold from an approved architecture |
-| `/setup-ci`         | Finalise the CI workflows, CODEOWNERS and the signing key setup  |
+The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex. Start `/new-project` yourself
+when asked to set up the project; it asks before each change.
 
 Requirements, architecture and changes run through the issue workflow ("Agent skills" below). The recipes
 live in the rules: adding a module in `docs/standards/architecture-patterns.md`, "Adding a Module", and the

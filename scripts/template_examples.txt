@@ -2,7 +2,7 @@
 #
 # The examples prove the template's machinery works: a module with a real dependency, a fault of each kind,
 # their e2e suite, and a board-only suite. A project made from the template strips them first, with
-# ./scripts/strip_template_examples.py (/scaffold-project runs it). Machinery stays: the overlay chain, boards,
+# ./scripts/strip_template_examples.py (/new-project runs it). Machinery stays: the overlay chain, boards,
 # guards, test runners, the smoke suite with its crash test, and the empty fault_injection component.
 #
 # Adding an example to the template:

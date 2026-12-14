@@ -1,0 +1,4 @@
+# Codex: start this skill when the user names it ($new-project), or on its own when asked to set up
+# the project.
+policy:
+    allow_implicit_invocation: true

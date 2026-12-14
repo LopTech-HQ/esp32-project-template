@@ -183,12 +183,8 @@ For release builds, the following secret must be configured:
 | ------------------------- | ----------------------------------- |
 | `SECURE_BOOT_SIGNING_KEY` | Base64-encoded RSA-3072 signing key |
 
-To set it up (one-time):
-
-```sh
-base64 -w 0 keys/secure_boot_signing_key.pem
-# Copy output → GitHub repo Settings → Secrets → New secret → SECURE_BOOT_SIGNING_KEY
-```
+`./scripts/signing_key.py new` sets it up, once per project: see
+[Generating a New Key](#generating-a-new-key).
 
 ---
 
@@ -209,15 +205,36 @@ from the signed bootloader and burns it at its first boot.
 
 ### Generating a New Key
 
+Once per project, when it turns Secure Boot on, from the repository root on the host (it needs gh and
+Docker):
+
 ```sh
-espsecure.py generate_signing_key --version 2 keys/secure_boot_signing_key.pem
+./scripts/signing_key.py new    # --repo <owner>/<name> for another repository than origin's
+```
 
-# Store the master copy first: add the .pem file to the team password manager
-# or to encrypted offline storage (or to S3, with the AWS opt-in).
+It first checks that gh is logged in, that GitHub lets your account list the repository's secrets, and that
+the repository has no `SECURE_BOOT_SIGNING_KEY` secret yet; it never replaces one. Then it makes a Secure Boot
+V2 RSA-3072 key in the dev image, writes it to `keys/secure_boot_signing_key.pem` (git-ignored, mode 600) and
+sets the secret to its base64, passed to `gh secret set` on stdin. The key is never printed. When a check
+fails it makes nothing and says why. When setting the secret fails, as it does for a token that may only read
+secrets, the key stays in `keys/`, and running the script again sends that same key. Exit codes and every
+option: the comment at the top of the script.
 
-# Base64 encode for GitHub Secret
-base64 -w 0 keys/secure_boot_signing_key.pem
-# Paste output into GitHub Secrets as SECURE_BOOT_SIGNING_KEY
+Then store the master copy: add `keys/secure_boot_signing_key.pem` to the team password manager or to
+encrypted offline storage (or to S3, with the AWS opt-in). GitHub never shows a secret again.
+
+By hand, for example when your account may not set the repository's secrets: make the key in the dev
+container, store the master copy, and have someone who may set secrets paste the key's base64 into the
+repository's Settings, Secrets and variables, Actions, as `SECURE_BOOT_SIGNING_KEY`. Copy the base64 on the
+host straight to the clipboard, so it is never on the screen:
+
+```sh
+# In the dev container:
+espsecure.py generate_signing_key --version 2 --scheme rsa3072 keys/secure_boot_signing_key.pem
+# On the host:
+base64 -w 0 keys/secure_boot_signing_key.pem | xclip -selection clipboard   # Linux (Wayland: wl-copy)
+base64 -w 0 keys/secure_boot_signing_key.pem | clip.exe                     # WSL
+base64 -i keys/secure_boot_signing_key.pem | pbcopy                         # macOS
 ```
 
 ---
