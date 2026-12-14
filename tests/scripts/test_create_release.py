@@ -146,6 +146,25 @@ class ZipContentsTest(Fixture):
         # Both esptool blocks start with the erase, so either one copied alone still erases.
         self.assertEqual(readme.count("python -m esptool --chip esp32s3 -p <port> erase_flash\n"), 2)
 
+    def test_readme_warns_about_nvs_in_both_flashing_methods(self):
+        for kind in ("dev", "release"):
+            with self.subTest(kind=kind):
+                _, readme = self.check_contents(kind)
+                self.assertIn("Writing the merged image erases the NVS partition", readme)
+                self.assertIn("flash_args writes only its listed images", readme)
+                if kind == "release":
+                    self.assertIn("The required erase also removes NVS", readme)
+
+    def test_merged_image_spans_nvs_but_separate_images_do_not(self):
+        build, zip_path = self.pack("dev")
+        nvs_start, nvs_end = 0x11000, 0x17000
+        with zipfile.ZipFile(zip_path) as archive:
+            merged = archive.read("merged-binary.bin")
+        self.assertEqual(merged[nvs_start:nvs_end], b"\xff" * (nvs_end - nvs_start))
+        for offset, name in create_release.parse_flash_args((build / "flash_args").read_text())[1]:
+            image_end = offset + (build / name).stat().st_size
+            self.assertTrue(image_end <= nvs_start or offset >= nvs_end, name)
+
     def test_a_release_readme_makes_the_first_boot_a_step_of_its_own(self):
         _, readme = self.check_contents("release")
         self.assertIn("## The first boot", readme)

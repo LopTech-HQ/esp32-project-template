@@ -279,6 +279,12 @@ The same files for a dev and a release build. In a release build the bootloader 
 | `release.json`                        | Project, version, ESP-IDF and esptool versions, chip, board, build type, and `erase_first` (true for a release) |
 | `README.md`                           | How to flash it: esptool, Espressif's Flash Download Tool, or the flasher    |
 
+Writing `merged-binary.bin` at 0x0 writes the gaps between images as well, erasing the NVS partition in the
+provided layout. Writing the separate images from `flash_args` erases only the sectors those images occupy,
+so it preserves NVS only if no listed image overlaps NVS and no whole-flash erase is performed. Check the
+partition table and image ranges for a customized build. Release flashing instructions require a whole-flash
+erase on a blank unit, which also removes NVS; a secured release unit must be updated by signed OTA instead.
+
 The bootloader is at 0x0 in a release build too because `sdkconfig.release` sets
 `CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT`. Without it ESP-IDF leaves the bootloader of a Secure Boot build
 out of its flashing files, and the check fails.
