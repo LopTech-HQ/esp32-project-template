@@ -41,5 +41,6 @@ instructions, follow the same rules and use the same skills.
 -   `docs/standards/change-management.md` keeps the minimal-change rule, read before writing, the
     interface-change table, the behaviour patterns and the regression checklist, and nothing about the
     impact report or the delta format.
--   The slash commands in `.claude/commands/` run in Claude Code only until they are replaced by the shared
-    skills and recipes in `docs/standards/` (#60).
+-   `.claude/commands/` is gone (#60). `/scaffold-project` and `/setup-ci` are skills in `.agents/skills/`;
+    the other six commands' jobs went to the issue workflow and to recipes in `docs/standards/`.
+    `scripts/check_skill_links.py` fails a PR when a skill has no right link in `.claude/skills/`.

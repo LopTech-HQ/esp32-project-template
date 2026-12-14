@@ -1,3 +1,9 @@
+---
+name: scaffold-project
+description: "Generate the complete project scaffold from the approved architecture, with its interfaces, modules, host tests, composition root and CMake lists. Started only by the user."
+disable-model-invocation: true
+---
+
 # Scaffold Project
 
 Generate the complete project scaffold from the approved Phase 2 architecture.

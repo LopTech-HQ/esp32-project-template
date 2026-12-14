@@ -82,28 +82,23 @@ removes it from a new project. A new example goes in files of its own, listed th
 file only where it must change (the manifest's header shows how).
 
 <!-- TEMPLATE-EXAMPLE-END strip -->
-## Available Commands
+## Skills
 
-Run these with `/command-name` in Claude Code. Each one is a prompt in `.claude/commands/`, which another
-agent can read and follow as written.
+The repo's own skills live in `.agents/skills/`, where Codex and most other agents look. Claude Code finds
+each one through its link in `.claude/skills/` (ADR 0004). A new skill is a folder with a `SKILL.md`, plus
+its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
+`./scripts/check_skill_links.py` checks the links.
 
-**Greenfield (new project):**
+Only the user starts these (`/<name>` in Claude Code, `$<name>` in Codex), never an agent on its own:
 
-| Command                   | Phase | Purpose                                     |
-| ------------------------- | ----- | ------------------------------------------- |
-| `/decompose-requirements` | 1     | Break requirements into structured SW specs |
-| `/design-architecture`    | 2     | Design interfaces, components, queues       |
-| `/scaffold-project`       | 3     | Generate full project scaffold              |
-| `/generate-component`     | 4     | Add a single component incrementally        |
-| `/generate-tests`         | 5     | Generate or update tests                    |
-| `/setup-ci`               | 6     | Finalise CI workflow and CODEOWNERS         |
+| Skill               | Purpose                                                          |
+| ------------------- | ---------------------------------------------------------------- |
+| `/scaffold-project` | Generate the full project scaffold from an approved architecture |
+| `/setup-ci`         | Finalise the CI workflows, CODEOWNERS and the signing key setup  |
 
-**Changes and incremental features (existing project):**
-
-| Command                   | Phase | Purpose                                                                                          |
-| ------------------------- | ----- | ------------------------------------------------------------------------------------------------ |
-| `/analyze-change-request` | 7     | Read existing code, produce impact report + requirements delta, confirm before touching anything |
-| `/add-feature`            | 8     | Implement the approved change with minimal footprint, update requirements                        |
+Requirements, architecture and changes run through the issue workflow ("Agent skills" below). The recipes
+live in the rules: adding a module in `docs/standards/architecture-patterns.md`, "Adding a Module", and the
+choice of test tier in `docs/standards/testing-strategy.md`, "Choosing a Test Tier".
 
 For a change to an existing project, read `docs/standards/change-management.md` before any other action.
 

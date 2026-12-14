@@ -62,6 +62,29 @@ class CheckAgentDocsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("CLAUDE.md:3: import @AGENT.md: not in the repo", result.stdout)
 
+    def test_slash_command_with_a_skill_folder_passes(self):
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/setup-ci`.\n",
+                                   ".agents/skills/setup-ci/SKILL.md": "---\nname: setup-ci\n---\n"})
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_slash_command_without_a_skill_folder_is_reported(self):
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/setup-ci`.\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /setup-ci: no skill .agents/skills/setup-ci/", result.stdout)
+
+    def test_slash_command_with_only_a_claude_command_file_is_reported(self):
+        # Only Claude Code reads .claude/commands/; a shared skill goes in .agents/skills/ (ADR 0004).
+        result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/setup-ci`.\n",
+                                   ".claude/commands/setup-ci.md": "# Setup CI\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("AGENTS.md:3: slash command /setup-ci: no skill .agents/skills/setup-ci/", result.stdout)
+
+    def test_dead_path_in_a_skill_is_reported(self):
+        skill = ".agents/skills/setup-ci/SKILL.md"
+        result = self.run_checker({skill: "---\nname: setup-ci\n---\n\nRead `docs/standards/gone.md`.\n"})
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"{skill}:5: path docs/standards/gone.md: not in the repo", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
