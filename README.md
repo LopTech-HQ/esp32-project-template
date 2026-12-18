@@ -33,8 +33,8 @@ for testing BLE provisioning with Python script.
 
 1. **Install the host tools**:
 
-    - Docker, git, the GitHub CLI and Python 3; on macOS and Windows also esptool and the board's USB serial
-      driver. "Host Tools" below says how for each.
+    - Docker, git, the GitHub CLI and Python 3; on Linux also pyserial; on macOS and Windows also esptool and
+      the board's USB serial driver. "Host Tools" below says how for each.
     - `./scripts/check_host.py` lists the ones missing, each with its section there. It installs nothing.
 
 2. **Install VS Code**:
@@ -77,12 +77,11 @@ ESP-IDF and the other toolchains live in the dev container, so the host needs on
 | git | yes | yes | in WSL |
 | GitHub CLI (`gh`) | yes | yes | in WSL |
 | Python 3.9 or later, as `python3` | yes | yes | in WSL |
+| pyserial | for `python3` | not needed | not needed |
 | esptool | not needed | for `python3` | in Windows |
 | USB serial driver | built in | built in | in Windows |
 
 On Windows, run the check in WSL. It asks Windows about esptool and the driver through `powershell.exe`.
-On Linux the board tools find the board with pyserial, which `pip install esptool` brings, or take
-`--port` and do without ([docs/board_tools.md](docs/board_tools.md)); the check leaves it out.
 
 ### Docker
 
@@ -121,6 +120,16 @@ The host scripts (`scripts/*.py`) run with `python3`, version 3.9 or later.
 - **Linux and WSL**: `sudo apt install python3`. Ubuntu has it already.
 - **macOS**: `brew install python`, or the `python3` of Apple's command line tools (`xcode-select --install`)
   when it is 3.9 or later.
+
+### pyserial
+
+Linux only. The board tools find the board with pyserial, so without it a board command needs `--port`
+([docs/board_tools.md](docs/board_tools.md)). macOS gets pyserial with esptool, and WSL reaches the board from
+Windows ("esptool" below). It has to be installed for the same `python3` the scripts run with.
+
+- **Linux**: `sudo apt install python3-serial` on Debian and Ubuntu, `sudo dnf install python3-pyserial` on
+  Fedora. Or `python3 -m pip install pyserial`, where pip may install into the system's Python; Ubuntu 23.04
+  and later refuse that, so use the package there.
 
 ### esptool
 

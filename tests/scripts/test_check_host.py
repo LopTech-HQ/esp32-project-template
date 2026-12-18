@@ -87,12 +87,25 @@ class FakeMachine:
         self.log = self.dir / "calls.log"
         self.log.touch()
 
-    def tool(self, name, answer=("", 0), folder=None, **by_first_arg):
+    def tool(self, name, answer=("", 0), folder=None, probes=None, **by_first_arg):
         """A fake tool on PATH. It prints answer, or by_first_arg[<its first argument>] when one is given:
-        tool("python3", version=("Python 3.12.3\\n", 0)) answers `python3 --version`."""
+        tool("python3", version=("Python 3.12.3\\n", 0)) answers `python3 --version`.
+        probes answers `-c <code>` by what the code holds, before the plain `c` answer:
+        tool("python3", probes={"serial": ("", 1)}) fails the code that mentions serial."""
         answers = self.dir / "answers" / name
         answers.mkdir(parents=True, exist_ok=True)
         cases = []
+        if probes:
+            # The code to run is the second argument.
+            inner = []
+            for probe, (output, code) in sorted(probes.items()):
+                (answers / f"probe-{probe}").write_text(output)
+                inner.append(f'        *{probe}*) /bin/cat "{answers / f"probe-{probe}"}"; exit {code} ;;')
+            by_first_arg.setdefault("c", ("", 0))
+            c_output, c_code = by_first_arg.pop("c")
+            (answers / "c").write_text(c_output)
+            cases.append('    -c) case "$2" in\n' + "\n".join(inner) +
+                         f'\n        *) /bin/cat "{answers / "c"}"; exit {c_code} ;;\n    esac ;;')
         for key, (output, code) in sorted(by_first_arg.items()):
             arg = "-" + key if key == "c" else "--" + key.replace("_", "-")
             (answers / key).write_text(output)
@@ -107,13 +120,15 @@ class FakeMachine:
         script.chmod(script.stat().st_mode | stat.S_IXUSR)
         return self
 
-    def all_tools(self, docker=DOCKER_RUNNING, python="3.12.3", esptool=True):
-        """The tools a Linux, macOS or WSL host needs, all present and answering."""
+    def all_tools(self, docker=DOCKER_RUNNING, python="3.12.3", esptool=True, pyserial=True):
+        """The tools a Linux, macOS or WSL host needs, all present and answering. esptool and pyserial are
+        what the fake python3 can import: the check asks it with python3 -c."""
         self.tool("docker", docker)
         self.tool("git", ("git version 2.43.0\n", 0))
         self.tool("gh", ("gh version 2.45.0 (2024-03-04)\n"
                          "https://github.com/cli/cli/releases/tag/v2.45.0\n", 0))
-        self.tool("python3", version=(f"Python {python}\n", 0), c=("", 0 if esptool else 1))
+        self.tool("python3", version=(f"Python {python}\n", 0), c=("", 0 if esptool else 1),
+                  probes={"serial": ("", 0 if pyserial else 1)})
         return self
 
     def without(self, name):
@@ -191,7 +206,42 @@ class LinuxTest(CheckHostTest):
                 self.assertEqual(code, 1, out + err)
                 line = self.assert_missing(out, name, section)
                 self.assertIn("not found", line)
-                self.assertEqual(out.count("missing:"), 1, out)
+                # Without python3 there is nothing to look for pyserial with: that line follows from this one.
+                self.assertEqual(out.count("missing:"), 2 if tool == "python3" else 1, out)
+
+    def test_pyserial_that_python3_can_import_is_there(self):
+        machine = self.machine(LINUX).all_tools(pyserial=True)
+        code, out, err = machine.check()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("ok: pyserial", out)
+        self.assert_nothing_missing(out)
+
+    def test_pyserial_that_python3_cannot_import_counts_as_missing(self):
+        machine = self.machine(LINUX).all_tools(pyserial=False)
+        code, out, err = machine.check()
+        self.assertEqual(code, 1, out + err)
+        line = self.assert_missing(out, "pyserial", ("Host Tools", "pyserial"))
+        self.assertIn("board tools", line)
+        self.assertIn("find the board", line)
+        self.assertIn("--port", line)
+        self.assertEqual(out.count("missing:"), 1, out)
+        self.assertIn("1 missing", out.splitlines()[-1])
+
+    def test_pyserial_is_looked_for_with_the_python3_the_scripts_run_with(self):
+        machine = self.machine(LINUX).all_tools(pyserial=False)
+        machine.tool("python", version=("Python 3.12.3\n", 0), probes={"serial": ("", 0)})
+        code, out, err = machine.check()
+        self.assertEqual(code, 1, out + err)
+        self.assert_missing(out, "pyserial", ("Host Tools", "pyserial"))
+        self.assertTrue(any(call.startswith("python3 -c") for call in machine.calls()), machine.calls())
+        self.assertFalse(any(call.startswith("python -c") for call in machine.calls()), machine.calls())
+
+    def test_pyserial_cannot_be_looked_for_without_python3(self):
+        machine = self.machine(LINUX).all_tools().without("python3")
+        code, out, err = machine.check()
+        self.assertEqual(code, 1, out + err)
+        line = self.assert_missing(out, "pyserial", ("Host Tools", "pyserial"))
+        self.assertIn("python3", line)
 
     def test_docker_that_is_installed_but_stopped_counts_as_missing(self):
         machine = self.machine(LINUX).all_tools(docker=DOCKER_STOPPED)
@@ -263,6 +313,25 @@ class LinuxTest(CheckHostTest):
         self.assertEqual(code, 0, out + err)
         self.assertNotIn("esptool", out)
         self.assertNotIn("USB serial driver", out)
+
+
+class OtherHostsHaveNoPyserialItemTest(CheckHostTest):
+    """pyserial is a Linux item: macOS gets it with esptool, and WSL reaches the board from Windows."""
+
+    def test_no_host_but_linux_looks_for_pyserial(self):
+        # Windows without WSL always misses WSL 2, so only the hosts that can pass are held to exit 0.
+        machines = {
+            "macOS": (self.machine(MACOS).all_tools(pyserial=False).mac_drivers("AppleUSBSLCOM"), 0),
+            "WSL": (self.machine(WSL2).all_tools(esptool=False, pyserial=False).windows_side(), 0),
+            "Windows": (self.machine(WINDOWS).windows_side(), 1),
+        }
+        for host, (machine, expected_code) in machines.items():
+            with self.subTest(host=host):
+                code, out, err = machine.check()
+                self.assertEqual(code, expected_code, out + err)
+                self.assertNotIn("pyserial", out)
+                self.assertFalse(any(call.startswith("python3 -c") and "serial" in call
+                                     for call in machine.calls()), machine.calls())
 
 
 class MacTest(CheckHostTest):
