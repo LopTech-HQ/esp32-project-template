@@ -26,6 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import board  # noqa: E402
+import dev_image  # noqa: E402
 
 SDKCONFIG = """\
 # Espressif IoT Development Framework (ESP-IDF) Project Configuration
@@ -240,26 +241,41 @@ class RunModeTest(unittest.TestCase):
 
 
 class ImageTest(unittest.TestCase):
-    NAMES = ["ghcr.io/example-org/my-project-dev", "ghcr.io/loptech-hq/esp32-project-template-dev"]
+    """The lookup itself is dev_image.find_or_pull (tests/scripts/test_dev_image.py). Here: what the board tools
+    make of its answer."""
 
-    def test_an_image_on_this_machine_is_used_without_a_pull(self):
-        local = {f"{self.NAMES[1]}:abc"}
-        self.assertEqual(board.choose_image(self.NAMES, "abc", local.__contains__, lambda _: True),
-                         (f"{self.NAMES[1]}:abc", False))
+    def find(self, **patches):
+        with mock.patch.object(dev_image, "inputs_are_dirty", return_value=patches.pop("dirty", False)), \
+                mock.patch.object(dev_image, "find_or_pull", **patches), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            return board.find_image(Path("/x")), err.getvalue()
 
-    def test_otherwise_the_first_published_candidate_is_pulled(self):
-        published = {f"{self.NAMES[0]}:abc", f"{self.NAMES[1]}:abc"}
-        self.assertEqual(board.choose_image(self.NAMES, "abc", lambda _: False, published.__contains__),
-                         (f"{self.NAMES[0]}:abc", True))
+    def test_the_image_dev_image_finds_is_used(self):
+        self.assertEqual(self.find(return_value="image:tag")[0], "image:tag")
+
+    def test_uncommitted_image_files_are_warned_about(self):
+        _, err = self.find(return_value="image:tag", dirty=True)
+        self.assertIn("WARNING: .devcontainer/ has uncommitted changes", err)
 
     def test_none_published_stops_with_the_names_and_what_to_do(self):
+        reason = "No dev image is published for this checkout (tag abc). Looked for:\n  ghcr.io/a-dev:abc"
         with self.assertRaises(board.SetupError) as stop:
-            board.choose_image(self.NAMES, "abc", lambda _: False, lambda _: False)
+            self.find(side_effect=dev_image.ImageError("not_published", reason))
         message = str(stop.exception)
-        self.assertIn(f"{self.NAMES[0]}:abc", message)
-        self.assertIn(f"{self.NAMES[1]}:abc", message)
+        self.assertIn("ghcr.io/a-dev:abc", message)
         self.assertIn("dev_image.py publish", message)
         self.assertIn("dev container", message)
+
+    def test_without_docker_the_other_ways_to_run_the_tools_are_named(self):
+        with self.assertRaises(board.SetupError) as stop:
+            self.find(side_effect=dev_image.ImageError("docker_missing", "Docker is not installed."))
+        self.assertIn("idf.py is not on PATH and Docker is not installed", str(stop.exception))
+        self.assertIn("export.sh", str(stop.exception))
+
+    def test_a_failed_pull_says_which_image(self):
+        with self.assertRaises(board.SetupError) as stop:
+            self.find(side_effect=dev_image.ImageError("pull_failed", "docker pull image:tag failed."))
+        self.assertEqual(str(stop.exception), "docker pull image:tag failed.")
 
 
 class DockerCommandTest(unittest.TestCase):
