@@ -22,6 +22,10 @@ is GITHUB_REPOSITORY, elsewhere the `origin` remote. `ref` looks for the reposit
 then for the template's, which has the same tag as long as the project has not changed those files. So a
 project made from the template needs no image of its own until it changes its Dockerfile.
 
+The board tools and the signing key script do not call a command: they import `find_or_pull(root)`, which
+returns the image of this checkout from this machine, or from the registry after a pull, and raises
+`ImageError` with the reason when there is none. Each of them words its own message around it.
+
 `publish` refuses uncommitted changes to those files, because the tag is the hash of the committed ones. It
 labels the image with the repository's address, the label GitHub reads to link a package to its repository,
 and builds without provenance and SBOM attachments, so the image carries nothing from the machine that built
@@ -34,6 +38,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +62,15 @@ class SetupError(Exception):
 
 class RunError(Exception):
     """git or docker failed."""
+
+
+class ImageError(Exception):
+    """No dev image could be had for the checkout. The message is the reason; `kind` says which one:
+    docker_missing, not_published (every candidate looked for is named) or pull_failed."""
+
+    def __init__(self, kind, message):
+        super().__init__(message)
+        self.kind = kind
 
 
 def repository_from_remote(address):
@@ -133,6 +147,54 @@ def find_image(repository_, tag, exists=None):
         if exists(f"{name}:{tag}"):
             return name
     return None
+
+
+def image_on_machine(reference):
+    """True when Docker has the image on this machine."""
+    result = subprocess.run(["docker", "image", "inspect", reference], stdin=subprocess.DEVNULL,
+                            capture_output=True, check=False)
+    return result.returncode == 0
+
+
+def pull_image(reference):
+    """Pulls the image, with Docker's output on the terminal. True when it worked."""
+    return subprocess.run(["docker", "pull", reference], stdin=subprocess.DEVNULL, check=False).returncode == 0
+
+
+def _say(message):
+    print(message, file=sys.stderr, flush=True)
+
+
+def find_or_pull(root, *, local_has=None, registry_has=None, pull=None, announce=None):
+    """Returns <image>:<tag>, the dev image for this checkout: the one on this machine, else the first
+    candidate the registry has, pulled first. Raises SetupError when the checkout cannot say which image it
+    needs, and ImageError with the reason when Docker is missing, no candidate has the tag or the pull fails.
+
+    local_has, registry_has and pull are the three steps, each taking an image reference (pull returns True
+    when it worked); they default to Docker and a test passes its own. announce gets the line saying a pull
+    starts, and defaults to stderr. A caller words its own message around the ImageError.
+    """
+    local_has = image_on_machine if local_has is None else local_has
+    registry_has = image_exists if registry_has is None else registry_has
+    pull = pull_image if pull is None else pull
+    announce = _say if announce is None else announce
+    if shutil.which("docker") is None:
+        raise ImageError("docker_missing", "Docker is not installed.")
+    tag = image_tag(inputs_hash(root))
+    names = candidates(repository(root))
+    for name in names:
+        if local_has(f"{name}:{tag}"):
+            return f"{name}:{tag}"
+    for name in names:
+        reference = f"{name}:{tag}"
+        if registry_has(reference):
+            announce(f"Pulling the dev image {reference} (once) ...")
+            if not pull(reference):
+                raise ImageError("pull_failed", f"docker pull {reference} failed.")
+            return reference
+    looked = "\n".join(f"  {name}:{tag}" for name in names)
+    raise ImageError("not_published", f"No dev image is published for this checkout (tag {tag}). "
+                                      f"Looked for:\n{looked}")
 
 
 def docker(*args):
