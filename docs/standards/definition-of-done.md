@@ -12,8 +12,8 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 - **Host tests passing is not a firmware build.** Host tests build the business logic for the PC. Only the
   ESP-IDF build compiles the wrappers and `main/main.cpp` and checks the sdkconfig, so build the firmware too.
 - **A hardware run where nothing passed is a failure.** A run with zero passed tests checked nothing, whether
-  every test was skipped, ignored, deselected or never reached. Read the passed count, not only the exit code:
-  the e2e runner fails such a run, but the on-target runner still passes one where every test is ignored.
+  every test was skipped, ignored, deselected or never reached. Read the passed count, not only the exit code.
+  The on-target and e2e runners fail such a run.
 
 ---
 
