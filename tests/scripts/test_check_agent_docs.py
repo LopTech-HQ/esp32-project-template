@@ -1,4 +1,4 @@
-"""Tests for scripts/check_agent_docs.py (dead references in the agent docs).
+"""Tests for scripts/check_agent_docs.py (dead references in the agent docs, skill names across the skill docs).
 
 Each test builds a small git repository with a copy of the checker and the given files, runs the checker there
 the way CI does, and reads its exit code and report.
@@ -111,6 +111,106 @@ class CheckAgentDocsTests(unittest.TestCase):
         result = self.run_checker({skill: "---\nname: new-project\n---\n\nRead `docs/standards/gone.md`.\n"})
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(f"{skill}:5: path docs/standards/gone.md: not in the repo", result.stdout)
+
+
+# --- Skill names across the README, AGENTS.md and the usage guide ---
+
+SKILL_ROWS = [
+    ("`/new-project`", "Set up a copy of the template as a new project"),
+    ("`/triage`", "Check an issue and write the agent brief"),
+    ("`/tdd`", "Write a failing test first, then the code that passes it"),
+]
+GUIDE = "docs/agent-usage-guide.md"
+
+
+def skill_table(rows):
+    """A skill table as the README and AGENTS.md write it, starting on the doc's line 5."""
+    lines = ["| Skill | Purpose |", "|---|---|"] + [f"| {skill} | {purpose} |" for skill, purpose in rows]
+    return "\n".join(lines) + "\n"
+
+
+def skill_docs(readme_rows=SKILL_ROWS, agents_rows=SKILL_ROWS, guide_skills=("/new-project", "/triage", "/tdd"),
+               readme_extra=""):
+    """The three docs that name the skills, plus the repo skill's folder, as run_checker takes them."""
+    guide_flow = ", ".join(f"`{skill}`" for skill in guide_skills)
+    return {
+        "README.md": f"# Project\n\n## Skills\n\n{skill_table(readme_rows)}{readme_extra}",
+        "AGENTS.md": f"# Agents\n\n## Skills\n\n{skill_table(agents_rows)}",
+        GUIDE: f"# Agent Usage Guide\n\nThe flow: {guide_flow}.\n",
+        ".agents/skills/new-project/SKILL.md": "---\nname: new-project\n---\n",
+    }
+
+
+class SkillNamesTests(unittest.TestCase):
+    run_checker = CheckAgentDocsTests.run_checker
+
+    def test_skill_missing_from_the_usage_guide_is_reported(self):
+        result = self.run_checker(skill_docs(guide_skills=("/new-project", "/tdd")))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"{GUIDE}: skill /triage: not named here, but README.md:8, AGENTS.md:8 name it",
+                      result.stdout)
+
+    def test_skill_missing_from_the_readme_is_reported(self):
+        result = self.run_checker(skill_docs(readme_rows=SKILL_ROWS[:2]))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"README.md: skill /tdd: not named here, but AGENTS.md:9, {GUIDE}:3 name it", result.stdout)
+
+    def test_skill_missing_from_agents_md_is_reported(self):
+        result = self.run_checker(skill_docs(agents_rows=SKILL_ROWS[1:]))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"AGENTS.md: skill /new-project: not named here, but README.md:7, {GUIDE}:3 name it",
+                      result.stdout)
+
+    def test_word_changed_in_a_skill_table_row_is_reported(self):
+        rows = SKILL_ROWS[:2] + [("`/tdd`", "Write a failing test first, then code that passes it")]
+        result = self.run_checker(skill_docs(readme_rows=rows))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('README.md:9: skill table row /tdd: "Write a failing test first, then code that passes it" '
+                      'differs from AGENTS.md:9: "Write a failing test first, then the code that passes it"',
+                      result.stdout)
+
+    def test_row_missing_from_one_skill_table_is_reported(self):
+        # The README still names /tdd, in prose, so only the table comparison catches the missing row.
+        result = self.run_checker(skill_docs(readme_rows=SKILL_ROWS[:2], readme_extra="\nThen `/tdd`.\n"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md: skill table has no row /tdd, but AGENTS.md:9 has one", result.stdout)
+
+    def test_skill_cell_changed_in_a_skill_table_row_is_reported(self):
+        rows = SKILL_ROWS[:2] + [("/tdd", SKILL_ROWS[2][1])]
+        result = self.run_checker(skill_docs(readme_rows=rows))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('README.md:9: skill table row /tdd: "/tdd | Write a failing test first, then the code that '
+                      'passes it" differs from AGENTS.md:9: "`/tdd` | Write a failing test first, then the code '
+                      'that passes it"', result.stdout)
+
+    def test_skill_tables_that_differ_only_in_padding_pass(self):
+        # AGENTS.md pads its table to line the columns up; the README does not.
+        docs = skill_docs()
+        docs["AGENTS.md"] = docs["AGENTS.md"].replace("| `/tdd` |", "|   `/tdd`        |")
+        result = self.run_checker(docs)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_host_paths_in_the_readme_are_not_skills(self):
+        host = "\nThe board is `/dev/ttyUSB0`; the container binds `/dev` and `/run/udev`.\n"
+        result = self.run_checker(skill_docs(readme_extra=host))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Agent doc check PASSED", result.stdout)
+
+    def test_readme_without_a_skill_table_is_reported(self):
+        docs = skill_docs()
+        docs["README.md"] = "# Project\n\nSkills: `/new-project`, `/triage`, `/tdd`.\n"
+        result = self.run_checker(docs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md: no skill table (a table headed | Skill | Purpose |), but AGENTS.md has one",
+                      result.stdout)
+
+    def test_missing_usage_guide_is_reported(self):
+        docs = skill_docs()
+        del docs[GUIDE]
+        result = self.run_checker(docs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn(f"{GUIDE}: not in the repo, but it is one of the docs that name the skills", result.stdout)
+        self.assertNotIn(f"{GUIDE}: skill", result.stdout)
 
 
 if __name__ == "__main__":
