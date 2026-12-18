@@ -10,8 +10,8 @@ values and passes them to this script, which asks nothing.
                  README.md              # Project (first line)  becomes # <name>
                  README.md              the template's line under the title becomes --description, if given
                  docs/requirements.md   Project `<project name>` in the header table becomes `<name>`
-                 docs/requirements.md   the template's history goes: Revision becomes 1.0, and the Date and
-                                        the 1.0 baseline row, the changelog's only row, the day of the run
+                 docs/requirements.md   Revision becomes 1.0; Date and the 1.0 row's date become the day of
+                                        the run; every other changelog row goes
                  CHANGELOG.md           an empty [Unreleased] gets an Added entry that names the project
                  version.txt            0.0.0                   becomes --start-version, if one is given
                  .github/CODEOWNERS     written with one rule, `* <every --owner>`, if any is given
@@ -82,7 +82,7 @@ class Field:
 
     path = ""
     placeholder = ""
-    argument = "name"  # the `set` argument that gives the value
+    argument = "name"  # the key of cmd_set's answers that gives the value: a `set` argument, or the day
     optional = False  # True: a missing file reads as the placeholder, not as a setup error
 
     def read(self, text):
@@ -148,12 +148,15 @@ class ReadmeDescription(Field):
     placeholder = "This is a template for ESP32 based projects."
     argument = "description"
     NONE = "no description line under the title"
+    # A line that opens a Markdown block other than a paragraph: a heading, HTML or a comment, a code fence, a
+    # quote, a list item, a rule or a setext underline, a table row.
+    BLOCK = re.compile(r"(#|<|>|\||```|~~~|[-*+]\s|\d+[.)]\s|[-=*_]{3,}$)")
 
     @staticmethod
     def _paragraph(lines):
         """The index of the paragraph's first line and of the line after it, or None when there is none."""
         start = next((index for index in range(1, len(lines)) if lines[index].strip()), None)
-        if start is None or lines[start].startswith(("#", "<!--")):
+        if start is None or ReadmeDescription.BLOCK.match(lines[start].strip()):
             return None
         end = next((index for index in range(start, len(lines)) if not lines[index].strip()), len(lines))
         return start, end
@@ -430,9 +433,10 @@ def check_version(version):
 def check_description(description):
     """The description without the spaces around it, once it is one line the README reads back as it is."""
     text = description.strip()
-    if not text or "\n" in text or "\r" in text or text.startswith(("#", "<!--")):
-        raise SetupError(f"{description!r} cannot be the description. Use one line of text: the README shows "
-                         "it under the title, where a heading or a comment would not read as one.")
+    if not text or "\n" in text or "\r" in text or ReadmeDescription.BLOCK.match(text):
+        raise SetupError(f"{description!r} cannot be the description. Use one line of plain text: the "
+                         "README shows it under the title, where a heading, a list, a fence, a quote, a "
+                         "table or HTML would not read as a paragraph.")
     if text == ReadmeDescription.placeholder:
         raise SetupError("That is the template's own description. Say in one line what the project is.")
     return text

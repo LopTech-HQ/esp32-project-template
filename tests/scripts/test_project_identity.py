@@ -77,7 +77,7 @@ TEMPLATE_FILES = {
 CHANGELOG_INTRO = TEMPLATE_FILES["CHANGELOG.md"].split("## [Unreleased]")[0]
 
 # The day every test runs on, unless it sets another: the requirements history starts on the day of the run.
-TODAY = datetime.date(2026, 12, 18)
+TODAY = datetime.date(2030, 5, 17)
 
 
 class IdentityTestCase(unittest.TestCase):
@@ -86,7 +86,7 @@ class IdentityTestCase(unittest.TestCase):
 
     def set_today(self, day):
         """Makes the script see day as today, for the rest of the test."""
-        patcher = mock.patch.object(project_identity, "today", return_value=day, create=True)
+        patcher = mock.patch.object(project_identity, "today", return_value=day)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -148,7 +148,7 @@ class ShowTests(IdentityTestCase):
             "README.md: # smart_plug",
             'README.md: "A smart plug."',
             "docs/requirements.md: Project `smart_plug`",
-            "docs/requirements.md: the changelog from 1.0 on 2026-12-18",
+            "docs/requirements.md: the changelog from 1.0 on 2030-05-17",
             "CHANGELOG.md: the entry for `smart_plug`",
             "version.txt: 0.1.0",
             ".github/CODEOWNERS: * @alice",
@@ -169,22 +169,6 @@ class ShowTests(IdentityTestCase):
             "CHANGELOG.md", "version.txt", ".github/CODEOWNERS"])
 
 
-    def test_sets_every_field_of_this_checkout(self):
-        # This checkout's own history and description, whatever rows the template has by now, all reset.
-        paths = ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt")
-        root = self.make_project({path: (REPO_ROOT / path).read_text(encoding="utf-8") for path in paths})
-
-        code, out, err = self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")
-
-        self.assertEqual(code, 0, out + err)
-        readme = self.read(root, "README.md")
-        self.assertTrue(readme.startswith("# smart_plug\n\nA smart plug.\n\n"), readme[:200])
-        requirements = self.read(root, "docs/requirements.md")
-        changelog = [line for line in requirements.splitlines() if line.startswith("| 1.")]
-        self.assertEqual(changelog, ["| 1.0     | 2026-12-18 | -     | Initial requirements baseline |"])
-        self.assertIn("| Revision | 1.0          |\n| Date     | 2026-12-18   |\n", requirements)
-
-
 class DryRunTests(IdentityTestCase):
     def test_a_dry_run_lists_every_change_and_writes_nothing(self):
         root = self.make_project()
@@ -200,7 +184,7 @@ class DryRunTests(IdentityTestCase):
             "Would set: README.md: # smart_plug",
             'Would set: README.md: "A smart plug."',
             "Would set: docs/requirements.md: Project `smart_plug`",
-            "Would set: docs/requirements.md: the changelog from 1.0 on 2026-12-18",
+            "Would set: docs/requirements.md: the changelog from 1.0 on 2030-05-17",
             "Would set: CHANGELOG.md: the entry for `smart_plug`",
             "Would set: version.txt: 0.1.0",
             "Would set: .github/CODEOWNERS: * @alice",
@@ -223,7 +207,7 @@ class SecondRunTests(IdentityTestCase):
                      ".github/CODEOWNERS"):
             self.assertIn(f"Already set: {path}", out)
         self.assertIn('Already set: README.md: "A smart plug."', out)
-        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2026-12-18", out)
+        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
 
     def test_a_second_run_with_other_values_is_refused_and_changes_nothing(self):
         root = self.make_project()
@@ -245,28 +229,28 @@ class SecondRunTests(IdentityTestCase):
         root = self.make_project()
         self.assertEqual(self.run_script(root, "set", "smart_plug")[0], 0)
         after_first = self.snapshot(root)
-        self.set_today(datetime.date(2027, 1, 4))
+        self.set_today(datetime.date(2031, 1, 4))
 
         code, out, err = self.run_script(root, "set", "smart_plug")
 
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.snapshot(root), after_first)
-        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2026-12-18", out)
+        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
 
     def test_rows_the_project_adds_to_its_requirements_history_keep_it_set(self):
         root = self.make_project()
         self.assertEqual(self.run_script(root, "set", "smart_plug")[0], 0)
         path = root / "docs/requirements.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "| 1.0     | 2026-12-18 |", "| 1.1     | 2027-01-04 | #3    | Sleep after a minute idle     |\n"
-            "| 1.0     | 2026-12-18 |").replace("| Revision | 1.0 ", "| Revision | 1.1 "), encoding="utf-8")
+            "| 1.0     | 2030-05-17 |", "| 1.1     | 2031-01-04 | #3    | Sleep after a minute idle     |\n"
+            "| 1.0     | 2030-05-17 |").replace("| Revision | 1.0 ", "| Revision | 1.1 "), encoding="utf-8")
         before = self.snapshot(root)
-        self.set_today(datetime.date(2027, 1, 5))
+        self.set_today(datetime.date(2031, 1, 5))
 
         code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "alice")
 
         self.assertEqual(code, 0, out + err)
-        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2026-12-18", out)
+        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
         self.assertEqual(self.read(root, "docs/requirements.md"), before["docs/requirements.md"])
 
     def test_a_requirements_baseline_with_another_date_refuses_the_run(self):
@@ -278,7 +262,7 @@ class SecondRunTests(IdentityTestCase):
 
         self.assertEqual(code, 1, out + err)
         self.assertIn("docs/requirements.md holds a 1.0 changelog row dated TBD, not the changelog from 1.0 "
-                      "on 2026-12-18", err)
+                      "on 2030-05-17", err)
         self.assertEqual(self.snapshot(root), before)
 
     def test_a_run_after_a_partial_one_sets_the_rest(self):
@@ -493,7 +477,6 @@ class NotATemplateCopyTests(IdentityTestCase):
             with self.subTest(path=path):
                 self.assert_setup_error(dict(TEMPLATE_FILES, **{path: text}), message)
 
-
     def test_requirements_without_their_history_rows_stop_before_anything_is_written(self):
         requirements = TEMPLATE_FILES["docs/requirements.md"]
         broken = {
@@ -540,7 +523,9 @@ class RefusedInputTests(IdentityTestCase):
 
     def test_refuses_a_description_that_is_not_one_line_of_text(self):
         # A heading or a comment would not read back as the description; the template's own says nothing new.
-        for description in ("", "  ", "Two\nlines", "# A heading", "<!-- a comment -->",
+        for description in ("", "  ", "Two\nlines", "# A heading", "<!-- a comment -->", "<div>A plug</div>",
+                            "```fenced", "~~~fenced", "> A quote", "- A list item", "* A list item",
+                            "+ A list item", "1. A list item", "---", "===", "| A | table |",
                             "This is a template for ESP32 based projects."):
             with self.subTest(description=description):
                 self.assert_refused(["set", "smart_plug", f"--description={description}"], "description")
@@ -554,6 +539,21 @@ class RefusedInputTests(IdentityTestCase):
 
 
 class SetTests(IdentityTestCase):
+    def test_sets_every_field_of_this_checkout(self):
+        # This checkout's own history and description, whatever rows the template has by now, all reset.
+        paths = ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt")
+        root = self.make_project({path: (REPO_ROOT / path).read_text(encoding="utf-8") for path in paths})
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")
+
+        self.assertEqual(code, 0, out + err)
+        readme = self.read(root, "README.md")
+        self.assertTrue(readme.startswith("# smart_plug\n\nA smart plug.\n\n"), readme[:200])
+        requirements = self.read(root, "docs/requirements.md")
+        changelog = [line for line in requirements.splitlines() if line.startswith("| 1.")]
+        self.assertEqual(changelog, ["| 1.0     | 2030-05-17 | -     | Initial requirements baseline |"])
+        self.assertIn("| Revision | 1.0          |\n| Date     | 2030-05-17   |\n", requirements)
+
     def test_names_the_cmake_project(self):
         root = self.make_project()
 
@@ -627,14 +627,14 @@ class SetTests(IdentityTestCase):
             "| -------- | ------------ |\n"
             "| Project  | `smart_plug` |\n"
             "| Revision | 1.0          |\n"
-            "| Date     | 2026-12-18   |\n"
+            "| Date     | 2030-05-17   |\n"
             "| Status   | Draft        |\n"
             "\n"
             "This is the single source of truth for what the firmware does.\n"
             "\n"
             "| Version | Date       | Issue | Summary                       |\n"
             "| ------- | ---------- | ----- | ----------------------------- |\n"
-            "| 1.0     | 2026-12-18 | -     | Initial requirements baseline |\n"
+            "| 1.0     | 2030-05-17 | -     | Initial requirements baseline |\n"
             "\n"
             "## 1. Purpose and Scope\n")
 

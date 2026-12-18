@@ -56,7 +56,9 @@ Ask for:
 -   the project name, 1 to 31 letters, digits, `_` and `-`: it names the CMake project, the firmware binary
     and the release ZIPs;
 -   a short description, one line on what the project is: it replaces the template's line under the README's
-    title. It is only a start: tell the user they can refine it in the README as the project takes shape;
+    title. It is only a start: tell the user they can refine it in the README as the project takes shape.
+    When `show` lists the line without the `(placeholder)` mark, it is set already: leave `--description` out,
+    so a line the user refined stays;
 -   a starting version, only when the project has released firmware already: `version.txt` holds the newest
     release, and the template's `0.0.0` means none yet, so the default leaves it;
 -   the code owners' GitHub handles (`@user` or `@org/team`), or none for a project with one developer, which
