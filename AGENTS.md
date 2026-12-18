@@ -90,8 +90,8 @@ file only where it must change (the manifest's header shows how).
 The repo's own skills live in `.agents/skills/`, where Codex and most other agents look. Claude Code finds
 each one through its link in `.claude/skills/` (ADR 0004). A new skill is a folder with a `SKILL.md`, plus
 its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
-`./scripts/check_skill_links.py` checks the links, and `./scripts/check_skill_frontmatter.py`, run in
-ESP-IDF's environment, that each `SKILL.md` starts with frontmatter that parses, holding a `description` and a
+`./scripts/check_skill_links.py` checks the links. `./scripts/check_skill_frontmatter.py`, run in ESP-IDF's
+environment, checks that each `SKILL.md` starts with frontmatter that parses, holding a `description` and a
 `name` that is its folder's.
 
 The skills below `/new-project` come from Matt Pocock's skills plugin ("Agent skills" below).

@@ -128,7 +128,8 @@ jobs:
                     - name: Script tests
                       command: ./scripts/run_all_tests.sh --scripts
                     # Every shared skill's SKILL.md frontmatter parses, with the PyYAML of ESP-IDF's Python
-                    # environment: the system Python's is not there by design.
+                    # environment, which every ESP-IDF install has. The image's system Python has one only
+                    # because an unrelated Ubuntu package pulls it in.
                     - name: Skill frontmatter
                       command: ./scripts/check_skill_frontmatter.py
                     - name: Build variants

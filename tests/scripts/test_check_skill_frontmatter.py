@@ -141,6 +141,15 @@ class CheckSkillFrontmatterTests(unittest.TestCase):
         self.assertIn(".agents/skills/build/SKILL.md: not UTF-8 text", result.stdout)
 
     @NEEDS_YAML
+    def test_a_byte_order_mark_before_the_frontmatter_fails_with_its_own_message(self):
+        # Not "no frontmatter": the block is there, behind the mark a loader may not skip.
+        result = self.run_check(skill_md("build", "\ufeff---\nname: build\ndescription: Does build.\n---\n"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: starts with a byte order mark; save it as UTF-8 "
+                      "without one", result.stdout)
+        self.assertNotIn("no frontmatter", result.stdout)
+
+    @NEEDS_YAML
     def test_a_plain_file_in_the_skills_folder_is_not_a_skill(self):
         result = self.run_check({**skill("build"), ".agents/skills/README.md": "# Skills\n"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

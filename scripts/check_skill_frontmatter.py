@@ -8,7 +8,7 @@ other fields, while a lenient one still lists it; an unquoted ": " in a descript
 
 It fails, naming the file and the problem, when a skill folder:
 
-- has no SKILL.md, or a SKILL.md that is not UTF-8 text;
+- has no SKILL.md, or a SKILL.md that is not UTF-8 text or starts with a byte order mark;
 - has no frontmatter block, or one with no closing --- line;
 - has frontmatter that PyYAML cannot parse, or that is not a mapping of keys to values;
 - has no name or no description, or either is not a non-empty string;
@@ -42,11 +42,14 @@ SKILLS = ".agents/skills"
 SKILL_FILE = "SKILL.md"
 # The line that opens and closes the frontmatter block.
 FENCE = "---"
+BYTE_ORDER_MARK = "\ufeff"
 REQUIRED_KEYS = ("name", "description")
 
 
 def frontmatter_text(text):
     """Return (the frontmatter's YAML text, None), or (None, the problem) when there is no closed block."""
+    if text.startswith(BYTE_ORDER_MARK):
+        return None, "starts with a byte order mark; save it as UTF-8 without one"
     lines = text.split("\n")
     if lines[0].rstrip() != FENCE:
         return None, (f"no frontmatter; start the file with a {FENCE} line, then name and description, "
@@ -103,16 +106,16 @@ def problems(root, folders):
     found = []
     for folder in folders:
         skill_file = folder / SKILL_FILE
-        rel = skill_file.relative_to(root).as_posix()
+        skill_path = skill_file.relative_to(root).as_posix()
         if not skill_file.is_file():
             found.append(f"{folder.relative_to(root).as_posix()}: no {SKILL_FILE}")
             continue
         try:
             text = skill_file.read_text(encoding="utf-8")
         except UnicodeDecodeError:
-            found.append(f"{rel}: not UTF-8 text")
+            found.append(f"{skill_path}: not UTF-8 text")
             continue
-        found += [f"{rel}: {problem}" for problem in skill_problems(text, folder.name)]
+        found += [f"{skill_path}: {problem}" for problem in skill_problems(text, folder.name)]
     return found
 
 
