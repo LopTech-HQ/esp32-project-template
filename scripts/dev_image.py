@@ -181,17 +181,18 @@ def find_or_pull(root, *, local_has=None, registry_has=None, pull=None, announce
     if shutil.which("docker") is None:
         raise ImageError("docker_missing", "Docker is not installed.")
     tag = image_tag(inputs_hash(root))
-    names = candidates(repository(root))
+    repository_ = repository(root)
+    names = candidates(repository_)
     for name in names:
         if local_has(f"{name}:{tag}"):
             return f"{name}:{tag}"
-    for name in names:
+    name = find_image(repository_, tag, registry_has)
+    if name is not None:
         reference = f"{name}:{tag}"
-        if registry_has(reference):
-            announce(f"Pulling the dev image {reference} (once) ...")
-            if not pull(reference):
-                raise ImageError("pull_failed", f"docker pull {reference} failed.")
-            return reference
+        announce(f"Pulling the dev image {reference} (once) ...")
+        if not pull(reference):
+            raise ImageError("pull_failed", f"docker pull {reference} failed.")
+        return reference
     looked = "\n".join(f"  {name}:{tag}" for name in names)
     raise ImageError("not_published", f"No dev image is published for this checkout (tag {tag}). "
                                       f"Looked for:\n{looked}")

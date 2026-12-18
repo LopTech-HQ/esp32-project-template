@@ -101,7 +101,7 @@ if name == "docker":
     if args[:2] == ["manifest", "inspect"]:
         sys.exit(0 if state["published"] else 1)
     if args[:1] == ["pull"]:
-        sys.exit(0)
+        sys.exit(1 if state["pull_fails"] else 0)
     if args[:1] == ["run"]:
         if state["run_fails"]:
             # Half a key on both streams, then a failure: none of it may reach the screen or keys/.
@@ -144,7 +144,7 @@ class SigningKeyTest(unittest.TestCase):
         self.state_file = self.tmp / "state.json"
         self.state = {
             "gh": {"logged_in": True, "list_error": "", "secrets": [], "set_fails": False},
-            "docker": {"local": True, "published": False, "run_fails": False, "key": FAKE_KEY},
+            "docker": {"local": True, "published": False, "run_fails": False, "pull_fails": False, "key": FAKE_KEY},
         }
 
     def git(self, *args):
@@ -323,6 +323,14 @@ class NewKeyTest(SigningKeyTest):
         self.assertEqual(result.returncode, 2)
         self.assert_no_key_made()
         self.assertIn("./scripts/dev_image.py publish", result.stderr)
+
+    def test_a_failed_pull_of_the_dev_image_means_no_key_is_made(self):
+        self.state["docker"].update(local=False, published=True, pull_fails=True)
+        result = self.run_script("new")
+        self.assertEqual(result.returncode, 2)
+        self.assert_no_key_made()
+        self.assertIn("docker pull", result.stderr)
+        self.assertIn("No key was made", result.stderr)
 
     def test_without_docker_no_key_is_made(self):
         (self.bin / "docker").unlink()
