@@ -1,4 +1,4 @@
-"""Tests for scripts/check_agent_docs.py (dead references in the agent docs, skill names across the skill docs).
+"""Tests for scripts/check_agent_docs.py: dead references in the agent docs, and the skills the docs name.
 
 Each test builds a small git repository with a copy of the checker and the given files, runs the checker there
 the way CI does, and reads its exit code and report.
@@ -24,7 +24,9 @@ BASE_FILES = {
 }
 
 
-class CheckAgentDocsTests(unittest.TestCase):
+class CheckerRun:
+    """Runs the checker in a new repository; mixed into each TestCase below."""
+
     def run_checker(self, files):
         """Track BASE_FILES and files in a new repository and run the checker on it."""
         tmp = tempfile.TemporaryDirectory()
@@ -40,6 +42,8 @@ class CheckAgentDocsTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo,
                               capture_output=True, text=True)
 
+
+class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
     def test_dead_path_in_agents_md_is_reported(self):
         result = self.run_checker({"AGENTS.md": "# Agents\n\nRun `scripts/gone.sh` first.\n"})
         self.assertEqual(result.returncode, 1, result.stdout)
@@ -129,8 +133,8 @@ def skill_table(rows):
     return "\n".join(lines) + "\n"
 
 
-def skill_docs(readme_rows=SKILL_ROWS, agents_rows=SKILL_ROWS, guide_skills=("/new-project", "/triage", "/tdd"),
-               readme_extra=""):
+def skill_docs(readme_rows=SKILL_ROWS, agents_rows=SKILL_ROWS,
+               guide_skills=("/new-project", "/triage", "/tdd"), readme_extra=""):
     """The three docs that name the skills, plus the repo skill's folder, as run_checker takes them."""
     guide_flow = ", ".join(f"`{skill}`" for skill in guide_skills)
     return {
@@ -141,9 +145,7 @@ def skill_docs(readme_rows=SKILL_ROWS, agents_rows=SKILL_ROWS, guide_skills=("/n
     }
 
 
-class SkillNamesTests(unittest.TestCase):
-    run_checker = CheckAgentDocsTests.run_checker
-
+class SkillNamesTests(CheckerRun, unittest.TestCase):
     def test_skill_missing_from_the_usage_guide_is_reported(self):
         result = self.run_checker(skill_docs(guide_skills=("/new-project", "/tdd")))
         self.assertEqual(result.returncode, 1, result.stdout)
@@ -153,7 +155,8 @@ class SkillNamesTests(unittest.TestCase):
     def test_skill_missing_from_the_readme_is_reported(self):
         result = self.run_checker(skill_docs(readme_rows=SKILL_ROWS[:2]))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"README.md: skill /tdd: not named here, but AGENTS.md:9, {GUIDE}:3 name it", result.stdout)
+        self.assertIn(f"README.md: skill /tdd: not named here, but AGENTS.md:9, {GUIDE}:3 name it",
+                      result.stdout)
 
     def test_skill_missing_from_agents_md_is_reported(self):
         result = self.run_checker(skill_docs(agents_rows=SKILL_ROWS[1:]))
@@ -165,9 +168,9 @@ class SkillNamesTests(unittest.TestCase):
         rows = SKILL_ROWS[:2] + [("`/tdd`", "Write a failing test first, then code that passes it")]
         result = self.run_checker(skill_docs(readme_rows=rows))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn('README.md:9: skill table row /tdd: "Write a failing test first, then code that passes it" '
-                      'differs from AGENTS.md:9: "Write a failing test first, then the code that passes it"',
-                      result.stdout)
+        self.assertIn('README.md:9: skill table row /tdd: '
+                      '"Write a failing test first, then code that passes it" differs from AGENTS.md:9: '
+                      '"Write a failing test first, then the code that passes it"', result.stdout)
 
     def test_row_missing_from_one_skill_table_is_reported(self):
         # The README still names /tdd, in prose, so only the table comparison catches the missing row.
@@ -179,9 +182,10 @@ class SkillNamesTests(unittest.TestCase):
         rows = SKILL_ROWS[:2] + [("/tdd", SKILL_ROWS[2][1])]
         result = self.run_checker(skill_docs(readme_rows=rows))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn('README.md:9: skill table row /tdd: "/tdd | Write a failing test first, then the code that '
-                      'passes it" differs from AGENTS.md:9: "`/tdd` | Write a failing test first, then the code '
-                      'that passes it"', result.stdout)
+        self.assertIn('README.md:9: skill table row /tdd: '
+                      '"/tdd | Write a failing test first, then the code that passes it" '
+                      'differs from AGENTS.md:9: '
+                      '"`/tdd` | Write a failing test first, then the code that passes it"', result.stdout)
 
     def test_skill_tables_that_differ_only_in_padding_pass(self):
         # AGENTS.md pads its table to line the columns up; the README does not.
@@ -201,7 +205,45 @@ class SkillNamesTests(unittest.TestCase):
         docs["README.md"] = "# Project\n\nSkills: `/new-project`, `/triage`, `/tdd`.\n"
         result = self.run_checker(docs)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("README.md: no skill table (a table headed | Skill | Purpose |), but AGENTS.md has one",
+        self.assertIn("README.md: no skill table (a table headed | Skill | Purpose |)", result.stdout)
+
+    def test_skill_tables_with_renamed_headers_are_reported(self):
+        # Renaming both headers must not switch the skill check off.
+        docs = skill_docs()
+        for doc in ("README.md", "AGENTS.md"):
+            docs[doc] = docs[doc].replace("| Skill | Purpose |", "| Command | Purpose |")
+        result = self.run_checker(docs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md: no skill table (a table headed | Skill | Purpose |)", result.stdout)
+        self.assertIn("AGENTS.md: no skill table (a table headed | Skill | Purpose |)", result.stdout)
+
+    def test_rows_in_another_order_are_reported(self):
+        rows = [SKILL_ROWS[1], SKILL_ROWS[0], SKILL_ROWS[2]]
+        result = self.run_checker(skill_docs(readme_rows=rows))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md:7: skill table row 1 is /triage, but AGENTS.md:7 has /new-project there",
+                      result.stdout)
+
+    def test_duplicate_row_is_reported(self):
+        result = self.run_checker(skill_docs(readme_rows=SKILL_ROWS + [SKILL_ROWS[2]]))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md:10: skill table row /tdd: a second row for this skill "
+                      "(the first is on line 9)", result.stdout)
+
+    def test_header_changed_in_a_skill_table_is_reported(self):
+        docs = skill_docs()
+        docs["README.md"] = docs["README.md"].replace("| Skill | Purpose |", "| Skill | What it does |")
+        result = self.run_checker(docs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn('README.md:5: skill table header "Skill | What it does" differs from AGENTS.md:5: '
+                      '"Skill | Purpose"', result.stdout)
+
+    def test_missing_readme_is_reported(self):
+        docs = skill_docs()
+        del docs["README.md"]
+        result = self.run_checker(docs)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md: not in the repo, but it is one of the docs that name the skills",
                       result.stdout)
 
     def test_missing_usage_guide_is_reported(self):
@@ -209,7 +251,8 @@ class SkillNamesTests(unittest.TestCase):
         del docs[GUIDE]
         result = self.run_checker(docs)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"{GUIDE}: not in the repo, but it is one of the docs that name the skills", result.stdout)
+        self.assertIn(f"{GUIDE}: not in the repo, but it is one of the docs that name the skills",
+                      result.stdout)
         self.assertNotIn(f"{GUIDE}: skill", result.stdout)
 
 

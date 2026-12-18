@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the paths and slash commands the agent docs reference exist, and that the docs name the same skills.
+"""Check the agent docs: the paths and slash commands they reference exist, and they name the same skills.
 
 Agent docs: AGENTS.md, CLAUDE.md, the skill files (.agents/skills/**/*.md), docs/standards/*.md,
 docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and markdown link target is read:
@@ -13,11 +13,11 @@ docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and
 A Claude Code import line (`@AGENTS.md` alone on a line, as in CLAUDE.md) must name a tracked file, relative
 to the doc's folder: a dead import would drop every rule in it without a word.
 
-The README, AGENTS.md and docs/agent-usage-guide.md (SKILL_DOCS) must name the same skills, the repo's own and
-the plugin's, and the README's and AGENTS.md's skill tables (headed | Skill | Purpose |) must match row for row,
-word for word; padding does not count. Only known skills count as named, so a host path such as /dev in the
-README is not read as one. The README is read for skill names only. This part runs once the README or AGENTS.md
-holds a skill table.
+The README, AGENTS.md and docs/agent-usage-guide.md (SKILL_DOCS) must name the same skills, the repo's own
+and the plugin's. The README's and AGENTS.md's skill tables (headed | Skill | Purpose |) must match row for
+row and word for word, header and order included; padding does not count. Only known skills count as named, so
+a host path such as /dev in the README is not read as one. The README is read for skill names only. This part
+runs when the repo has the README or the usage guide.
 
 Skipped: placeholders and patterns (<name>, *, {}, $VAR, ...), the example module `foo`, and paths outside the
 repo. Usage: ./scripts/check_agent_docs.py. Exit code: 0 when every reference resolves and the
@@ -59,10 +59,12 @@ EXTERNAL_COMMANDS = {
     "wayfinder",
 }
 
-# The docs that name the skills: the README and AGENTS.md each hold a skill table, and the usage guide names the
-# skills in its flows. All three name the same skills, and the two tables match word for word.
-SKILL_DOCS = ["README.md", "AGENTS.md", "docs/agent-usage-guide.md"]
-SKILL_TABLE_DOCS = ["README.md", "AGENTS.md"]
+# The docs that name the skills: the README and AGENTS.md each hold a skill table, and the usage guide names
+# the skills in its flows. All three name the same skills, and the two tables match row for row.
+README = "README.md"
+AGENTS = "AGENTS.md"
+USAGE_GUIDE = "docs/agent-usage-guide.md"
+SKILL_DOCS = (README, AGENTS, USAGE_GUIDE)
 
 # Characters that mark a placeholder or a pattern, never a literal path.
 PLACEHOLDER = re.compile(r"[<>*{}$\[\]|]|\.\.\.")
@@ -77,8 +79,9 @@ CREATED_PATHS = {
     "main/Kconfig.projbuild",  # build-system.md: add one when the composition root needs an option
 }
 
+# A slash command, /name, or a plugin skill named in full, /plugin:name.
 COMMAND = re.compile(r"/((?:[a-z][a-z0-9-]*:)?[a-z][a-z0-9-]*)")
-# A table row, and the header row that starts a skill table: | Skill | Purpose |.
+# A markdown table row, and the rule line under a table's header row (|---|---|).
 TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
 TABLE_RULE = re.compile(r"^[\s|:-]+$")
 CODE_SPAN = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
@@ -170,7 +173,7 @@ def check_reference(ref, is_link, doc, files, dirs, top_level):
     command = COMMAND.fullmatch(word)
     if command:
         name = command.group(1)
-        if name in EXTERNAL_COMMANDS | EXAMPLE_COMMANDS or f".agents/skills/{name}/SKILL.md" in files:
+        if name in EXAMPLE_COMMANDS or known_skill(name, files):
             return None
         if ":" in name:
             return f"slash command /{name}: not a known plugin skill (EXTERNAL_COMMANDS)"
@@ -194,15 +197,9 @@ def check_reference(ref, is_link, doc, files, dirs, top_level):
     return f"path {path}: not in the repo"
 
 
-def skill_name(ref, files):
-    """Return the skill a code span names (a repo skill or a plugin skill), or None for anything else."""
-    command = COMMAND.fullmatch(ref.split()[0])
-    if not command:
-        return None
-    name = command.group(1)
-    if name in EXTERNAL_COMMANDS or f".agents/skills/{name}/SKILL.md" in files:
-        return name
-    return None
+def known_skill(name, files):
+    """True for a repo skill (.agents/skills/<name>/SKILL.md) or a plugin skill (EXTERNAL_COMMANDS)."""
+    return name in EXTERNAL_COMMANDS or f".agents/skills/{name}/SKILL.md" in files
 
 
 def named_skills(text, files):
@@ -211,13 +208,14 @@ def named_skills(text, files):
     Only known skills count, so a host path such as /dev in the README is not read as one."""
     names = {}
     for number, ref, is_link in references(text):
-        name = None if is_link else skill_name(ref, files)
-        if name and name not in names:
-            names[name] = number
+        command = None if is_link else COMMAND.fullmatch(ref.split()[0])
+        if command and known_skill(command.group(1), files):
+            names.setdefault(command.group(1), number)
     return names
 
 
 def table_cells(line):
+    """Return a table row's cells, whitespace collapsed in each, or None for a line that is no table row."""
     match = TABLE_ROW.match(line)
     if not match:
         return None
@@ -225,62 +223,97 @@ def table_cells(line):
 
 
 def skill_table(text):
-    """Return the rows of the doc's skill table (the one headed | Skill | ...) as (line number, cells), or None."""
-    rows = None
+    """Return the doc's skill table (the one headed | Skill | ...) as (header, rows), or None.
+
+    The header and each row are (line number, cells)."""
+    header, rows = None, []
     for number, line in unfenced_lines(text):
         cells = table_cells(line)
-        if rows is None:
+        if header is None:
             if cells and cells[0] == "Skill":
-                rows = []
+                header = (number, cells)
         elif cells is None:
             break
         elif not TABLE_RULE.match(line):
             rows.append((number, cells))
-    return rows
+    return None if header is None else (header, rows)
 
 
 def check_skill_names(files):
     """Return the errors where the README, AGENTS.md and the usage guide disagree on the skills they name.
 
-    Runs once the README or AGENTS.md holds a skill table."""
+    Runs when the repo has the README or the usage guide."""
     texts = {doc: (ROOT / doc).read_text(encoding="utf-8") for doc in SKILL_DOCS if (ROOT / doc).is_file()}
-    if not any(skill_table(texts.get(doc, "")) is not None for doc in SKILL_TABLE_DOCS):
+    if README not in texts and USAGE_GUIDE not in texts:
         return []
     errors = [f"{doc}: not in the repo, but it is one of the docs that name the skills"
               for doc in SKILL_DOCS if doc not in texts]
-    names = {doc: named_skills(texts[doc], files) for doc in SKILL_DOCS if doc in texts}
+    names = {doc: named_skills(text, files) for doc, text in texts.items()}
     every_skill = set().union(*names.values())
     for doc in names:
         for skill in sorted(every_skill - names[doc].keys()):
             namers = [f"{other}:{names[other][skill]}" for other in names if skill in names[other]]
             verb = "names" if len(namers) == 1 else "name"
             errors.append(f"{doc}: skill /{skill}: not named here, but {', '.join(namers)} {verb} it")
-    if all(doc in texts for doc in SKILL_TABLE_DOCS):
-        errors.extend(compare_skill_tables(texts))
+    tables = {}
+    for doc in (README, AGENTS):
+        if doc in texts:
+            tables[doc] = skill_table(texts[doc])
+            if tables[doc] is None:
+                errors.append(f"{doc}: no skill table (a table headed | Skill | Purpose |)")
+    if tables.get(README) and tables.get(AGENTS):
+        errors.extend(compare_skill_tables(tables))
     return errors
 
 
-def compare_skill_tables(texts):
-    """Return the errors where the README's and AGENTS.md's skill tables differ in their rows or words."""
-    first, second = SKILL_TABLE_DOCS
-    tables = {doc: skill_table(texts[doc]) for doc in SKILL_TABLE_DOCS}
-    for doc, other in ((first, second), (second, first)):
-        if tables[doc] is None:
-            return [f"{doc}: no skill table (a table headed | Skill | Purpose |), but {other} has one"]
-    rows = {doc: {cells[0].strip("`"): (number, cells) for number, cells in tables[doc]} for doc in tables}
+def rows_by_skill(doc, rows):
+    """Return ({skill: (line number, cells)}, errors) for a skill table's rows.
+
+    A second row for the same skill is an error."""
+    by_skill, errors = {}, []
+    for number, cells in rows:
+        skill = cells[0].strip("`")
+        if skill in by_skill:
+            errors.append(f"{doc}:{number}: skill table row {skill}: a second row for this skill "
+                          f"(the first is on line {by_skill[skill][0]})")
+        else:
+            by_skill[skill] = (number, cells)
+    return by_skill, errors
+
+
+def compare_skill_tables(tables):
+    """Return the errors where the README's and AGENTS.md's skill tables, {doc: (header, rows)}, differ."""
     errors = []
-    for doc, other in ((first, second), (second, first)):
-        for skill, (number, _) in rows[other].items():
-            if skill not in rows[doc]:
-                errors.append(f"{doc}: skill table has no row {skill}, but {other}:{number} has one")
-    for skill, (number, cells) in rows[first].items():
-        if skill in rows[second]:
-            other_number, other_cells = rows[second][skill]
-            if cells != other_cells:
-                # Show the purpose alone, or the whole row when the skill cell is what differs.
-                start = 1 if cells[0] == other_cells[0] else 0
-                errors.append(f'{first}:{number}: skill table row {skill}: "{" | ".join(cells[start:])}" differs '
-                              f'from {second}:{other_number}: "{" | ".join(other_cells[start:])}"')
+    (number, cells), (other_number, other_cells) = tables[README][0], tables[AGENTS][0]
+    if cells != other_cells:
+        errors.append(f'{README}:{number}: skill table header "{" | ".join(cells)}" differs from '
+                      f'{AGENTS}:{other_number}: "{" | ".join(other_cells)}"')
+    by_skill = {}
+    for doc in (README, AGENTS):
+        by_skill[doc], duplicates = rows_by_skill(doc, tables[doc][1])
+        errors.extend(duplicates)
+    for doc, other in ((README, AGENTS), (AGENTS, README)):
+        for skill, (other_number, _) in by_skill[other].items():
+            if skill not in by_skill[doc]:
+                errors.append(f"{doc}: skill table has no row {skill}, but {other}:{other_number} has one")
+    for skill, (number, cells) in by_skill[README].items():
+        if skill not in by_skill[AGENTS]:
+            continue
+        other_number, other_cells = by_skill[AGENTS][skill]
+        if cells != other_cells:
+            # Show the purpose alone, or the whole row when the skill cell is what differs.
+            start = 1 if cells[0] == other_cells[0] else 0
+            errors.append(f'{README}:{number}: skill table row {skill}: "{" | ".join(cells[start:])}" '
+                          f'differs from {AGENTS}:{other_number}: "{" | ".join(other_cells[start:])}"')
+    # The order of the rows both tables hold; the first place they part is reported.
+    order = [skill for skill in by_skill[README] if skill in by_skill[AGENTS]]
+    other_order = [skill for skill in by_skill[AGENTS] if skill in by_skill[README]]
+    for position, (skill, other_skill) in enumerate(zip(order, other_order), start=1):
+        if skill != other_skill:
+            number, other_number = by_skill[README][skill][0], by_skill[AGENTS][other_skill][0]
+            errors.append(f"{README}:{number}: skill table row {position} is {skill}, "
+                          f"but {AGENTS}:{other_number} has {other_skill} there")
+            break
     return errors
 
 
@@ -304,7 +337,7 @@ def main():
     for error in errors:
         print(error)
     if errors:
-        print(f"Agent doc check FAILED: {len(errors)} problem(s) in {len(docs)} docs and the skill docs.")
+        print(f"Agent doc check FAILED: {len(errors)} problem(s).")
         return 1
     print(f"Agent doc check PASSED: {len(docs)} docs.")
     return 0
