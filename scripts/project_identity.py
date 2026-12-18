@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The project identity: the project's name, starting version and code owners.
+"""The project identity: the project's name, description, starting version and code owners.
 
 The template ships placeholders, and a project made from it sets them once, here. /new-project asks for the
 values and passes them to this script, which asks nothing.
@@ -8,7 +8,10 @@ values and passes them to this script, which asks nothing.
   set <name>   Set the identity:
                  CMakeLists.txt         project(Project)        becomes project(<name>)
                  README.md              # Project (first line)  becomes # <name>
+                 README.md              the template's line under the title becomes --description, if given
                  docs/requirements.md   Project `<project name>` in the header table becomes `<name>`
+                 docs/requirements.md   the template's history goes: Revision becomes 1.0, and the Date and
+                                        the 1.0 baseline row, the changelog's only row, the day of the run
                  CHANGELOG.md           an empty [Unreleased] gets an Added entry that names the project
                  version.txt            0.0.0                   becomes --start-version, if one is given
                  .github/CODEOWNERS     written with one rule, `* <every --owner>`, if any is given
@@ -32,6 +35,15 @@ MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters. version.txt holds the newes
 template's 0.0.0 means nothing is released yet (docs/release_process.md, "Versions and changelog"). Without
 --start-version, version.txt is left as it is; after a release, a second run must leave the option out.
 
+The requirements history is the template's while the changelog's 1.0 baseline row is dated YYYY-MM-DD, and
+the project's own once that row holds a date. However many rows the template has, they describe its own
+changes and point at its issues, so they all go. Rows the project adds above the baseline later keep the
+history set, so a later run, on any day, leaves it.
+
+--description is one line on what the project is: a start, for the user to refine in the README later. It
+replaces the paragraph under the README's title. Without it the paragraph is left as it is, and `show` marks
+the template's line as a placeholder.
+
 --owner, repeated, takes GitHub users (alice or @alice) and teams (@org/team), each once whatever its case.
 With none, no CODEOWNERS is written: a project with one developer has nobody else to review its pull requests.
 
@@ -40,6 +52,7 @@ usage error or when a file or a placeholder line is missing.
 """
 
 import argparse
+import datetime
 import re
 import sys
 from pathlib import Path
@@ -84,6 +97,10 @@ class Field:
         """The value read() returns once wanted is written."""
         return wanted
 
+    def holds(self, now, target):
+        """True when the value read, now, counts as target already set."""
+        return now == target
+
     def describe(self, value):
         return value
 
@@ -124,15 +141,66 @@ class ReadmeTitle(Field):
         return f"# {value}"
 
 
+class ReadmeDescription(Field):
+    """The paragraph under the README's title, which the template uses to say what it is."""
+
+    path = "README.md"
+    placeholder = "This is a template for ESP32 based projects."
+    argument = "description"
+    NONE = "no description line under the title"
+
+    @staticmethod
+    def _paragraph(lines):
+        """The index of the paragraph's first line and of the line after it, or None when there is none."""
+        start = next((index for index in range(1, len(lines)) if lines[index].strip()), None)
+        if start is None or lines[start].startswith(("#", "<!--")):
+            return None
+        end = next((index for index in range(start, len(lines)) if not lines[index].strip()), len(lines))
+        return start, end
+
+    def read(self, text):
+        lines = text.split("\n")
+        found = self._paragraph(lines)
+        if found is None:
+            return self.NONE
+        return " ".join(line.strip() for line in lines[found[0]:found[1]])
+
+    def write(self, text, wanted):
+        lines = text.split("\n")
+        start, end = self._paragraph(lines)
+        lines[start:end] = [wanted]
+        return "\n".join(lines)
+
+    def describe(self, value):
+        return value if value == self.NONE else f'"{value}"'
+
+
+def table_at(lines, row):
+    """The index of the first line of the Markdown table that holds lines[row], and of the line after it."""
+    start = row
+    while start > 0 and lines[start - 1].startswith("|"):
+        start -= 1
+    end = row + 1
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    return start, end
+
+
+def cells(line):
+    """The stripped cells of a Markdown table row."""
+    return [cell.strip() for cell in line.strip()[1:-1].split("|")]
+
+
 def align_table(lines):
-    """A Markdown table's lines with every column padded to its widest cell, as Prettier writes them."""
-    rows = [[cell.strip() for cell in line.strip()[1:-1].split("|")] for line in lines]
-    widths = [max(3, *(len(row[column]) for row in rows if not set(row[column]) <= {"-"}))
-              for column in range(len(rows[0]))]
-    out = []
-    for row in rows:
-        cells = ["-" * width if set(cell) <= {"-"} else cell.ljust(width) for cell, width in zip(row, widths)]
-        out.append("| " + " | ".join(cells) + " |")
+    """A Markdown table's lines with every column padded to its widest cell, as Prettier writes them.
+
+    The second line is the delimiter row. A cell of the others may be a dash too, such as an Issue of '-'.
+    """
+    rows = [cells(line) for line in lines]
+    body = rows[:1] + rows[2:]
+    widths = [max(3, *(len(row[column]) for row in body)) for column in range(len(rows[0]))]
+    out = ["| " + " | ".join(cell.ljust(width) for cell, width in zip(row, widths)) + " |" for row in body]
+    out.insert(1, "| " + " | ".join("-" * width for width in widths) + " |")
     return out
 
 
@@ -156,17 +224,87 @@ class RequirementsProject(Field):
         lines = text.split("\n")
         row = self._row(lines)
         lines[row] = f"| Project | `{wanted}` |"
-        start = row
-        while start > 0 and lines[start - 1].startswith("|"):
-            start -= 1
-        end = row + 1
-        while end < len(lines) and lines[end].startswith("|"):
-            end += 1
+        start, end = table_at(lines, row)
         lines[start:end] = align_table(lines[start:end])
         return "\n".join(lines)
 
     def describe(self, value):
         return f"Project `{value}`"
+
+
+class RequirementsHistory(Field):
+    """The history in docs/requirements.md: Revision and Date in the header table, and the changelog table.
+
+    The template's history is its own: rows for its changes, numbered by its issues, above a 1.0 baseline row
+    dated YYYY-MM-DD. A project starts its own on the day it sets its identity: Revision 1.0, that day as the
+    Date, and the baseline row alone, dated that day. The value read is the baseline row's date, so the rows a
+    project adds above the baseline later keep the history set, whatever day a later run is on.
+    """
+
+    path = "docs/requirements.md"
+    placeholder = "YYYY-MM-DD"
+    argument = "today"
+    _HEADER_ROW = re.compile(r"^\|\s*(Revision|Date)\s*\|")
+    _CHANGELOG_HEADING = re.compile(r"^\|\s*Version\s*\|\s*Date\s*\|\s*Issue\s*\|\s*Summary\s*\|\s*$")
+    _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+    def _header_row(self, lines, name):
+        rows = [index for index, line in enumerate(lines)
+                if (match := self._HEADER_ROW.match(line)) and match[1] == name]
+        if len(rows) != 1:
+            raise SetupError(f"{self.path} has {len(rows)} '| {name} | <value> |' header rows; the template "
+                             "has one.")
+        return rows[0]
+
+    def _changelog(self, lines):
+        """The index of the changelog table's heading row, and of its 1.0 row."""
+        headings = [index for index, line in enumerate(lines) if self._CHANGELOG_HEADING.match(line)]
+        if len(headings) != 1:
+            raise SetupError(f"{self.path} has {len(headings)} '| Version | Date | Issue | Summary |' "
+                             "changelog tables; the template has one.")
+        _, end = table_at(lines, headings[0])
+        rows = [index for index in range(headings[0] + 2, end) if cells(lines[index])[0] == "1.0"]
+        if len(rows) != 1 or len(cells(lines[rows[0]])) != 4:
+            raise SetupError(f"{self.path} has {len(rows)} changelog rows for version 1.0; the template has "
+                             "one, with a Date, an Issue and a Summary.")
+        return headings[0], rows[0]
+
+    def read(self, text):
+        lines = text.split("\n")
+        return cells(lines[self._changelog(lines)[1]])[1]
+
+    def write(self, text, wanted):
+        lines = text.split("\n")
+        for name, value in (("Revision", "1.0"), ("Date", wanted)):
+            row = self._header_row(lines, name)
+            lines[row] = f"| {name} | {value} |"
+            start, end = table_at(lines, row)
+            lines[start:end] = align_table(lines[start:end])
+        heading, baseline = self._changelog(lines)
+        row = cells(lines[baseline])
+        row[1] = wanted
+        _, end = table_at(lines, heading)
+        lines[heading:end] = align_table([lines[heading], lines[heading + 1], "| " + " | ".join(row) + " |"])
+        return "\n".join(lines)
+
+    def holds(self, now, target):
+        return self.is_date(now)
+
+    def is_date(self, value):
+        if not self._DATE.fullmatch(value):
+            return False
+        try:
+            datetime.date.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
+
+    def describe(self, value):
+        if value == self.placeholder:
+            return "the template's changelog"
+        if self.is_date(value):
+            return f"the changelog from 1.0 on {value}"
+        return f"a 1.0 changelog row dated {value}"
 
 
 class ChangelogEntry(Field):
@@ -264,7 +402,13 @@ class CodeOwners(Field):
         return "* " + " ".join(value)
 
 
-FIELDS = (CmakeName(), ReadmeTitle(), RequirementsProject(), ChangelogEntry(), VersionFile(), CodeOwners())
+FIELDS = (CmakeName(), ReadmeTitle(), ReadmeDescription(), RequirementsProject(), RequirementsHistory(),
+          ChangelogEntry(), VersionFile(), CodeOwners())
+
+
+def today():
+    """The day of the run, in the local time zone."""
+    return datetime.date.today()
 
 
 def check_name(name):
@@ -281,6 +425,17 @@ def check_version(version):
         raise SetupError(f"{version!r} cannot be the starting version. Use MAJOR.MINOR.PATCH or "
                          "MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters, as the release check does "
                          "(scripts/check_release_version.py). 0.0.0 means nothing is released yet.")
+
+
+def check_description(description):
+    """The description without the spaces around it, once it is one line the README reads back as it is."""
+    text = description.strip()
+    if not text or "\n" in text or "\r" in text or text.startswith(("#", "<!--")):
+        raise SetupError(f"{description!r} cannot be the description. Use one line of text: the README shows "
+                         "it under the title, where a heading or a comment would not read as one.")
+    if text == ReadmeDescription.placeholder:
+        raise SetupError("That is the template's own description. Say in one line what the project is.")
+    return text
 
 
 def owner_handles(handles):
@@ -323,19 +478,24 @@ def cmd_set(root, args):
     check_name(args.name)
     if args.start_version is not None:
         check_version(args.start_version)
-    answers = {"name": args.name, "start_version": args.start_version, "owner": owner_handles(args.owner)}
+    if args.description is not None:
+        args.description = check_description(args.description)
+    answers = {"name": args.name, "start_version": args.start_version, "owner": owner_handles(args.owner),
+               "description": args.description, "today": today().isoformat()}
 
     changes, unchanged, conflicts = [], [], []
+    new_texts = {}  # path: the file's text with every change to it so far, as several fields share a file
     for field in FIELDS:
         wanted = answers[field.argument]
         if not wanted:
             continue  # an option not given: the field stays as it is
         text = read_file(root, field)
         now, target = current(field, text), field.expected(wanted)
-        if now == target:
-            unchanged.append(field)
+        if field.holds(now, target):
+            unchanged.append((field, now))
         elif now == field.placeholder:
-            changes.append((field, field.write(text or "", wanted), target))
+            new_texts[field.path] = field.write(new_texts.get(field.path, text or ""), wanted)
+            changes.append((field, target))
         else:
             conflicts.append(f"  {field.path} holds {field.describe(now)}, not {field.describe(target)}")
     if conflicts:
@@ -345,19 +505,21 @@ def cmd_set(root, args):
                            "setup is committed, restore these files (git checkout -- <file>) and run this "
                            "again.")
 
-    for field in unchanged:
-        print(f"Already set: {field.path}: {field.describe(field.expected(answers[field.argument]))}")
-    for field, new_text, target in changes:
-        if not args.dry_run:
-            path = root / field.path
+    for field, now in unchanged:
+        print(f"Already set: {field.path}: {field.describe(now)}")
+    if not args.dry_run:
+        for name, new_text in new_texts.items():
+            path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(new_text, encoding="utf-8")
+    for field, target in changes:
         print(f"{'Would set' if args.dry_run else 'Set'}: {field.path}: {field.describe(target)}")
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The project identity: name, starting version, code owners.",
+    parser = argparse.ArgumentParser(description="The project identity: name, description, starting version, "
+                                                 "code owners.",
                                      epilog="Full description: the comment at the top of this file.")
     repo = argparse.ArgumentParser(add_help=False)
     repo.add_argument("--repo", default=str(ROOT), metavar="<folder>",
@@ -371,6 +533,9 @@ def main(argv=None):
     set_parser.add_argument("--start-version", metavar="<version>",
                             help="the version for version.txt (default: leave it; the template's 0.0.0 "
                                  "means nothing is released yet)")
+    set_parser.add_argument("--description", metavar="<text>",
+                            help="one line on what the project is, for the line under the README's title "
+                                 "(default: leave the template's)")
     set_parser.add_argument("--owner", action="append", default=[], metavar="<handle>",
                             help="a GitHub user or @org/team for CODEOWNERS; repeat for more")
     set_parser.add_argument("--dry-run", action="store_true", help="print what would change, change nothing")
