@@ -8,8 +8,8 @@ The ZIP holds ESP-IDF's own outputs, untouched, plus two files of ours that Espr
   merged-binary.bin               the whole flash as one image, from `idf.py merge-bin`, written at 0x0
   release.json                    what was built: project, version, ESP-IDF and esptool versions, chip, board,
                                   build type, and whether to erase the flash first
-  README.md                       how to flash the ZIP, for whoever does it; what each flashing way does to the
-                                  data in NVS is read from the partition table and flash_args
+  README.md                       how to flash the ZIP, for whoever does it; what each flashing way does
+                                  to the data in NVS is read from the partition table and flash_args
 
 A release build lists the bootloader at 0x0 like a dev build, because sdkconfig.release sets
 CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT. Nothing in the ZIP burns an eFuse, and it carries no --force and
@@ -57,10 +57,10 @@ README = "README.md"
 # Where the ROM of the ESP32-S3 (and the C and H series) loads the bootloader from; the ESP32 uses 0x1000.
 BOOTLOADER = (0x0, "bootloader/bootloader.bin")
 PARTITION_TABLE = "partition_table/partition-table.bin"
-# The binary partition table as ESP-IDF's components/partition_table/gen_esp32part.py (v5.5.2) reads and writes
-# it: one 32-byte entry per partition, packed "<2sBBLL16sL" (magic 0xaa 0x50, type, subtype, offset, size, name,
-# flags); then an entry starting 0xeb 0xeb that holds the MD5 of the entries; then 0xff to the end, and an
-# entry of 32 0xff bytes ends the table. Type data is 0x01, and its subtype nvs is 0x02.
+# The binary partition table as ESP-IDF's components/partition_table/gen_esp32part.py (v5.5.2) reads and
+# writes it: one 32-byte entry per partition, packed "<2sBBLL16sL" (magic 0xaa 0x50, type, subtype, offset,
+# size, name, flags); then an entry starting 0xeb 0xeb that holds the MD5 of the entries; then 0xff to the
+# end, and an entry of 32 0xff bytes ends the table. Type data is 0x01, and its subtype nvs is 0x02.
 PARTITION_ENTRY = struct.Struct("<2sBBLL16sL")
 PARTITION_MAGIC = b"\xaa\x50"
 PARTITION_MD5_MAGIC = b"\xeb\xeb"
@@ -172,15 +172,16 @@ def nvs_partitions(table):
     raise CheckError(f"{PARTITION_TABLE} has no end-of-table marker")
 
 
-NvsFate = collections.namedtuple("NvsFate", "separate_keeps merged_keeps")
+NvsKept = collections.namedtuple("NvsKept", "separate merged")
 
 
 def _overlaps(start, size, ranges):
     return any(start < offset + length and offset < start + size for offset, length in ranges)
 
 
-def nvs_fate(nvs, images, merged_size):
-    """Whether each flashing way keeps the data in NVS, or None when there is no NVS partition.
+def nvs_kept(nvs, images, merged_size):
+    """Whether each flashing way keeps the data in NVS, as NvsKept(separate, merged), or None when there is no
+    NVS partition.
 
     nvs is nvs_partitions' list; images is [(offset, size)] of the images in flash_args; the merged image is
     written at 0x0 and is merged_size bytes long. A way keeps the data when it writes no byte of any NVS
@@ -188,17 +189,18 @@ def nvs_fate(nvs, images, merged_size):
     """
     if not nvs:
         return None
-    return NvsFate(separate_keeps=not any(_overlaps(offset, size, nvs) for offset, size in images),
-                   merged_keeps=not _overlaps(0, merged_size, nvs))
+    return NvsKept(separate=not any(_overlaps(offset, size, nvs) for offset, size in images),
+                   merged=not _overlaps(0, merged_size, nvs))
 
 
-def flashed_nvs_fate(files, read, merged_size):
-    """nvs_fate for a build or a ZIP: files is flash_args' [(offset, name)], read(name) returns a file's bytes,
-    and merged_size is the merged image's length."""
+def flashed_nvs_kept(files, read, merged_size):
+    """nvs_kept for a build or a ZIP: files is flash_args' [(offset, name)], read(name) returns a file's
+    bytes, and merged_size is the merged image's length."""
     if PARTITION_TABLE not in (name for _, name in files):
-        raise CheckError(f"{FLASH_ARGS} does not list {PARTITION_TABLE}, which the README's NVS notes are read from")
+        raise CheckError(f"{FLASH_ARGS} does not list {PARTITION_TABLE}, which the README's NVS notes are "
+                         "read from")
     images = [(offset, len(read(name))) for offset, name in files]
-    return nvs_fate(nvs_partitions(read(PARTITION_TABLE)), images, merged_size)
+    return nvs_kept(nvs_partitions(read(PARTITION_TABLE)), images, merged_size)
 
 
 def merge_image(build_dir, project_dir):
@@ -265,88 +267,88 @@ def write_options(extra):
     return options + ("" if extra.get("stub", True) else " --no-stub") + " write_flash"
 
 
-def nvs_notes(fate):
-    """What the README says of the data in NVS, for nvs_fate's answer. A dict of:
+# What the README says of the data in NVS. table is the merged image's row in the contents table, after
+# "written at 0x0."; intro the lines under "Flash it"; separate the line after the esptool command that writes
+# the separate images, or None; merged the line before the esptool command that writes the merged image; tool
+# the end of the Flash Download Tool's first sentence; flasher the sentence after the LopTech flasher's first
+# one, or None. A release README uses only table: every way there erases the whole flash first.
+NvsNotes = collections.namedtuple("NvsNotes", "table intro separate merged tool flasher")
 
-      table     the merged image's row in the contents table, after "written at 0x0."
-      intro     the lines under "Flash it"
-      separate  the line after the esptool command that writes the separate images, or None
-      merged    the line before the esptool command that writes the merged image
-      tool      the end of the Flash Download Tool's first sentence
-      flasher   the sentence after the LopTech flasher's first one, or None
+# The notes for each answer of nvs_kept. Separate images that write over NVS and a merged image that keeps it
+# cannot happen: the merged image holds every separate image.
+NVS_NOTES = {
+    None: NvsNotes(
+        table="It fills the gaps between them too.",
+        intro=["Pick one of the three ways. This build's partition table has no NVS partition, so there is",
+               "no data in NVS to keep."],
+        separate=None,
+        merged="Or write the merged image instead. It fills the gaps between the images too:",
+        tool=":",
+        flasher=None),
+    NvsKept(separate=True, merged=False): NvsNotes(
+        table="It fills the gaps between them too, NVS included.",
+        intro=["Pick one of the three ways. To keep the data the firmware has stored in the NVS partition, "
+               "use the first",
+               "esptool command or the LopTech flasher: they write the separate images. The second esptool "
+               "command and",
+               "the Flash Download Tool write the merged image, which erases that data."],
+        separate="This writes the separate images and keeps the data in NVS.",
+        merged="Or write the merged image instead. It fills the gaps between the images too, so it erases "
+               "the data in NVS:",
+        tool=", so it erases the data in NVS:",
+        flasher="It writes the separate images, so it keeps the data in NVS."),
+    NvsKept(separate=True, merged=True): NvsNotes(
+        table="It fills the gaps between them too.",
+        intro=["Pick one of the three ways. Each one keeps the data the firmware has stored in the NVS "
+               "partition: the separate",
+               "images do not reach it, and the merged image keeps it too, because it ends before that "
+               "partition."],
+        separate="This writes the separate images and keeps the data in NVS.",
+        merged="Or write the merged image instead. It ends before NVS, so it keeps the data in NVS too:",
+        tool=", which keeps the data in NVS:",
+        flasher="It writes the separate images, so it keeps the data in NVS."),
+    NvsKept(separate=False, merged=False): NvsNotes(
+        table="It fills the gaps between them too, NVS included.",
+        intro=["Pick one of the three ways. Each one erases the data the firmware has stored in the NVS "
+               "partition: the merged",
+               "image fills the gaps between the images, and the separate images erase it too, because "
+               "`flash_args` writes",
+               "an image over it."],
+        separate="This writes the separate images, one of them over NVS, so it erases the data in NVS too.",
+        merged="Or write the merged image instead. It erases the data in NVS as well:",
+        tool=", so it erases the data in NVS:",
+        flasher="It writes the separate images, which erase the data in NVS too."),
+}
 
-    A release README uses only table: every way there erases the whole flash first.
-    """
-    if fate is None:
-        return {
-            "table": "It fills the gaps between them too.",
-            "intro": ["Pick one of the three ways. This build's partition table has no NVS partition, so there is",
-                      "no data in NVS to keep."],
-            "separate": None,
-            "merged": "Or write the merged image instead. It fills the gaps between the images too:",
-            "tool": ":",
-            "flasher": None,
-        }
-    if fate.separate_keeps and not fate.merged_keeps:
-        return {
-            "table": "It fills the gaps between them too, NVS included.",
-            "intro": ["Pick one of the three ways. To keep the data the firmware has stored in the NVS partition, "
-                      "use the first",
-                      "esptool command or the LopTech flasher: they write the separate images. The second esptool "
-                      "command and",
-                      "the Flash Download Tool write the merged image, which erases that data."],
-            "separate": "This writes the separate images and keeps the data in NVS.",
-            "merged": "Or write the merged image instead. It fills the gaps between the images too, so it erases "
-                      "the data in NVS:",
-            "tool": ", so it erases the data in NVS:",
-            "flasher": "It writes the separate images, so it keeps the data in NVS.",
-        }
-    if fate.separate_keeps:
-        return {
-            "table": "It fills the gaps between them too.",
-            "intro": ["Pick one of the three ways. Each one keeps the data the firmware has stored in the NVS "
-                      "partition: the separate",
-                      "images do not reach it, and the merged image keeps it too, because it ends before that "
-                      "partition."],
-            "separate": "This writes the separate images and keeps the data in NVS.",
-            "merged": "Or write the merged image instead. It ends before NVS, so it keeps the data in NVS too:",
-            "tool": ", which keeps the data in NVS:",
-            "flasher": "It writes the separate images, so it keeps the data in NVS.",
-        }
-    if not fate.merged_keeps:
-        return {
-            "table": "It fills the gaps between them too, NVS included.",
-            "intro": ["Pick one of the three ways. Each one erases the data the firmware has stored in the NVS "
-                      "partition: the merged",
-                      "image fills the gaps between the images, and the separate images erase it too, because "
-                      "`flash_args` writes",
-                      "an image over it."],
-            "separate": "This writes the separate images, one of them over NVS, so it erases the data in NVS too.",
-            "merged": "Or write the merged image instead. It erases the data in NVS as well:",
-            "tool": ", so it erases the data in NVS:",
-            "flasher": "It writes the separate images, which erase the data in NVS too.",
-        }
-    # The merged image holds every separate image, so it cannot keep NVS when one of them writes over it.
-    raise CheckError(f"{MERGED_IMAGE} ends before an NVS partition that an image in {FLASH_ARGS} writes over")
+
+def nvs_notes(kept):
+    """The NvsNotes for nvs_kept's answer."""
+    if kept not in NVS_NOTES:
+        raise CheckError(f"{MERGED_IMAGE} ends before an NVS partition that an image in {FLASH_ARGS} writes "
+                         "over")
+    return NVS_NOTES[kept]
 
 
 def merged_row(merged, notes):
-    return f"| `{merged}` | The images below in one file, written at 0x0. {notes['table']} |"
+    return f"| `{merged}` | The images below in one file, written at 0x0. {notes.table} |"
 
 
-def readme_nvs_texts(merged, release, fate):
-    """The texts in a ZIP's README that say what each flashing way does to the data in NVS. merged is the merged
-    image's name; release is true for a release ZIP."""
-    notes = nvs_notes(fate)
+def tool_sentence_end(release, notes):
+    return "writes the merged image" + (":" if release else notes.tool)
+
+
+def readme_nvs_texts(merged, release, notes):
+    """The texts in a README that say what each flashing way does to the data in NVS. merged is the merged
+    image's name; release is true for a release README."""
     texts = [merged_row(merged, notes)]
     if not release:
-        texts += [" ".join(notes["intro"]), notes["separate"], notes["merged"],
-                  "writes the merged image" + notes["tool"], notes["flasher"]]
+        texts += [" ".join(notes.intro), notes.separate, notes.merged, tool_sentence_end(release, notes),
+                  notes.flasher]
     return [text for text in texts if text is not None]
 
 
-def readme_text(info, flasher, files, fate):
-    """README.md for whoever flashes the ZIP. flasher is the build's flasher_args.json; fate is nvs_fate's
+def readme_text(info, flasher, files, kept):
+    """README.md for whoever flashes the ZIP. flasher is the build's flasher_args.json; kept is nvs_kept's
     answer for the ZIP's partition table and images."""
     chip = info["chip"]
     release = info["build_type"] == "release"
@@ -356,16 +358,19 @@ def readme_text(info, flasher, files, fate):
     frequency = settings["flash_freq"]
     frequency = f"{frequency[:-1]}MHz" if frequency.endswith("m") else frequency
     erase = [esptool_command(chip, "erase_flash")] if release else []
-    # A dev write keeps the data in NVS or not as nvs_fate found for this build. A release write erases the
+    # A dev write keeps the data in NVS or not as nvs_kept found for this build. A release write erases the
     # whole flash first, and then both esptool commands write the same flash.
-    notes = nvs_notes(fate)
-    flash_it_intro = ["Pick one of the three ways. Each one erases the flash first."] if release else notes["intro"]
-    separate_images_note = [] if release or notes["separate"] is None else [notes["separate"], ""]
-    merged_intro = "Or write the merged image instead, the same flash in one file:" if release else notes["merged"]
+    notes = nvs_notes(kept)
     if release:
-        flasher_note = " An older version burns eFuses from the PC for a release ZIP: never use one for this ZIP."
+        flash_it_intro = ["Pick one of the three ways. Each one erases the flash first."]
+        merged_intro = "Or write the merged image instead, the same flash in one file:"
+        flasher_note = (" An older version burns eFuses from the PC for a release ZIP: never use one for "
+                        "this ZIP.")
     else:
-        flasher_note = "" if notes["flasher"] is None else " " + notes["flasher"]
+        flash_it_intro = notes.intro
+        merged_intro = notes.merged
+        flasher_note = "" if notes.flasher is None else " " + notes.flasher
+    separate_images_note = [] if release or notes.separate is None else [notes.separate, ""]
     lines = [
         f"# {info['project']} {info['version']}",
         "",
@@ -451,8 +456,8 @@ def readme_text(info, flasher, files, fate):
         "",
         "### Flash Download Tool, on Windows",
         "",
-        f"Espressif's [Flash Download Tool]({FLASH_DOWNLOAD_TOOL.format(chip=chip)}) writes the merged image"
-        + (":" if release else notes["tool"]),
+        f"Espressif's [Flash Download Tool]({FLASH_DOWNLOAD_TOOL.format(chip=chip)}) "
+        + tool_sentence_end(release, notes),
         "",
         f"1. Start the tool once and close it: it creates `configure/{chip}/security.conf`. In that file",
         "   `secure_boot_en`, `flash_encryption_en` and `flash_force_write_enable` must be `False`, their"
@@ -529,7 +534,7 @@ def package(build_dir, output_dir, custom_name=None):
     info = release_info(build_dir, esptool_version())
     _, files = parse_flash_args((build_dir / FLASH_ARGS).read_text(encoding="utf-8"))
     flasher = read_json(build_dir / FLASHER_ARGS)
-    fate = flashed_nvs_fate(files, lambda name: (build_dir / name).read_bytes(),
+    kept = flashed_nvs_kept(files, lambda name: (build_dir / name).read_bytes(),
                             (build_dir / MERGED_IMAGE).stat().st_size)
 
     output_dir = Path(output_dir)
@@ -539,7 +544,7 @@ def package(build_dir, output_dir, custom_name=None):
         for name in [FLASH_ARGS, FLASHER_ARGS, *(name for _, name in files), MERGED_IMAGE]:
             archive.write(build_dir / name, name)
         archive.writestr(RELEASE_JSON, json.dumps(info, indent=2) + "\n")
-        archive.writestr(README, readme_text(info, flasher, files, fate))
+        archive.writestr(README, readme_text(info, flasher, files, kept))
     print(f"{zip_path}: {info['build_type']} build of {info['project']} {info['version']} for "
           f"{info['board']}; images: {', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
     return zip_path
@@ -611,18 +616,26 @@ def check_zip(zip_path):
 
 
 def readme_nvs_problems(archive, merged, release, files):
-    """The problems of a ZIP's README notes on NVS: they must say what its own partition table and images do."""
+    """The problems of a ZIP's README notes on NVS: they must say what its own partition table and images
+    do."""
     try:
-        fate = flashed_nvs_fate(files, archive.read, archive.getinfo(merged).file_size)
-        texts = readme_nvs_texts(merged, release, fate)
+        kept = flashed_nvs_kept(files, archive.read, archive.getinfo(merged).file_size)
+        expected = readme_nvs_texts(merged, release, nvs_notes(kept))
     except CheckError as error:
         return [str(error)]
+    # What the README would say for another layout: none of it may be in this README.
+    others = {text for notes in NVS_NOTES.values() for text in readme_nvs_texts(merged, release, notes)}
     readme = " ".join(archive.read(README).decode("utf-8", errors="replace").split())
-    missing = [text for text in texts if " ".join(text.split()) not in readme]
-    if not missing:
+    missing = [text for text in expected if " ".join(text.split()) not in readme]
+    contradicting = sorted(text for text in others - set(expected) if " ".join(text.split()) in readme)
+    if missing:
+        detail = f"it lacks {missing[0]!r}"
+    elif contradicting:
+        detail = f"it also says {contradicting[0]!r}"
+    else:
         return []
-    return [f"{README}: its notes on the data in NVS do not match {PARTITION_TABLE} and {FLASH_ARGS}; it lacks "
-            f"{missing[0]!r}"]
+    return [f"{README}: its notes on the data in NVS do not match {PARTITION_TABLE} and {FLASH_ARGS}; "
+            f"{detail}"]
 
 
 def main(argv=None):
