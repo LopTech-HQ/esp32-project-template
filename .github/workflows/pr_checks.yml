@@ -127,6 +127,10 @@ jobs:
                       command: ./tests/host/run_tests.sh
                     - name: Script tests
                       command: ./scripts/run_all_tests.sh --scripts
+                    # Every shared skill's SKILL.md frontmatter parses, with the PyYAML of ESP-IDF's Python
+                    # environment: the system Python's is not there by design.
+                    - name: Skill frontmatter
+                      command: ./scripts/check_skill_frontmatter.py
                     - name: Build variants
                       command: ./scripts/check_variants.sh
                     # Builds a release ZIP with a throwaway key, writes it with esptool and boots it in the
