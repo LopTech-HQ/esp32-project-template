@@ -8,7 +8,8 @@ It finds out which host this is and checks what that host needs. It installs not
 ESP-IDF or the other toolchains: they live in the dev container.
 
   Linux    Docker (installed, running, and usable by your user), git, the GitHub CLI (gh), and Python 3.9 or
-           later as python3, the interpreter the scripts run with.
+           later as python3, the interpreter the scripts run with, plus pyserial for that python3: the board
+           tools find the board with it, unless --port is given.
   macOS    The same, plus what the RFC 2217 bridge needs (docs/board_tools.md, "Host setup"): esptool for
            that python3, and macOS's own driver for the board's USB-to-UART chip, CP210x or CH34x. Apple's
            stand-ins for git and python3 are not run without Apple's command line tools, because running one
@@ -49,6 +50,8 @@ FILE_SYSTEM_ROOT = Path("/")
 TIMEOUT = 30
 
 MIN_PYTHON = (3, 9)
+# Exits 0 when pyserial can be imported with its port listing, the way scripts/board.py imports it.
+FIND_PYSERIAL = "import serial.tools.list_ports"
 # Exits 0 when esptool's RFC 2217 server can be imported, the way scripts/board.py's bridge imports it.
 FIND_ESPTOOL = "import importlib.util, sys; sys.exit(importlib.util.find_spec('esp_rfc2217_server') is None)"
 
@@ -205,6 +208,19 @@ def check_python():
     return Item(name, True, version)
 
 
+def check_pyserial_for_python3():
+    """pyserial, for the python3 the board tools find the board with (Linux; macOS gets it with esptool)."""
+    name, readme = "pyserial", host_tools("pyserial")
+    python, missing = find("python3", name, readme)
+    if missing:
+        return Item(name, False, "needs a python3 that runs (the line above)", readme)
+    code, _output = run(python, "-c", FIND_PYSERIAL)
+    if code != 0:
+        return Item(name, False, "not installed for python3, which the board tools need to find the board "
+                    "(not when --port is given)", readme)
+    return Item(name, True)
+
+
 def check_esptool_for_python3():
     """esptool's RFC 2217 server, for the python3 the board tools start it with."""
     name, readme = "esptool", host_tools("esptool")
@@ -268,6 +284,8 @@ def check_items(host):
              check_version("git", "git", host_tools("git"), "git version "),
              check_version("GitHub CLI (gh)", "gh", host_tools("GitHub CLI"), "gh version "),
              check_python()]
+    if host == "Linux":
+        items.append(check_pyserial_for_python3())
     if host == "macOS":
         items += [check_esptool_for_python3(), check_mac_driver()]
     if host == "WSL":
