@@ -44,8 +44,7 @@ container work as they are. On Linux the container runs as your user, so the mon
 | macOS | Docker Desktop, Python 3, esptool | RFC 2217 bridge |
 | Windows | Docker Desktop, Python 3, esptool, the USB serial driver of the board (CP210x, CH34x) | RFC 2217 bridge |
 
-The README's "Host Tools" section says how to install each of them on your system: its "pyserial" part for
-Linux, its "esptool" part for macOS and Windows.
+The README's "Host Tools" section says how to install each of them on your system.
 
 Tested on a Linux host, in the dev image and with `--bridge` on Linux. Not tested on macOS or Windows. The
 dev image is x86-64 only, so on an Apple Silicon Mac it runs under Docker Desktop's emulation, more slowly.

@@ -217,15 +217,27 @@ class ZipContentsTest(Fixture):
         self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
         self.assertNotIn("the same flash in one file", readme)
 
-    def test_the_readme_points_to_the_host_tools_section_for_esptool(self):
-        """pip is refused by a Python the system manages (PEP 668), so the ZIP says where to read."""
+    def test_the_readme_installs_esptool_on_each_os_without_pip_into_the_system_python(self):
+        """The person flashing may have only the ZIP. Ubuntu 23.04 and later refuse a system pip install
+        (PEP 668), so Linux gets pipx; macOS and Windows get the pip line of the project README."""
         for kind in ("dev", "release"):
             with self.subTest(kind=kind):
                 _, readme = self.check_contents(kind)
-                esptool = readme_section(readme, "### esptool")
+                esptool = " ".join(readme_section(readme, "### esptool").split())
                 self.assertIn("Needs Python 3 and esptool", esptool)
-                self.assertIn("in the project's README.md,\nsection \"Host Tools\"", esptool)
-                self.assertNotIn("pip install", readme)
+                self.assertIn("Linux: `pipx install esptool`", esptool)
+                self.assertIn("macOS: `python3 -m pip install esptool`", esptool)
+                self.assertIn('"Add python.exe to PATH"', esptool)
+                self.assertIn("`py -m pip install esptool`", esptool)
+                self.assertIn('section "Host Tools"', esptool)
+                self.assertNotIn("\npip install", readme)
+                self.assertNotIn("```\npip install", readme)
+
+    def test_the_readme_says_how_to_run_the_commands_when_esptool_came_from_pipx(self):
+        """pipx puts esptool in a venv of its own, where python -m esptool does not find it."""
+        _, readme = self.check_contents("dev")
+        esptool = " ".join(readme_section(readme, "### esptool").split())
+        self.assertIn("With pipx, run `esptool` where the commands below say `python -m esptool`", esptool)
 
     def test_a_dev_readme_says_the_flash_download_tool_erases_nvs(self):
         _, readme = self.check_contents("dev")

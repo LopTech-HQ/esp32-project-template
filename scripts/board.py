@@ -266,7 +266,8 @@ def choose_port(given, environ, list_ports=None, interactive=False, ask=input):
         import serial_runner
     except ImportError:
         raise SetupError("pyserial is not installed, so the board cannot be found. Pass --port, or install "
-                         "pyserial. See README.md > Host Tools > pyserial") from None
+                         "pyserial. See README.md > Host Tools > pyserial; on macOS and Windows it comes "
+                         "with esptool: README.md > Host Tools > esptool") from None
     if list_ports is None:
         import serial.tools.list_ports
 
