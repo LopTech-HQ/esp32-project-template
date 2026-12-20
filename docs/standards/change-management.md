@@ -57,6 +57,10 @@ Do not infer file contents from filenames. Read them.
 - [ ] Any test whose expected behavior changed has been updated with the new expectation and a comment
       explaining why
 - [ ] Any test that no longer compiles due to signature changes has been updated
+- [ ] No test was deleted, ignored or weakened (its assertions loosened) to make a run pass: a failing test
+      is fixed by fixing the code, and a wrong test is corrected as above, not dropped
+- [ ] A test is removed only when the behaviour it covers was removed on purpose, and the PR names the
+      requirement that was removed; git history keeps the test, so no ignored placeholder stays behind
 - [ ] New test cases cover every acceptance criterion of the issue
 - [ ] No unrelated files were modified
 - [ ] `components/app_core/CMakeLists.txt` SRCS list is updated if any new `.cpp` files were added
