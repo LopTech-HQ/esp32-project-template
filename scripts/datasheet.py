@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """A part's datasheet as text, page by page, and the check that proves a part skill's facts against it.
 
-A part skill (.agents/skills/part-<name>/, made with the datasheet-to-part-skill skill) states what the firmware
-needs from a part's datasheet. Every fact it states cites an entry of its references/facts.json, and every
-entry names the PDF page, the table, figure or section, and a verbatim quote. This script checks that.
+A part skill (.agents/skills/part-<name>/, made with the datasheet-to-part-skill skill) states what the
+firmware needs from a part's datasheet. Every fact it states cites an entry of its references/facts.json, and
+every entry names the PDF page, the table, figure or section, and a verbatim quote. This script checks that.
 
     ./scripts/datasheet.py text <pdf> > <pdf>.txt
         Prints the text of every page under a "[page N]" line, N the page as a PDF viewer counts it, from 1.
@@ -34,19 +34,23 @@ The check fails, naming the entry and the problem, when:
 - a figure fact has no reading, an errata fact names no datasheet fact, or another fact overrides one;
 - an open question has no question or does not say where the datasheet was searched;
 - an id is missing, is not letters, digits, ".", "_" and "-", or two entries share it;
-- the Markdown cites an id facts.json does not have, or writes "not in the datasheet" with no [open:<id>]
-  on the same line.
+- the Markdown cites an id facts.json does not have, writes "not in the datasheet" with no [open:<id>] in
+  the same item (a paragraph, a list item with its wrapped lines, a table row), or cites a datasheet fact the
+  errata correct with none of its errata facts in the same item.
 
-Quotes are matched with whitespace left out, Unicode compatibility forms folded (ligatures, full-width
-forms), and dashes and quote marks in their plain forms. Figure facts cannot be matched as text: the check
-lists them for a person to check by the PDF, with the open questions, and passes.
+Quotes are matched as whole words, each run of whitespace (a line break too) as one space, Unicode
+compatibility forms folded (ligatures, full-width forms), and dashes and quote marks in their plain forms:
+"12" does not match "1 2", and "0x6" does not match "0x60". Figure facts cannot be matched as text: the
+check lists them for a person to check by the PDF, with the open questions, and passes.
 
 The PDF reader is this script's own, standard library only, so it runs wherever the other scripts run: the
 host's python3 (3.9 or later) and the dev image, with nothing to install. It reads Flate-compressed streams,
 object streams, Type0 fonts through their ToUnicode maps, one-byte fonts through their encoding and
-/Differences, form XObjects, and skips inline images. It does not read encrypted PDFs (it says so), other
-stream filters (it names the filter and the page), scanned pages (no text: make those facts figure facts),
-or the encoding built into an embedded font program (those characters show as U+FFFD).
+/Differences, form XObjects, and skips inline images. It finds objects by scanning the file, and the
+version written last wins. It does not read encrypted PDFs (it says so), other stream filters (it names the
+filter and the page), scanned pages (no text: make those facts figure facts), or the encoding built into a
+symbolic font's program, the standard Symbol and ZapfDingbats fonts included (those characters show as
+U+FFFD).
 
 Exit code: 0 when the text is printed or the check passes, 1 when the check fails, 2 when the PDF or
 facts.json cannot be read, or --pdf names no source.
@@ -275,6 +279,8 @@ class Document:
 
         Each object is read whole, its stream included, before the scan goes on, so the bytes inside a
         stream are never taken for an object. A later object of the same number wins, as in an update."""
+        positions = {}  # {number: where the object's current version sits in the file}
+        object_streams = []
         pos = 0
         while True:
             match = OBJECT_HEADER.search(data, pos)
@@ -290,26 +296,32 @@ class Document:
             else:
                 pos = lexer.pos
             self.objects[int(match.group(1))] = value
-        for stream in [obj for obj in self.objects.values() if isinstance(obj, Stream)]:
-            if stream.entries.get("Type") == "ObjStm":
-                self.read_object_stream(stream)
+            positions[int(match.group(1))] = match.start()
+            if isinstance(value, Stream) and value.entries.get("Type") == "ObjStm":
+                object_streams.append((match.start(), value))
+        for position, stream in object_streams:
+            for number, value in self.read_object_stream(stream):
+                if positions.get(number, -1) < position:
+                    self.objects[number] = value
+                    positions[number] = position
 
     def read_object_stream(self, stream):
-        """Add the objects packed in an object stream (PDF 1.5 and later).
+        """The (number, object) pairs packed in an object stream (PDF 1.5 and later).
 
-        An object the file also holds outside any object stream keeps that copy."""
+        Each counts as written where its object stream is, so the version written last wins, whether it sits
+        in an object stream or not."""
         try:
             data = self.decoded(stream)
         except PdfError:
-            return
+            return []
         count, first = self.get(stream.entries.get("N")), self.get(stream.entries.get("First"))
         if not isinstance(count, int) or not isinstance(first, int):
-            return
+            return []
         header = Lexer(data[:first])
         pairs = [header.token() for _ in range(2 * count)]
-        for number, offset in zip(pairs[0::2], pairs[1::2]):
-            if isinstance(number, int) and isinstance(offset, int) and number not in self.objects:
-                self.objects[number] = Lexer(data, first + offset).token()
+        return [(number, Lexer(data, first + offset).token())
+                for number, offset in zip(pairs[0::2], pairs[1::2])
+                if isinstance(number, int) and isinstance(offset, int)]
 
     def stream_bytes(self, data, pos, entries):
         """The raw bytes of a stream that starts after the stream keyword at pos."""
@@ -318,8 +330,9 @@ class Document:
         elif data.startswith(b"\n", pos) or data.startswith(b"\r", pos):
             pos += 1
         length = self.get(entries.get("Length"))
-        if isinstance(length, int) and data.startswith(b"endstream", self.skip_eol(data, pos + length)):
-            return data[pos:pos + length]
+        if isinstance(length, int):
+            if data.startswith(b"endstream", self.skip_whitespace(data, pos + length)):
+                return data[pos:pos + length]
         end = data.find(b"endstream", pos)
         end = len(data) if end < 0 else end
         while end > pos and data[end - 1] in b"\r\n":
@@ -327,7 +340,7 @@ class Document:
         return data[pos:end]
 
     @staticmethod
-    def skip_eol(data, pos):
+    def skip_whitespace(data, pos):
         while pos < len(data) and data[pos] in WHITESPACE:
             pos += 1
         return pos
@@ -423,9 +436,9 @@ def glyph_character(name):
         return GLYPH_NAMES[name]
     if len(name) == 1 and name.isascii() and name.isalpha():
         return name
-    match = re.fullmatch(r"uni([0-9A-Fa-f]{4})+", name) and re.findall(r"[0-9A-Fa-f]{4}", name[3:])
-    if match:
-        return "".join(chr(int(unit, 16)) for unit in match)
+    units = re.fullmatch(r"uni([0-9A-Fa-f]{4})+", name) and re.findall(r"[0-9A-Fa-f]{4}", name[3:])
+    if units:
+        return "".join(chr(int(unit, 16)) for unit in units)
     match = re.fullmatch(r"u([0-9A-Fa-f]{4,6})", name)
     if match and int(match.group(1), 16) <= 0x10FFFF:
         return chr(int(match.group(1), 16))
@@ -436,6 +449,13 @@ UNREADABLE = "\ufffd"
 
 # FontDescriptor /Flags bit 3: the font's glyphs are symbols, outside the standard Latin character set.
 SYMBOLIC = 4
+
+
+def is_symbol_font(base_font):
+    """True for the standard symbol fonts, Symbol and ZapfDingbats (a subset prefix such as ABCDEF+ aside),
+    which a PDF may use with no font descriptor to say they are symbolic."""
+    name = base_font.split("+", 1)[-1] if isinstance(base_font, str) else ""
+    return name.startswith("Symbol") or name == "ZapfDingbats"
 
 
 class Font:
@@ -450,7 +470,9 @@ class Font:
         self.type0 = entries.get("Subtype") == "Type0"
         descriptor = doc.get(entries.get("FontDescriptor"))
         flags = doc.get(descriptor.get("Flags")) if isinstance(descriptor, dict) else 0
-        self.builtin = "Encoding" not in entries and isinstance(flags, int) and bool(flags & SYMBOLIC)
+        symbolic = isinstance(flags, int) and bool(flags & SYMBOLIC)
+        symbolic = symbolic or is_symbol_font(entries.get("BaseFont"))
+        self.builtin = "Encoding" not in entries and symbolic
         self.codespace = []  # (low, high) byte strings from the map's codespace ranges
         self.to_unicode = {}
         self.encoding = "cp1252"
@@ -487,7 +509,7 @@ class Font:
                 return
             if item == "begincodespacerange":
                 for low, high in self.groups(lexer, "endcodespacerange", 2):
-                    if isinstance(low, bytes) and isinstance(high, bytes) and len(low) == len(high):
+                    if isinstance(low, bytes) and isinstance(high, bytes) and len(low) == len(high) and low:
                         self.codespace.append((low, high))
             elif item == "beginbfchar":
                 for code, text in self.groups(lexer, "endbfchar", 2):
@@ -647,7 +669,9 @@ class PageText:
         """Run the content of the form XObject the resources call name, with the form's own resources."""
         forms = self.doc.get(self.resources.get("XObject"))
         form = self.doc.get(forms.get(name)) if isinstance(forms, dict) else None
-        if not isinstance(form, Stream) or form.entries.get("Subtype") != "Form" or depth >= self.MAX_FORM_DEPTH:
+        if not isinstance(form, Stream) or form.entries.get("Subtype") != "Form":
+            return
+        if depth >= self.MAX_FORM_DEPTH:
             return
         try:
             content = self.doc.decoded(form)
@@ -702,7 +726,8 @@ def page_texts(doc):
         contents = doc.get(page.get("Contents"))
         parts = contents if isinstance(contents, list) else [contents]
         try:
-            content = b"\n".join(doc.decoded(part) for part in map(doc.get, parts) if isinstance(part, Stream))
+            streams = [part for part in map(doc.get, parts) if isinstance(part, Stream)]
+            content = b"\n".join(doc.decoded(part) for part in streams)
         except PdfError as error:
             raise PdfError(f"page {number}: {error}") from None
         texts.append(PageText(doc, resources).run(content))
@@ -726,7 +751,44 @@ FACTS_FILE = "references/facts.json"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # A citation in a part skill's Markdown: [fact:<id>] or [open:<id>].
 CITATION = re.compile(r"\[(fact|open):([^\]\s]+)\]")
-NOT_IN_DATASHEET = re.compile(r"not in the datasheet", re.IGNORECASE)
+NOT_IN_DATASHEET = re.compile(r"not\s+in\s+the\s+datasheet", re.IGNORECASE)
+# A line that starts an item of its own in Markdown: a list item, a table row, a heading, a code fence.
+ITEM_START = re.compile(r"^\s*([-*+]\s|\d+[.)]\s|\||#|```|~~~)")
+
+
+# What to do with a value next to a character the script cannot read.
+READ_IT_OFF_THE_PAGE = "read that place on the PDF page and make the fact a figure fact"
+
+
+def label(entry, key, number):
+    """How a message names an entry: its id, or its place in its list when it has no usable id."""
+    entry_id = entry.get("id")
+    return entry_id if isinstance(entry_id, str) and ID.fullmatch(entry_id) else f"{key} entry {number}"
+
+
+def markdown_items(text):
+    """The items of a Markdown text, each a list of (line number, line): a paragraph, a list item with its
+    wrapped lines, a table row, a heading. A blank line ends an item."""
+    items, item = [], []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or ITEM_START.match(line):
+            if item:
+                items.append(item)
+            item = [(number, line)] if line.strip() else []
+        else:
+            item.append((number, line))
+    if item:
+        items.append(item)
+    return items
+
+
+def line_of(item, offset):
+    """The line number of the character at offset in an item's lines joined with one space each."""
+    for number, line in item:
+        if offset <= len(line):
+            return number
+        offset -= len(line) + 1
+    return item[-1][0]
 
 
 def plural(count, word):
@@ -752,22 +814,29 @@ PLAIN_FORMS = str.maketrans({**dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u20
 
 def normalized(text):
     """Text as quotes are matched: Unicode compatibility forms folded, dashes and quote marks in their plain
-    forms, whitespace left out."""
-    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text).translate(PLAIN_FORMS))
+    forms, each run of whitespace (a line break too) one space."""
+    return " ".join(unicodedata.normalize("NFKC", text).translate(PLAIN_FORMS).split())
 
 
 def occurrences(text, part):
-    """The start of every place part occurs in text, overlapping ones included."""
+    """The start of every place part occurs in text as whole words: a quote that starts or ends with a letter
+    or digit does not match inside a longer word or number ("0x6" is not in "0x60")."""
     start = text.find(part)
     while start >= 0:
-        yield start
+        end = start + len(part)
+        cut_before = start > 0 and text[start - 1].isalnum() and part[0].isalnum()
+        cut_after = end < len(text) and text[end].isalnum() and part[-1].isalnum()
+        if not cut_before and not cut_after:
+            yield start
         start = text.find(part, start + 1)
 
 
 def touches_unreadable(text, start, length):
-    """True when the part of text from start, length long, has an unreadable character right before or
-    after it."""
-    return text[start - 1:start] == UNREADABLE or text[start + length:start + length + 1] == UNREADABLE
+    """True when the part of text from start, length long, has an unreadable character right before or after
+    it, a space between them or not."""
+    before = text[max(start - 2, 0):start].rstrip(" ")[-1:]
+    after = text[start + length:start + length + 2].lstrip(" ")[:1]
+    return UNREADABLE in (before, after)
 
 
 class PartSkillCheck:
@@ -780,6 +849,8 @@ class PartSkillCheck:
         self.by_hand = []
         self.matched = 0
         self.pages = {}  # {source id: [normalized page text]}
+        self.sources = {}  # {source id: source}
+        self.open_questions = []
 
     def run(self, data):
         sources = data.get("sources", [])
@@ -792,14 +863,14 @@ class PartSkillCheck:
             self.problems.append("no sources: pin the datasheet in sources")
         for source in self.sources.values():
             self.check_source(source)
-        for fact in facts:
-            self.check_fact(fact)
+        for number, fact in enumerate(facts, start=1):
+            self.check_fact(fact, label(fact, "facts", number))
         datasheet_facts = ids(fact for fact in facts if self.source_of(fact).get("type") == "datasheet")
         for fact in facts:
             self.check_overrides(fact, datasheet_facts)
         for question in self.open_questions:
             self.check_open_question(question)
-        self.check_citations(ids(facts), ids(self.open_questions))
+        self.check_citations(facts)
 
     def source_of(self, fact):
         """The source a fact names, or an empty dict when it names none of the sources."""
@@ -813,21 +884,40 @@ class PartSkillCheck:
             self.problems.append(f"{question.get('id')}: no searched: say where the datasheet and errata "
                                  f"were searched")
 
-    def check_citations(self, fact_ids, question_ids):
-        """Every [fact:<id>] and [open:<id>] in the skill's Markdown names an entry of facts.json, and a value
-        written as not in the datasheet carries its open question on the same line."""
+    def check_citations(self, facts):
+        """Check the skill's Markdown, item by item (a paragraph, a list item, a table row, a heading).
+
+        Every [fact:<id>] and [open:<id>] names an entry of facts.json. A value written as not in the
+        datasheet carries its open question in the same item. A datasheet fact the errata correct is cited
+        with an erratum that corrects it."""
+        fact_ids, question_ids = ids(facts), ids(self.open_questions)
+        corrections = {}  # {datasheet fact id: the errata fact ids that override it}
+        for fact in facts:
+            if isinstance(fact.get("overrides"), str) and isinstance(fact.get("id"), str):
+                corrections.setdefault(fact["overrides"], set()).add(fact["id"])
         files = [self.folder / "SKILL.md"] + sorted((self.folder / "references").rglob("*.md"))
         for path in files:
             if not path.is_file():
                 continue
             rel = path.relative_to(self.folder).as_posix()
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-                for kind, entry_id in CITATION.findall(line):
-                    if entry_id not in (fact_ids if kind == "fact" else question_ids):
-                        self.problems.append(f"{rel}:{number}: [{kind}:{entry_id}] is not in {FACTS_FILE}")
-                if NOT_IN_DATASHEET.search(line) and "[open:" not in line:
-                    self.problems.append(f'{rel}:{number}: "not in the datasheet" with no [open:<id>] on the '
-                                         f"line: add the question to open_questions")
+            for item in markdown_items(path.read_text(encoding="utf-8")):
+                text = " ".join(line for _, line in item)
+                cited = set(CITATION.findall(text))
+                for number, line in item:
+                    for kind, entry_id in CITATION.findall(line):
+                        if entry_id not in (fact_ids if kind == "fact" else question_ids):
+                            self.problems.append(f"{rel}:{number}: [{kind}:{entry_id}] is not in "
+                                                 f"{FACTS_FILE}")
+                        elif kind == "fact" and entry_id in corrections and not any(
+                                ("fact", erratum) in cited for erratum in corrections[entry_id]):
+                            errata = " or ".join(f"[fact:{e}]" for e in sorted(corrections[entry_id]))
+                            self.problems.append(f"{rel}:{number}: [fact:{entry_id}] is corrected by the "
+                                                 f"errata: cite {errata} with it")
+                match = NOT_IN_DATASHEET.search(text)
+                if match and "[open:" not in text:
+                    number = line_of(item, match.start())
+                    self.problems.append(f'{rel}:{number}: "not in the datasheet" with no [open:<id>] in the '
+                                         f"same item: add the question to open_questions")
 
     def check_ids(self, groups):
         """Every entry has an id a citation can name, and no two entries of the groups share one."""
@@ -838,8 +928,8 @@ class PartSkillCheck:
                 if entry_id is None:
                     self.problems.append(f"{key} entry {number}: no id")
                 elif not isinstance(entry_id, str) or not ID.fullmatch(entry_id):
-                    self.problems.append(f'{key} entry {number}: id "{entry_id}" is not letters, digits, ".", '
-                                         f'"_" and "-"')
+                    self.problems.append(f'{key} entry {number}: id "{entry_id}" is not letters, digits, '
+                                         f'".", "_" and "-"')
                 elif entry_id in seen:
                     self.problems.append(f"{entry_id}: two entries have this id; each needs its own")
                 else:
@@ -873,8 +963,7 @@ class PartSkillCheck:
         except PdfError as error:
             self.problems.append(f"{source_id}: {name}: {error}")
 
-    def check_fact(self, fact):
-        fact_id = fact.get("id")
+    def check_fact(self, fact, fact_id):
         kind = fact.get("kind", "text")
         if kind not in ("text", "figure"):
             self.problems.append(f'{fact_id}: kind "{kind}" is not text or figure')
@@ -897,9 +986,9 @@ class PartSkillCheck:
                                  f"{plural(len(pages), 'page')}")
             return
         if kind == "figure":
-            self.check_figure_fact(fact)
+            self.check_figure_fact(fact, fact_id)
         else:
-            self.check_text_fact(fact, pages)
+            self.check_text_fact(fact, fact_id, pages)
 
     def check_overrides(self, fact, datasheet_facts):
         """Errata win over the datasheet: an errata fact names the datasheet fact it corrects."""
@@ -918,21 +1007,21 @@ class PartSkillCheck:
         elif overrides not in datasheet_facts:
             self.problems.append(f'{fact.get("id")}: overrides "{overrides}", which is no datasheet fact')
 
-    def check_figure_fact(self, fact):
+    def check_figure_fact(self, fact, fact_id):
         if not is_text(fact.get("reading")):
-            self.problems.append(f"{fact['id']}: no reading: say what was read from the figure, and where on it")
+            self.problems.append(f"{fact_id}: no reading: say what was read from the figure, and where on it")
             return
-        self.by_hand.append(f"{fact['id']}: {fact['source']} page {fact['page']}, {fact['where']}: "
+        self.by_hand.append(f"{fact_id}: {fact['source']} page {fact['page']}, {fact['where']}: "
                             f"{fact['reading']}")
 
-    def check_text_fact(self, fact, pages):
+    def check_text_fact(self, fact, fact_id, pages):
         quote = fact.get("quote")
         if not is_text(quote):
-            self.problems.append(f"{fact['id']}: no quote: copy the source text the fact comes from")
+            self.problems.append(f"{fact_id}: no quote: copy the source text the fact comes from")
             return
         if UNREADABLE in quote:
-            self.problems.append(f"{fact['id']}: the quote has a character this script cannot read (U+FFFD): "
-                                 f"read that place on the PDF page and make the fact a figure fact")
+            self.problems.append(f"{fact_id}: the quote has a character this script cannot read (U+FFFD): "
+                                 f"{READ_IT_OFF_THE_PAGE}")
             return
         page, wanted = fact["page"], normalized(quote)
         found = list(occurrences(pages[page - 1], wanted))
@@ -940,12 +1029,12 @@ class PartSkillCheck:
             self.matched += 1
             return
         if found:
-            self.problems.append(f"{fact['id']}: the quote on {fact['source']} page {page} starts or ends next "
-                                 f"to a character this script cannot read (U+FFFD): read that place on the PDF "
-                                 f"page and make the fact a figure fact")
+            self.problems.append(f"{fact_id}: the quote on {fact['source']} page {page} starts or ends next "
+                                 f"to a character this script cannot read (U+FFFD): {READ_IT_OFF_THE_PAGE}")
             return
-        problem = f"{fact['id']}: quote not found on {fact['source']} page {page}: \"{quote}\""
-        elsewhere = [str(number) for number, text in enumerate(pages, start=1) if wanted in text]
+        problem = f"{fact_id}: quote not found on {fact['source']} page {page}: \"{quote}\""
+        elsewhere = [str(number) for number, text in enumerate(pages, start=1)
+                     if any(occurrences(text, wanted))]
         if elsewhere:
             problem += f" (it is on page {', '.join(elsewhere)})"
         elif not pages[page - 1].replace(UNREADABLE, ""):
@@ -976,8 +1065,8 @@ class PartSkillCheck:
 def read_facts(facts_file):
     """The facts file's contents, after a check of its shape. Raises ValueError with what is wrong."""
     if not facts_file.is_file():
-        raise ValueError(f"{facts_file} not found: a part skill pins its sources and lists its facts and open "
-                         f"questions there")
+        raise ValueError(f"{facts_file} not found: a part skill pins its sources and lists its facts and "
+                         f"open questions there")
     try:
         data = json.loads(facts_file.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:

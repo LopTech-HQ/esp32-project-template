@@ -82,6 +82,9 @@ def build_pdf(objects, compressed=()):
 
 
 HELVETICA = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+# The ToUnicode map of a TeX symbol font: it maps the bullet and nothing else, as such maps often do.
+SYMBOL_CMAP = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> "
+               "endcodespacerange 1 beginbfchar <0F> <2022> endbfchar endcmap end end")
 
 
 def pdf_of_pages(contents, font=HELVETICA, extra=None, compressed=()):
@@ -198,7 +201,8 @@ class TextTests(ScriptTestCase):
     def test_reads_the_text_of_a_form_the_page_draws(self):
         # A form XObject: content of its own, with its own resources, drawn by the page with Do.
         form = stream(text_ops(["Pin 3: SDA"], font="FX"),
-                      " /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /FX 3 0 R >> >>")
+                      " /Type /XObject /Subtype /Form /BBox [0 0 612 792]"
+                      " /Resources << /Font << /FX 3 0 R >> >>")
         content = "q /X1 Do Q\nBT /F1 10 Tf 72 600 Td (Pin 4: SCL) Tj ET"
         pdf = pdf_of_pages([content], extra={50: form})
         pdf = pdf.replace(b"/Resources << /Font << /F1 3 0 R >> >>",
@@ -223,10 +227,8 @@ class TextTests(ScriptTestCase):
     def test_marks_codes_of_a_symbol_fonts_own_encoding_as_unreadable(self):
         # A symbolic font with no /Encoding uses the encoding built into its font program, which this script
         # does not read: code 0x21 there may be an arrow, not "!". Codes its ToUnicode map has still read.
-        cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> "
-                "endcodespacerange 1 beginbfchar <0F> <2022> endbfchar endcmap end end")
         font = "<< /Type /Font /Subtype /Type1 /BaseFont /CMSY10 /FontDescriptor 51 0 R /ToUnicode 52 0 R >>"
-        extra = {51: "<< /Type /FontDescriptor /FontName /CMSY10 /Flags 4 >>", 52: stream(cmap)}
+        extra = {51: "<< /Type /FontDescriptor /FontName /CMSY10 /Flags 4 >>", 52: stream(SYMBOL_CMAP)}
         content = "BT /F1 10 Tf 72 720 Td <0F2100> Tj ET"
         result = self.text_of(pdf_of_pages([content], font=font, extra=extra))
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -237,6 +239,38 @@ class TextTests(ScriptTestCase):
         result = self.text_of(pdf_of_pages([content]))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "[page 1]\n\ufffd40 C\n\n")
+
+    def test_marks_the_symbol_fonts_codes_as_unreadable(self):
+        # The standard Symbol font encodes Greek and signs on Latin codes: its "m" is a mu, so "10 mA" would
+        # be a wrong reading of "10 uA".
+        font = "<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>"
+        result = self.text_of(pdf_of_pages(["BT /F1 10 Tf 72 720 Td (m\\243) Tj ET"], font=font))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\n\ufffd\ufffd\n\n")
+
+    def test_a_unicode_map_with_an_empty_code_range_does_not_hang(self):
+        cmap = ("begincmap 1 begincodespacerange <> <> endcodespacerange "
+                "1 beginbfchar <0041> <0041> endbfchar endcmap")
+        font = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /ToUnicode 51 0 R >>"
+        pdf = pdf_of_pages(["BT /F1 10 Tf 72 720 Td <0041> Tj ET"], font=font, extra={51: stream(cmap)})
+        result = subprocess.run([sys.executable, str(SCRIPT), "text", self.write_pdf(pdf)],
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\nA\n\n")
+
+    def test_an_object_updated_in_a_later_object_stream_wins(self):
+        # An incremental update appends new versions of objects; here the page's new version is packed in an
+        # object stream after the first version, and its new content is the text the page shows.
+        pdf = pdf_of_pages([text_ops(["First version"])], extra={50: stream(text_ops(["Second version"]))})
+        page = (b"10 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                b"/Resources << /Font << /F1 3 0 R >> >> /Contents 50 0 R >>\n")
+        header = b"10 0\n"
+        update = (b"60 0 obj\n" + stream(header + page[len(b"10 0 obj\n"):],
+                                       f" /Type /ObjStm /N 1 /First {len(header)}")
+                  + b"\nendobj\n%%EOF\n")
+        result = self.text_of(pdf + update)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\nSecond version\n\n")
 
     def test_a_file_that_is_no_pdf_fails(self):
         result = self.run_script("text", self.write_pdf(b"<html>Download failed</html>"))
@@ -252,7 +286,8 @@ class TextTests(ScriptTestCase):
     def test_an_encrypted_pdf_fails_saying_so(self):
         # Many vendors encrypt their datasheets (no password to open, but encrypted streams). Their text needs
         # a decryption this script does not have, so it says so instead of failing on garbled streams.
-        pdf = pdf_of_pages([text_ops(["Secret"])], extra={50: "<< /Filter /Standard /V 4 /R 4 /Length 128 >>"})
+        encrypt = "<< /Filter /Standard /V 4 /R 4 /Length 128 >>"
+        pdf = pdf_of_pages([text_ops(["Secret"])], extra={50: encrypt})
         pdf = pdf.replace(b"/Root 1 0 R >>", b"/Root 1 0 R /Encrypt 50 0 R >>")
         result = self.text_of(pdf)
         self.assertEqual(result.returncode, 2, result.stdout)
@@ -308,8 +343,8 @@ def good_facts(datasheet, errata):
     return {
         "sources": [
             {"id": "datasheet", "type": "datasheet", "title": "Pressure sensor datasheet",
-             "url": "https://example.com/sensor.pdf", "revision": "Rev. 1.2, 2026-03", "sha256": sha256(datasheet),
-             "pdf": "source/datasheet.pdf"},
+             "url": "https://example.com/sensor.pdf", "revision": "Rev. 1.2, 2026-03",
+             "sha256": sha256(datasheet), "pdf": "source/datasheet.pdf"},
             {"id": "errata", "type": "errata", "title": "Pressure sensor errata",
              "url": "https://example.com/sensor-errata.pdf", "revision": "Rev. A", "sha256": sha256(errata),
              "pdf": "source/errata.pdf"},
@@ -431,7 +466,8 @@ class CheckTests(ScriptTestCase):
     def test_a_figure_fact_with_no_reading_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "power-on-delay").pop("reading"))
         self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "power-on-delay: no reading: say what was read from the figure, and where on it")
+                               "power-on-delay: no reading: say what was read from the figure, and where "
+                               "on it")
 
     def test_a_fact_of_an_unknown_kind_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(kind="table"))
@@ -493,7 +529,8 @@ class CheckTests(ScriptTestCase):
     def test_a_pinned_file_that_is_no_pdf_fails(self):
         folder = self.part_skill()
         (folder / "source" / "errata.pdf").write_bytes(b"<html>Moved</html>")
-        facts = self.facts_with(lambda f: self.source(f, "errata").update(sha256=sha256(b"<html>Moved</html>")))
+        moved = sha256(b"<html>Moved</html>")
+        facts = self.facts_with(lambda f: self.source(f, "errata").update(sha256=moved))
         (folder / "references" / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
         self.assert_fails_with(self.check(folder),
                                "errata: source/errata.pdf: not a PDF: the file does not start with %PDF-")
@@ -503,8 +540,8 @@ class CheckTests(ScriptTestCase):
         other = self.write_pdf(self.errata, "downloaded.pdf")
         result = self.check(self.part_skill(pdfs=False), "--pdf", f"datasheet={other}",
                             "--pdf", f"errata={self.write_pdf(self.errata, 'errata.pdf')}")
-        self.assert_fails_with(result, f"datasheet: checksum mismatch: the pin says {sha256(self.datasheet)}, "
-                                       f"{other} is {sha256(self.errata)}")
+        self.assert_fails_with(result, f"datasheet: checksum mismatch: the pin says "
+                                       f"{sha256(self.datasheet)}, {other} is {sha256(self.errata)}")
 
     def test_an_errata_fact_that_names_no_datasheet_fact_fails(self):
         # Errata win over the datasheet, and both are cited: the erratum names the fact it corrects.
@@ -547,8 +584,8 @@ class CheckTests(ScriptTestCase):
     def test_a_value_not_in_the_datasheet_with_no_open_question_fails(self):
         skill_md = SKILL_MD + "- The I2C clock stretching limit: Not in the datasheet.\n"
         self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
-                               'SKILL.md:12: "not in the datasheet" with no [open:<id>] on the line: add the '
-                               "question to open_questions")
+                               'SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item: '
+                               "add the question to open_questions")
 
     def test_an_open_question_with_no_question_or_no_search_fails(self):
         def blank(facts):
@@ -585,7 +622,8 @@ class CheckTests(ScriptTestCase):
         self.assertIn("facts.json: not JSON: line 1", result.stderr)
 
     def test_a_facts_file_of_the_wrong_shape_is_an_error(self):
-        result = self.check(self.part_skill({"sources": {"id": "datasheet"}, "facts": [], "open_questions": []}))
+        facts = {"sources": {"id": "datasheet"}, "facts": [], "open_questions": []}
+        result = self.check(self.part_skill(facts))
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("facts.json: sources must be a list of objects", result.stderr)
 
@@ -599,14 +637,16 @@ class CheckTests(ScriptTestCase):
         self.assertIn('facts entry 2: id "chip id" is not letters, digits, ".", "_" and "-"', result.stdout)
 
 
-    def unreadable_minus_datasheet(self):
-        """A datasheet whose page 1 reads "Range: \ufffd40 to 85 C": the minus sign is in a font the script
-        cannot read, as in a TeX symbol font."""
-        cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> "
-                "endcodespacerange 1 beginbfchar <0F> <2022> endbfchar endcmap end end")
-        symbol = "<< /Type /Font /Subtype /Type1 /BaseFont /CMSY10 /FontDescriptor 51 0 R /ToUnicode 52 0 R >>"
-        extra = {51: "<< /Type /FontDescriptor /FontName /CMSY10 /Flags 4 >>", 52: stream(cmap), 53: symbol}
-        content = "BT /F1 10 Tf 72 720 Td (Range: ) Tj /F2 10 Tf <00> Tj /F1 10 Tf (40 to 85 C) Tj ET"
+    def unreadable_minus_datasheet(self, gap=False):
+        """A datasheet whose page 1 reads "Range: \ufffd40 to 85 C", or "Range: \ufffd 40 to 85 C" with gap:
+        the minus sign is in a font the script cannot read, as in a TeX symbol font."""
+        symbol = ("<< /Type /Font /Subtype /Type1 /BaseFont /CMSY10 /FontDescriptor 51 0 R "
+                  "/ToUnicode 52 0 R >>")
+        extra = {51: "<< /Type /FontDescriptor /FontName /CMSY10 /Flags 4 >>", 52: stream(SYMBOL_CMAP),
+                 53: symbol}
+        move = " 6 0 Td" if gap else ""
+        content = (f"BT /F1 10 Tf 72 720 Td (Range: ) Tj /F2 10 Tf <00> Tj /F1 10 Tf{move} (40 to 85 C) Tj "
+                   f"ET")
         pdf = pdf_of_pages([content] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]], extra=extra)
         return pdf.replace(b"/Font << /F1 3 0 R >>", b"/Font << /F1 3 0 R /F2 53 0 R >>")
 
@@ -623,14 +663,15 @@ class CheckTests(ScriptTestCase):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
         self.assert_fails_with(self.check(self.part_skill(facts)),
                                "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
-                               "this script cannot read (U+FFFD): read that place on the PDF page and make the "
-                               "fact a figure fact")
+                               "this script cannot read (U+FFFD): read that place on the PDF page and make "
+                               "the fact a figure fact")
 
     def test_dashes_and_quote_marks_match_their_plain_forms(self):
         # A person types "-" and '"'; the datasheet prints an en dash, a minus sign and curly quotes.
         self.datasheet = pdf_of_pages([text_ops(["Range \x96 40 to 85, offset \x93typ\x94"])]
                                       + [text_ops(lines) for lines in DATASHEET_PAGES[1:]])
-        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote='Range - 40 to 85, offset "typ"'))
+        quote = 'Range - 40 to 85, offset "typ"'
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote=quote))
         result = self.check(self.part_skill(facts))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -645,6 +686,61 @@ class CheckTests(ScriptTestCase):
         self.assertIn("facts entry 1: id \"['vdd-range']\" is not letters", result.stdout)
         self.assertIn("sources entry 2: id \"{'name': 'errata'}\" is not letters", result.stdout)
         self.assertNotIn("Traceback", result.stderr)
+
+
+    def test_a_figure_fact_with_no_id_fails_without_a_traceback(self):
+        facts = self.facts_with(lambda f: self.fact(f, "power-on-delay").pop("id"))
+        result = self.check(self.part_skill(facts, skill_md="# Sensor\n"))
+        self.assert_fails_with(result, "facts entry 4: no id")
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_quote_not_found_with_no_id_fails_without_a_traceback(self):
+        def change(facts):
+            self.fact(facts, "chip-id").update(quote="chip_id 0xD0 reads 0x58")
+            self.fact(facts, "chip-id").pop("id")
+        result = self.check(self.part_skill(self.facts_with(change), skill_md="# Sensor\n"))
+        self.assert_fails_with(result, "facts entry 2: no id")
+        self.assertIn('facts entry 2: quote not found on datasheet page 2: "chip_id 0xD0 reads 0x58"',
+                      result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_quote_does_not_match_across_a_space_the_page_has(self):
+        # "12" is not on a page that reads "Typ 1 2 ms" (min 1, typ 2).
+        self.datasheet = pdf_of_pages([text_ops(["Startup Typ 1 2 ms"])]
+                                      + [text_ops(lines) for lines in DATASHEET_PAGES[1:]])
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="Typ 12 ms"))
+        self.assert_fails_with(self.check(self.part_skill(facts)),
+                               'vdd-range: quote not found on datasheet page 1: "Typ 12 ms"')
+
+    def test_a_quote_does_not_match_part_of_a_longer_word_or_number(self):
+        facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(quote="reads 0x6"))
+        self.assert_fails_with(self.check(self.part_skill(facts)),
+                               'chip-id: quote not found on datasheet page 2: "reads 0x6"')
+
+    def test_a_quote_after_an_unreadable_character_and_a_space_fails(self):
+        # How the minus sign of a TeX symbol font reads in a real datasheet: "\ufffd 40".
+        self.datasheet = self.unreadable_minus_datasheet(gap=True)
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
+        self.assert_fails_with(self.check(self.part_skill(facts)),
+                               "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
+                               "this script cannot read (U+FFFD)")
+
+    def test_a_value_not_in_the_datasheet_wrapped_onto_the_next_line_needs_its_open_question(self):
+        skill_md = SKILL_MD + "- The I2C clock stretching limit: not in the\n  datasheet.\n"
+        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
+                               'SKILL.md:12: "not in the datasheet" with no [open:<id>]')
+
+    def test_a_wrapped_value_not_in_the_datasheet_with_its_open_question_passes(self):
+        skill_md = SKILL_MD + "- The highest SPI clock again: not in the datasheet\n  [open:spi-max-clock].\n"
+        result = self.check(self.part_skill(skill_md=skill_md))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_datasheet_fact_the_errata_correct_cited_without_the_erratum_fails(self):
+        # Errata win: where the datasheet value is stated, the erratum that corrects it is cited too.
+        skill_md = SKILL_MD + "- The chip ID to compare against: 0x60 [fact:chip-id].\n"
+        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
+                               "SKILL.md:12: [fact:chip-id] is corrected by the errata: cite "
+                               "[fact:chip-id-rev-b] with it")
 
 
 if __name__ == "__main__":

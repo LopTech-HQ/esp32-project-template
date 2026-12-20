@@ -21,6 +21,12 @@ facts are cited, never assumed. `./scripts/datasheet.py check` proves every cite
 - **Figures are read by a person.** A value read off a graph or a timing diagram cannot be matched as text:
   it becomes a figure fact, which the check lists for a person to confirm against the PDF.
 
+## Tools
+
+`./scripts/datasheet.py`, with Python 3.9 or later and nothing to install: it runs on the host and in the
+dev image. It reads most datasheets as they come. It refuses encrypted PDFs and says so, names a stream
+filter it cannot decode, reads a scanned page as empty, and shows a character it cannot read as U+FFFD.
+
 ## 1. Get the sources
 
 Ask for the datasheet and its errata (silicon errata, or the datasheet's own errata sheet), or find them on
@@ -29,10 +35,8 @@ the vendor's site. Take the newest revision unless the user names one. For each 
 - the URL it came from, and its revision as the document states it (`Rev. 1.4, 2026-03`);
 - its SHA-256: `sha256sum <file>`.
 
-A PDF the script cannot read stops the work: tell the user and ask for another copy.
-
-`./scripts/datasheet.py text <pdf>` says when a PDF is encrypted (many vendors encrypt theirs), or uses a
-stream filter it does not read. A scanned PDF reads as empty pages.
+A PDF the script cannot read (step 3 shows it: an error, or empty pages) stops the work: tell the user and
+ask for another copy.
 
 ## 2. Make the folder
 
@@ -54,8 +58,8 @@ stream filter it does not read. A scanned PDF reads as empty pages.
 repo root, as for every skill: `ln -s ../../.agents/skills/part-<name> .claude/skills/part-<name>`.
 
 **The PDFs and their text are committed only in a private repo.** They are the vendor's documents. In a
-public repo, add `.agents/skills/part-*/source/` to `.gitignore` before the first commit; the pins let anyone
-download the same files.
+public repo, add `.agents/skills/part-*/source/` to `.gitignore` before the first commit; the source pins
+let anyone download the same files.
 
 ## 3. Convert the PDF to text, once
 
@@ -128,15 +132,17 @@ it is and to use it for driver work on that part.
 ```
 
 - `id`: letters, digits, `.`, `_` and `-`; one per fact or open question.
-- `quote`: the source text, copied from the text of step 3. Whitespace and line breaks do not count when it
-  is matched, so a quote may run across lines and table cells; dashes and quote marks match their plain
-  forms. Quote enough to carry the value and what it belongs to, not a whole page.
+- `quote`: the source text, copied from the text of step 3. It is matched as whole words, each run of
+  whitespace as one space, so a quote may run across lines and table cells; dashes and quote marks match
+  their plain forms. Quote enough to carry the value and what it belongs to, from one page: a fact that
+  spans two pages gets a fact per page.
 - `kind: "figure"` with a `reading` (what was read, and where on the figure) in place of `quote`.
 - `overrides` on every errata fact: the id of the datasheet fact it corrects, or `false` when the datasheet
   has no fact on it.
 
 In the Markdown, each fact carries its citation where it is stated, and each value the datasheet lacks its
-open question, on the same line:
+open question, in the same paragraph, list item or table row. A datasheet fact the errata correct is cited
+with its errata fact beside it:
 
 ```markdown
 - `chip_id` (0xD0) reads 0x60 [fact:chip-id], but 0x61 on revision B silicon [fact:chip-id-rev-b].
