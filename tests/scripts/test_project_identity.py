@@ -541,6 +541,391 @@ class RefusedInputTests(IdentityTestCase):
 class SetTests(IdentityTestCase):
     def test_sets_every_field_of_this_checkout(self):
         # This checkout's own history and description, whatever rows the template has by now, all reset.
+        paths = ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt",
+                 ".github/CODEOWNERS")
+        root = self.make_project({path: (REPO_ROOT / path).read_text(encoding="utf-8")
+                                  for path in paths if (REPO_ROOT / path).is_file()})
+
+        code, out, err = self.run_script(root, "show")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual([line.split(":", 1)[0] for line in out.splitlines()], [
+            "CMakeLists.txt", "README.md", "README.md", "docs/requirements.md", "docs/requirements.md",
+            "CHANGELOG.md", "version.txt", ".github/CODEOWNERS"])
+
+
+class DryRunTests(IdentityTestCase):
+    def test_a_dry_run_lists_every_change_and_writes_nothing(self):
+        root = self.make_project()
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0",
+                                         "--owner", "alice", "--description", "A smart plug.", "--dry-run")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.snapshot(root), before)
+        self.assertEqual(out.splitlines(), [
+            "Would set: CMakeLists.txt: project(smart_plug)",
+            "Would set: README.md: # smart_plug",
+            'Would set: README.md: "A smart plug."',
+            "Would set: docs/requirements.md: Project `smart_plug`",
+            "Would set: docs/requirements.md: the changelog from 1.0 on 2030-05-17",
+            "Would set: CHANGELOG.md: the entry for `smart_plug`",
+            "Would set: version.txt: 0.1.0",
+            "Would set: .github/CODEOWNERS: * @alice",
+        ])
+
+
+class SecondRunTests(IdentityTestCase):
+    def test_a_second_run_with_the_same_values_changes_nothing(self):
+        root = self.make_project()
+        args = ["set", "smart_plug", "--start-version", "1.4.0", "--owner", "alice", "--description",
+                "A smart plug."]
+        self.assertEqual(self.run_script(root, *args)[0], 0)
+        after_first = self.snapshot(root)
+
+        code, out, err = self.run_script(root, *args)
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.snapshot(root), after_first)
+        for path in ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt",
+                     ".github/CODEOWNERS"):
+            self.assertIn(f"Already set: {path}", out)
+        self.assertIn('Already set: README.md: "A smart plug."', out)
+        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
+
+    def test_a_second_run_with_other_values_is_refused_and_changes_nothing(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--start-version", "1.4.0",
+                                         "--owner", "alice")[0], 0)
+        after_first = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_lamp", "--start-version", "0.1.0",
+                                         "--owner", "bob")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(self.snapshot(root), after_first)
+        for path in ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt",
+                     ".github/CODEOWNERS"):
+            self.assertIn(path, err)
+        self.assertIn("project(smart_plug)", err)
+
+    def test_a_second_run_on_a_later_day_leaves_the_requirements_history(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug")[0], 0)
+        after_first = self.snapshot(root)
+        self.set_today(datetime.date(2031, 1, 4))
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.snapshot(root), after_first)
+        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
+
+    def test_rows_the_project_adds_to_its_requirements_history_keep_it_set(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug")[0], 0)
+        path = root / "docs/requirements.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "| 1.0     | 2030-05-17 |", "| 1.1     | 2031-01-04 | #3    | Sleep after a minute idle     |\n"
+            "| 1.0     | 2030-05-17 |").replace("| Revision | 1.0 ", "| Revision | 1.1 "), encoding="utf-8")
+        before = self.snapshot(root)
+        self.set_today(datetime.date(2031, 1, 5))
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "alice")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
+        self.assertEqual(self.read(root, "docs/requirements.md"), before["docs/requirements.md"])
+
+    def test_a_requirements_baseline_with_another_date_refuses_the_run(self):
+        requirements = TEMPLATE_FILES["docs/requirements.md"].replace("| YYYY-MM-DD |", "| TBD        |")
+        root = self.make_project(dict(TEMPLATE_FILES, **{"docs/requirements.md": requirements}))
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("docs/requirements.md holds a 1.0 changelog row dated TBD, not the changelog from 1.0 "
+                      "on 2030-05-17", err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_run_after_a_partial_one_sets_the_rest(self):
+        readme = TEMPLATE_FILES["README.md"].replace("# Project", "# smart_plug")
+        files = dict(TEMPLATE_FILES, **{"README.md": readme})
+        root = self.make_project(files)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("Already set: README.md", out)
+        self.assertIn("project(smart_plug)", self.read(root, "CMakeLists.txt"))
+
+    def test_one_field_with_another_value_refuses_the_whole_run(self):
+        readme = TEMPLATE_FILES["README.md"].replace("# Project", "# Garden")
+        files = dict(TEMPLATE_FILES, **{"README.md": readme})
+        root = self.make_project(files)
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("README.md holds # Garden", err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_readme_description_of_its_own_refuses_another_one(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")[0], 0)
+        path = root / "README.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("A smart plug.", "A plug that measures power."), encoding="utf-8")
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('README.md holds "A plug that measures power.", not "A smart plug."', err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_run_without_a_description_leaves_a_refined_one(self):
+        # /new-project's description is only a start: the user refines it in the README.
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")[0], 0)
+        path = root / "README.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "A smart plug.", "A smart plug that measures\nthe power it switches."), encoding="utf-8")
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_readme_without_a_description_line_refuses_one(self):
+        readme = TEMPLATE_FILES["README.md"].replace("This is a template for ESP32 based projects.\n\n", "")
+        root = self.make_project(dict(TEMPLATE_FILES, **{"README.md": readme}))
+        before = self.snapshot(root)
+
+        shown = self.run_script(root, "show")
+        code, out, err = self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")
+
+        self.assertEqual(shown[0], 0, shown[2])
+        self.assertIn("README.md: no description line under the title\n", shown[1])
+        self.assertEqual(code, 1, out + err)
+        self.assertIn('README.md holds no description line under the title, not "A smart plug."', err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_changelog_with_entries_of_its_own_refuses_the_run(self):
+        changelog = TEMPLATE_FILES["CHANGELOG.md"] + "\n### Fixed\n\n- A crash at boot.\n"
+        root = self.make_project(dict(TEMPLATE_FILES, **{"CHANGELOG.md": changelog}))
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("CHANGELOG.md holds [Unreleased] with entries of its own", err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_changelog_with_only_empty_category_headings_counts_as_empty(self):
+        changelog = TEMPLATE_FILES["CHANGELOG.md"] + "\n### Fixed\n\n## [0.1.0] - 2026-12-01\n"
+        root = self.make_project(dict(TEMPLATE_FILES, **{"CHANGELOG.md": changelog}))
+
+        code, _, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(root, "CHANGELOG.md"), CHANGELOG_INTRO + (
+            "## [Unreleased]\n"
+            "\n"
+            "### Added\n"
+            "\n"
+            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+            "\n"
+            "### Fixed\n"
+            "\n"
+            "## [0.1.0] - 2026-12-01\n"))
+
+    def test_an_empty_added_heading_takes_the_entry(self):
+        changelog = TEMPLATE_FILES["CHANGELOG.md"] + "\n### Added\n\n### Fixed\n"
+        root = self.make_project(dict(TEMPLATE_FILES, **{"CHANGELOG.md": changelog}))
+
+        code, _, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(root, "CHANGELOG.md"), CHANGELOG_INTRO + (
+            "## [Unreleased]\n"
+            "\n"
+            "### Added\n"
+            "\n"
+            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+            "\n"
+            "### Fixed\n"))
+
+    def test_an_unreleased_heading_spelled_another_way_takes_the_entry(self):
+        # The release check reads "## [ unreleased ]" as [Unreleased] too.
+        changelog = TEMPLATE_FILES["CHANGELOG.md"].replace("## [Unreleased]", "## [ unreleased ]")
+        root = self.make_project(dict(TEMPLATE_FILES, **{"CHANGELOG.md": changelog}))
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(self.read(root, "CHANGELOG.md").endswith(
+            "## [ unreleased ]\n\n### Added\n\n"
+            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"))
+
+    def test_a_readme_that_is_only_its_title_takes_the_name(self):
+        root = self.make_project(dict(TEMPLATE_FILES, **{"README.md": "# Project"}))
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.read(root, "README.md"), "# smart_plug")
+
+    def test_a_run_without_a_start_version_leaves_version_txt_as_it_is(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--start-version", "0.3.0")[0], 0)
+
+        code, out, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.read(root, "version.txt"), "0.3.0\n")
+
+    def test_the_same_owners_in_another_order_or_case_count_as_already_set(self):
+        root = self.make_project()
+        first = self.run_script(root, "set", "smart_plug", "--owner", "alice", "--owner", "bob")
+        self.assertEqual(first[0], 0)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "Bob", "--owner", "alice")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Already set: .github/CODEOWNERS", out)
+
+    def test_folder_rules_added_to_codeowners_keep_it_set(self):
+        # The file invites them: a folder gets its own owners from a line below the * rule.
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "alice")[0], 0)
+        path = root / ".github/CODEOWNERS"
+        path.write_text(path.read_text(encoding="utf-8") + "/components/ @bob\n", encoding="utf-8")
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "alice")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_codeowners_with_other_owners_of_everything_refuses_the_run(self):
+        root = self.make_project(dict(TEMPLATE_FILES, **{".github/CODEOWNERS": "/docs/ @carol\n* @dave\n"}))
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "alice")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(".github/CODEOWNERS holds * @dave, not * @alice", err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_run_without_owners_leaves_codeowners_as_it_is(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "alice")[0], 0)
+        codeowners = self.read(root, ".github/CODEOWNERS")
+
+        code, _, err = self.run_script(root, "set", "smart_plug")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(root, ".github/CODEOWNERS"), codeowners)
+
+
+class NotATemplateCopyTests(IdentityTestCase):
+    def assert_setup_error(self, files, message):
+        root = self.make_project(files)
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0",
+                                         "--owner", "alice")
+
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(message, err)
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_missing_file_stops_before_anything_is_written(self):
+        for path in ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt"):
+            with self.subTest(path=path):
+                files = {name: text for name, text in TEMPLATE_FILES.items() if name != path}
+                self.assert_setup_error(files, f"{path} not found")
+
+    def test_a_missing_placeholder_line_stops_before_anything_is_written(self):
+        broken = {
+            "CMakeLists.txt": ("cmake_minimum_required(VERSION 3.16)\n", "project(<name>)"),
+            "README.md": ("Project\n", "# <title>"),
+            "docs/requirements.md": ("# Software Requirements\n", "| Project | `<name>` |"),
+            "CHANGELOG.md": ("# Changelog\n", "## [Unreleased]"),
+        }
+        for path, (text, message) in broken.items():
+            with self.subTest(path=path):
+                self.assert_setup_error(dict(TEMPLATE_FILES, **{path: text}), message)
+
+    def test_requirements_without_their_history_rows_stop_before_anything_is_written(self):
+        requirements = TEMPLATE_FILES["docs/requirements.md"]
+        broken = {
+            "| Revision | <value> |": requirements.replace("| Revision | 1.2              |\n", ""),
+            "| Date | <value> |": requirements.replace("| Date     | 2026-12-05       |\n", ""),
+            "changelog tables": requirements.replace("| Version | Date ", "| Release | Date "),
+            "changelog rows for version 1.0": requirements.replace("| 1.0     | YYYY", "| 0.9     | YYYY"),
+        }
+        for message, text in broken.items():
+            with self.subTest(message=message):
+                self.assert_setup_error(dict(TEMPLATE_FILES, **{"docs/requirements.md": text}), message)
+
+
+class RefusedInputTests(IdentityTestCase):
+    def assert_refused(self, args, message):
+        root = self.make_project()
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, *args)
+
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(message, err)
+        self.assertEqual(self.snapshot(root), before, "a refused run changed files")
+
+    def test_refuses_a_name_the_build_or_the_docs_cannot_take(self):
+        too_long = "a" * 32  # ESP-IDF keeps 31 characters of the name in the image
+        for name in ("smart plug", "plug(2)", "plug.v2", "smärt", "`plug`", "[plug]", "-plug", "_plug", "",
+                     "plug\n", too_long):
+            with self.subTest(name=name):
+                self.assert_refused(["set", "--", name], "project name")
+
+    def test_takes_a_name_of_31_characters(self):
+        root = self.make_project()
+
+        code, _, err = self.run_script(root, "set", "A" * 30 + "9")
+
+        self.assertEqual(code, 0, err)
+
+    def test_refuses_a_version_the_release_check_would_refuse(self):
+        too_long = "1.0.0-" + "a" * 26  # 32 characters
+        for version in ("1.0", "v1.0.0", "01.0.0", "1.0.0 ", "1.0.0\n", too_long):
+            with self.subTest(version=version):
+                self.assert_refused(["set", "smart_plug", "--start-version", version], "version")
+
+    def test_refuses_a_description_that_is_not_one_line_of_text(self):
+        # A heading or a comment would not read back as the description; the template's own says nothing new.
+        for description in ("", "  ", "Two\nlines", "# A heading", "<!-- a comment -->", "<div>A plug</div>",
+                            "```fenced", "~~~fenced", "> A quote", "- A list item", "* A list item",
+                            "+ A list item", "1. A list item", "---", "===", "| A | table |",
+                            "This is a template for ESP32 based projects."):
+            with self.subTest(description=description):
+                self.assert_refused(["set", "smart_plug", f"--description={description}"], "description")
+
+    def test_refuses_a_handle_that_is_no_github_user_or_team(self):
+        too_long = "a" * 40  # GitHub user names have at most 39 characters
+        for handle in ("two words", "-alice", "alice-", "al--ice", "alice@example.com", "org/", "org/team/x",
+                       "@", too_long):
+            with self.subTest(handle=handle):
+                self.assert_refused(["set", "smart_plug", "--owner", "bob", f"--owner={handle}"], "handle")
+
+
+class SetTests(IdentityTestCase):
+    def test_sets_every_field_of_this_checkout(self):
+        # This checkout's own history and description, whatever rows the template has by now, all reset.
         # A project's files hold its identity and `set` refuses a different one, so there is nothing to
         # set. The project's name is what tells: the setup writes it to all three places at once, so the
         # test skips only when none of them holds a placeholder. A template whose one name line was
