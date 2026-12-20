@@ -32,15 +32,16 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 | Lint passes                                               | `./scripts/lint.sh`                                             | Always                            |
 | Agent doc check passes                                    | `./scripts/check_agent_docs.py`                                 | Always                            |
 | Skill link check passes                                   | `./scripts/check_skill_links.py`                                | Always                            |
+| Skill frontmatter check passes                            | `./scripts/check_skill_frontmatter.py`                          | Always                            |
 | Every pull request check passes                           | `gh pr checks <number>`                                         | Always, once the PR is open       |
 | The PR description lists every command run and its result | `gh pr view <number>`                                           | Always, once the PR is open       |
 
 ### Where the Commands Run
 
 The ESP-IDF commands need an ESP-IDF environment: the dev container, or a host with ESP-IDF's `export.sh`
-sourced. A dev container cannot open a git worktree, because it cannot see the main checkout's git folder.
-From the host, run them in the dev image instead, with that folder mounted at its own path. The same lines
-work in a plain clone:
+sourced. The skill frontmatter check is one of them: it parses with the PyYAML of ESP-IDF's Python. A dev
+container cannot open a git worktree, because it cannot see the main checkout's git folder. From the host, run
+them in the dev image instead, with that folder mounted at its own path. The same lines work in a plain clone:
 
 ```bash
 eval "$(./scripts/dev_image.py ref)"    # image= and tag= of the image published for this checkout
