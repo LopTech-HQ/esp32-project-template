@@ -90,9 +90,9 @@ FLASH_DOWNLOAD_TOOL = (
     "tools/flash_download_tool.html"
 )
 FLASHER = "https://github.com/LopTech-HQ/esp32-gui-flasher"
-# How long a release unit is left alone after its first reset. Not measured on a board: the first boot
-# encrypts the bootloader, the app and the encrypted partitions in place, which takes seconds to tens of
-# seconds. The spare-board run times it (docs/security_hardening.md, "Open points").
+# How long a release unit is left alone after its first reset. The first boot encrypts the bootloader, the app
+# and the encrypted partitions in place, which took about 11 s on the spare board, so this is the margin
+# (docs/security_hardening.md, "The spare-board run").
 FIRST_BOOT_WAIT = "2 minutes"
 
 
