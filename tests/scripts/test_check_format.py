@@ -46,25 +46,25 @@ PR_CHECKS = ".github/workflows/pr_checks.yml"
 # The one place that sets each tool's version: the file, and the line there that sets it. ruff's is the dev
 # image's ARG; its install line, ruff==${RUFF_VERSION}, names no version. clang-format's is the Format job's
 # install, because the dev image takes Ubuntu's clang-format package and has no ARG for it.
-PINS = {
+VERSION_PINS = {
     "ruff": (DOCKERFILE, re.compile(r"^ARG RUFF_VERSION=(\S+)$", re.MULTILINE)),
-    "clang-format": (PR_CHECKS, re.compile(r"pipx install clang-format==(\S+)")),
+    "clang-format": (PR_CHECKS, re.compile(r"pipx install clang-format==(\d+\.\d+\.\d+)(?![.\d])")),
 }
 
 
-class Pin(NamedTuple):
+class VersionPin(NamedTuple):
     path: str
     line: int
     text: str
     version: str
 
 
-def pinned_version(tool, root=REPO_ROOT):
-    """The Pin that sets tool's version under root: the one match of its PINS pattern."""
-    path, pattern = PINS[tool]
+def version_pin(tool, root=REPO_ROOT):
+    """The VersionPin that sets tool's version under root: the one match of its VERSION_PINS pattern."""
+    path, pattern = VERSION_PINS[tool]
     text = (root / path).read_text(encoding="utf-8")
     pins = [
-        Pin(path, text.count("\n", 0, match.start()) + 1, match.group(0).strip(), match.group(1))
+        VersionPin(path, text.count("\n", 0, match.start()) + 1, match.group(0).strip(), match.group(1))
         for match in pattern.finditer(text)
     ]
     if len(pins) != 1:
@@ -93,16 +93,16 @@ def version_mentions(tool, root):
     return mentions
 
 
-def pin_report(tool, root):
+def version_report(tool, root):
     """None when every version of tool named under root is the pinned one, else a message that names each one
     that differs, with its file and line, so one run lists every place a bump has to change."""
-    pin = pinned_version(tool, root)
+    pin = version_pin(tool, root)
     mentions = version_mentions(tool, root)
     differing = [(path, number, found) for path, number, found in mentions if found != pin.version]
     if not differing:
         return None
     return "\n".join(
-        [f"{tool} versions differ from the pinned one ({pin.path}:{pin.line}: {pin.text}):"]
+        [f"{tool} versions differ from the version pin ({pin.path}:{pin.line}: {pin.text}):"]
         + [f"  {path}:{number}: {tool} {found}" for path, number, found in differing]
     )
 
@@ -189,7 +189,7 @@ class CheckFormatTests(unittest.TestCase):
         repo = self.make_repo({"tool.py": FORMATTED})
         result = self.run_check(repo, env={"RUFF": "no-such-ruff"})
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn(f"ruff=={pinned_version('ruff').version}", result.stderr)
+        self.assertIn(f"ruff=={version_pin('ruff').version}", result.stderr)
 
     @needs_clang_format
     def test_a_tree_of_c_files_needs_no_ruff(self):
@@ -217,7 +217,7 @@ class CheckFormatTests(unittest.TestCase):
         self.assertIn("no tracked C, C++ or Python files", result.stderr)
 
 
-class PinTestCase(unittest.TestCase):
+class VersionPinTestCase(unittest.TestCase):
     """What the pin tests share: a small git repository to scan, and the report on it for TOOL."""
 
     TOOL = None
@@ -237,12 +237,12 @@ class PinTestCase(unittest.TestCase):
 
     def report_lines(self, repo):
         """The lines of the report on repo, which must name a version that differs."""
-        report = pin_report(self.TOOL, repo)
+        report = version_report(self.TOOL, repo)
         self.assertIsNotNone(report, f"no {self.TOOL} version was reported as differing")
         return report.splitlines()
 
 
-class RuffPinTests(PinTestCase):
+class RuffPinTests(VersionPinTestCase):
     """The ruff of the dev image, which the commit hook and the editor run, is the ruff of the Format and Lint
     checks and of every install hint and mention in the docs: other versions format some code differently."""
 
@@ -267,17 +267,17 @@ class RuffPinTests(PinTestCase):
         )
 
     def test_every_ruff_version_the_repo_names_is_the_dev_images(self):
-        mentions = version_mentions("ruff", REPO_ROOT)
+        mentions = version_mentions(self.TOOL, REPO_ROOT)
         # The CI installs are among them, so the test cannot pass on a scan that found nothing.
         self.assertIn(
             PR_CHECKS, {path for path, _, _ in mentions}, f"no ruff==<version> found in {PR_CHECKS}"
         )
-        report = pin_report("ruff", REPO_ROOT)
+        report = version_report(self.TOOL, REPO_ROOT)
         if report:
             self.fail(report)
 
     def test_the_same_version_everywhere_passes(self):
-        self.assertIsNone(pin_report("ruff", self.make_repo(dict.fromkeys(self.PLACES, self.SAME))))
+        self.assertIsNone(version_report(self.TOOL, self.make_repo(dict.fromkeys(self.PLACES, self.SAME))))
 
     def test_a_version_changed_in_one_place_is_named_with_its_file_and_line(self):
         for place in [path for path in self.PLACES if path != DOCKERFILE]:
@@ -302,7 +302,7 @@ class RuffPinTests(PinTestCase):
         self.assertEqual(lines[1:], [f"  README.md:3: ruff {self.OTHER}"])
 
 
-class ClangFormatPinTests(PinTestCase):
+class ClangFormatPinTests(VersionPinTestCase):
     """The clang-format the Format check installs is the one every install hint and mention in the docs
     names: other versions format some code differently."""
 
@@ -328,7 +328,7 @@ class ClangFormatPinTests(PinTestCase):
         self.assertTrue(
             {path for path, _, _ in mentions} - {PR_CHECKS}, f"no clang-format version beyond {PR_CHECKS}"
         )
-        report = pin_report(self.TOOL, REPO_ROOT)
+        report = version_report(self.TOOL, REPO_ROOT)
         if report:
             self.fail(report)
 
@@ -347,6 +347,14 @@ class ClangFormatPinTests(PinTestCase):
         others = [path for path in self.PLACES if path != PR_CHECKS]
         expected = [f"  {path}:{self.PLACES[path]}: clang-format {self.SAME}" for path in others]
         self.assertEqual(sorted(lines[1:]), sorted(expected))
+
+    def test_the_ci_install_version_ends_at_its_last_digit(self):
+        # A shell line can go on right after the version; the version pin is still the X.Y.Z alone.
+        repo = self.make_repo(dict.fromkeys(self.PLACES, self.SAME))
+        ci = f"steps:\n  - run: pipx install clang-format=={self.SAME}; true\n"
+        (repo / PR_CHECKS).write_text(ci, encoding="utf-8")
+        self.assertEqual(version_pin(self.TOOL, repo).version, self.SAME)
+        self.assertIsNone(version_report(self.TOOL, repo))
 
 
 if __name__ == "__main__":
