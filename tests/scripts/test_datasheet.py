@@ -4,7 +4,7 @@ Every test runs the script at its command line, the way a person or an agent doe
 builds: short PDFs written byte by byte here (no PDF library needed), and part skills that cite them.
 
 The script reads PDFs with pdftotext, which the dev image has. Where pdftotext is missing, as on a host
-without poppler-utils, the tests that read a PDF skip, and the tests of the missing pdftotext still run.
+without poppler-utils, the tests that read a PDF skip, and the runs that end before a PDF is read still run.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -322,7 +322,9 @@ class PartSkillCase(ScriptTestCase):
         self.assertIn("Part skill check FAILED", result.stdout)
 
 
-class MissingPdftotextTests(PartSkillCase):
+class NoPdfReadTests(PartSkillCase):
+    """Runs that end before a PDF is read, so they run where pdftotext is missing too."""
+
     def test_without_pdftotext_the_text_command_says_where_to_run(self):
         result = self.run_script("text", self.write_pdf(self.datasheet), env=self.without_pdftotext())
         self.assertEqual(result.returncode, 2, result.stdout)
@@ -332,6 +334,38 @@ class MissingPdftotextTests(PartSkillCase):
         result = self.run_script("check", self.part_skill(), env=self.without_pdftotext())
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("pdftotext not found: run this in the dev image", result.stderr)
+
+    def test_a_pdf_from_the_command_line_with_no_source_is_an_error(self):
+        path = self.write_pdf(self.datasheet)
+        result = self.check(self.part_skill(), "--pdf", path)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn(f"--pdf {path}: write SOURCE=FILE, the id of a source and its PDF", result.stderr)
+
+    def test_a_pdf_from_the_command_line_for_no_source_is_an_error(self):
+        result = self.check(self.part_skill(), "--pdf", f"manual={self.write_pdf(self.datasheet)}")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("--pdf manual=: no source has this id", result.stderr)
+
+    def test_a_part_skill_with_no_facts_file_is_an_error(self):
+        folder = self.part_skill()
+        (folder / "references" / "facts.json").unlink()
+        result = self.check(folder)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("references/facts.json not found: a part skill pins its sources and lists its facts "
+                      "and open questions there", result.stderr)
+
+    def test_a_facts_file_that_is_no_json_is_an_error(self):
+        folder = self.part_skill()
+        (folder / "references" / "facts.json").write_text('{"sources": [}\n', encoding="utf-8")
+        result = self.check(folder)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("facts.json: not JSON: line 1", result.stderr)
+
+    def test_a_facts_file_of_the_wrong_shape_is_an_error(self):
+        facts = {"sources": {"id": "datasheet"}, "facts": [], "open_questions": []}
+        result = self.check(self.part_skill(facts))
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("facts.json: sources must be a list of objects", result.stderr)
 
 
 @needs_pdftotext
@@ -372,7 +406,9 @@ class CheckTests(PartSkillCase):
 
     def test_a_quote_at_the_very_start_of_another_page_fails_naming_that_page(self):
         # "Table 18: Memory map" is the first text of page 2, at its offset 0.
-        facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(page=1, quote="Table 18: Memory map"))
+        def move(facts):
+            self.fact(facts, "chip-id").update(page=1, quote="Table 18: Memory map")
+        facts = self.facts_with(move)
         self.assert_fails_with(self.check(self.part_skill(facts)),
                                "chip-id: quote not found on datasheet page 1: \"Table 18: Memory map\" "
                                "(it is on page 2)")
@@ -459,11 +495,6 @@ class CheckTests(PartSkillCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Part skill check PASSED", result.stdout)
 
-    def test_a_pdf_from_the_command_line_for_no_source_is_an_error(self):
-        result = self.check(self.part_skill(), "--pdf", f"manual={self.write_pdf(self.datasheet)}")
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("--pdf manual=: no source has this id", result.stderr)
-
     def test_a_pinned_file_that_is_no_pdf_fails(self):
         folder = self.part_skill()
         (folder / "source" / "errata.pdf").write_bytes(b"<html>Moved</html>")
@@ -474,6 +505,16 @@ class CheckTests(PartSkillCase):
                                "errata: source/errata.pdf: not a PDF: no %PDF- header in its first 1024 "
                                "bytes")
 
+
+    def test_a_pinned_pdf_that_needs_a_password_fails_naming_its_source(self):
+        folder = self.part_skill()
+        locked = encrypted_pdf(["Erratum 1"], user=b"secret")
+        (folder / "source" / "errata.pdf").write_bytes(locked)
+        facts = self.facts_with(lambda f: self.source(f, "errata").update(sha256=sha256(locked)))
+        (folder / "references" / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
+        self.assert_fails_with(self.check(folder),
+                               "errata: source/errata.pdf: pdftotext cannot read it: Command Line Error: "
+                               "Incorrect password")
 
     def test_a_pdf_from_the_command_line_that_does_not_match_fails_naming_that_file(self):
         other = self.write_pdf(self.errata, "downloaded.pdf")
@@ -526,6 +567,19 @@ class CheckTests(PartSkillCase):
                                'SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item: '
                                "add the question to open_questions")
 
+    def test_entries_with_no_id_are_named_by_their_place(self):
+        def blank(facts):
+            facts["open_questions"][0].pop("id")
+            facts["open_questions"][0].pop("question")
+            erratum = self.fact(facts, "chip-id-rev-b")
+            erratum.pop("id")
+            erratum.pop("overrides")
+        result = self.check(self.part_skill(self.facts_with(blank), skill_md="# Sensor\n"))
+        self.assert_fails_with(result, "open_questions entry 1: no question")
+        self.assertIn("facts entry 3: an errata fact needs overrides", result.stdout)
+        self.assertIn("  open_questions entry 1: None (searched:", result.stdout)
+        self.assertNotIn("None:", result.stdout)
+
     def test_an_open_question_with_no_question_or_no_search_fails(self):
         def blank(facts):
             facts["open_questions"][0].pop("question")
@@ -543,28 +597,6 @@ class CheckTests(PartSkillCase):
                                "vdd-range: quote not found on datasheet page 1: \"Supply voltage VDD 1.71 V "
                                "to 3.6 V\" (the page has no text pdftotext can read: for a fact read "
                                "from a figure or a scanned page, make it a figure fact)")
-
-    def test_a_part_skill_with_no_facts_file_is_an_error(self):
-        folder = self.part_skill()
-        (folder / "references" / "facts.json").unlink()
-        result = self.check(folder)
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("references/facts.json not found: a part skill pins its sources and lists its facts "
-                      "and open questions there", result.stderr)
-
-    def test_a_facts_file_that_is_no_json_is_an_error(self):
-        folder = self.part_skill()
-        (folder / "references" / "facts.json").write_text('{"sources": [}\n', encoding="utf-8")
-        result = self.check(folder)
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("facts.json: not JSON: line 1", result.stderr)
-
-    def test_a_facts_file_of_the_wrong_shape_is_an_error(self):
-        facts = {"sources": {"id": "datasheet"}, "facts": [], "open_questions": []}
-        result = self.check(self.part_skill(facts))
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("facts.json: sources must be a list of objects", result.stderr)
-
 
     def test_an_entry_with_no_id_or_an_id_a_citation_cannot_name_fails(self):
         def break_ids(facts):

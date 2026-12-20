@@ -52,9 +52,10 @@ pdftotext reads a PDF encrypted with an empty user password, as vendors encrypt 
 printing or copying, and refuses one that needs a password to open. A scanned page has no text: make the
 facts read from it figure facts. The text of a PDF comes from one function, extract_pages.
 
-Exit code: 0 when the text is printed or the check passes, 1 when the check fails, 2 when pdftotext is
-missing, or a file cannot be read (the PDF, facts.json, a Markdown file that is not UTF-8), or --pdf names
-no source.
+Exit code: 0 when the text is printed or the check passes, 1 when the check fails (a pinned PDF that
+pdftotext cannot read among the reasons), 2 when pdftotext is missing, the text command cannot read its
+PDF, a file cannot be opened, facts.json is not JSON of the right shape, a Markdown file is not UTF-8, or
+--pdf is not SOURCE=FILE for a source.
 """
 
 import argparse
@@ -103,11 +104,6 @@ def extract_pages(data):
         raise PdfError(f"pdftotext cannot read it: {reason}")
     pages = result.stdout.decode("utf-8", "replace").split("\f")
     return [page.rstrip("\n") for page in pages[:-1]]
-
-
-def read_pdf(path):
-    """The text of each page of the PDF at path."""
-    return extract_pages(Path(path).read_bytes())
 
 
 def format_pages(texts):
@@ -259,10 +255,10 @@ class PartSkillCheck:
         for number, fact in enumerate(facts, start=1):
             self.check_fact(fact, label(fact, "facts", number))
         datasheet_facts = ids(fact for fact in facts if self.source_of(fact).get("type") == "datasheet")
-        for fact in facts:
-            self.check_overrides(fact, datasheet_facts)
-        for question in self.open_questions:
-            self.check_open_question(question)
+        for number, fact in enumerate(facts, start=1):
+            self.check_overrides(fact, label(fact, "facts", number), datasheet_facts)
+        for number, question in enumerate(self.open_questions, start=1):
+            self.check_open_question(question, label(question, "open_questions", number))
         self.check_citations(facts)
 
     def source_of(self, fact):
@@ -270,12 +266,12 @@ class PartSkillCheck:
         source = fact.get("source")
         return self.sources.get(source, {}) if isinstance(source, str) else {}
 
-    def check_open_question(self, question):
+    def check_open_question(self, question, question_id):
         if not is_text(question.get("question")):
-            self.problems.append(f"{question.get('id')}: no question")
+            self.problems.append(f"{question_id}: no question")
         if not is_text(question.get("searched")):
-            self.problems.append(f"{question.get('id')}: no searched: say where the datasheet and errata "
-                                 f"were searched")
+            self.problems.append(f"{question_id}: no searched: say where the datasheet and errata were "
+                                 f"searched")
 
     def check_citations(self, facts):
         """Check the skill's Markdown, item by item (a paragraph, a list item, a table row, a heading).
@@ -391,7 +387,7 @@ class PartSkillCheck:
         else:
             self.check_text_fact(fact, fact_id, pages)
 
-    def check_overrides(self, fact, datasheet_facts):
+    def check_overrides(self, fact, fact_id, datasheet_facts):
         """Errata win over the datasheet: an errata fact names the datasheet fact it corrects."""
         source = self.source_of(fact)
         if not source:
@@ -399,14 +395,14 @@ class PartSkillCheck:
         overrides = fact.get("overrides")
         if source.get("type") != "errata":
             if overrides is not None:
-                self.problems.append(f"{fact.get('id')}: only an errata fact overrides a datasheet fact")
+                self.problems.append(f"{fact_id}: only an errata fact overrides a datasheet fact")
         elif overrides is False:
             return  # the erratum adds what the datasheet does not say
         elif not is_text(overrides):
-            self.problems.append(f"{fact.get('id')}: an errata fact needs overrides: the id of the datasheet "
-                                 f"fact it corrects, or false when it corrects none")
+            self.problems.append(f"{fact_id}: an errata fact needs overrides: the id of the datasheet fact "
+                                 f"it corrects, or false when it corrects none")
         elif overrides not in datasheet_facts:
-            self.problems.append(f'{fact.get("id")}: overrides "{overrides}", which is no datasheet fact')
+            self.problems.append(f'{fact_id}: overrides "{overrides}", which is no datasheet fact')
 
     def check_figure_fact(self, fact, fact_id):
         if not is_text(fact.get("reading")):
@@ -450,8 +446,8 @@ class PartSkillCheck:
                 print(f"  {line}")
         if self.open_questions:
             print("Open questions:")
-            for question in self.open_questions:
-                print(f"  {question.get('id')}: {question.get('question')} "
+            for number, question in enumerate(self.open_questions, start=1):
+                print(f"  {label(question, 'open_questions', number)}: {question.get('question')} "
                       f"(searched: {question.get('searched')})")
         for problem in self.problems:
             print(problem)
@@ -481,6 +477,19 @@ def read_facts(facts_file):
     return data
 
 
+# --- Command line ---
+
+
+def command_text(args):
+    try:
+        texts = extract_pages(args.pdf.read_bytes())
+    except (OSError, PdfError) as error:
+        print(f"Error: {args.pdf}: {error}", file=sys.stderr)
+        return 2
+    sys.stdout.write(format_pages(texts))
+    return 0
+
+
 def command_check(args):
     facts_file = args.folder / FACTS_FILE
     try:
@@ -490,7 +499,10 @@ def command_check(args):
         return 2
     pdf_paths = {}
     for value in args.pdf:
-        source_id, _, path = value.partition("=")
+        source_id, equals, path = value.partition("=")
+        if not equals:
+            print(f"Error: --pdf {value}: write SOURCE=FILE, the id of a source and its PDF", file=sys.stderr)
+            return 2
         pdf_paths[source_id] = Path(path)
     unknown = sorted(set(pdf_paths) - ids(data["sources"]))
     if unknown:
@@ -503,19 +515,6 @@ def command_check(args):
         print(f"Error: {error}", file=sys.stderr)
         return 2
     return check.report()
-
-
-# --- Command line ---
-
-
-def command_text(args):
-    try:
-        texts = read_pdf(args.pdf)
-    except (OSError, PdfError) as error:
-        print(f"Error: {args.pdf}: {error}", file=sys.stderr)
-        return 2
-    sys.stdout.write(format_pages(texts))
-    return 0
 
 
 def main(argv=None):
