@@ -119,8 +119,8 @@ function(sdkconfig_layers_stamp)
     file(WRITE "${stamp}" "${chain}\n")
 endfunction()
 
-# Compares the generated sdkconfig with a clean one from the same chain (scripts/check_sdkconfig.py) and adds
-# the chain files to CMAKE_CONFIGURE_DEPENDS, so editing one reruns CMake and this check.
+# Compares the generated sdkconfig with a clean one from the same chain (scripts/checks/check_sdkconfig.py)
+# and adds the chain files to CMAKE_CONFIGURE_DEPENDS, so editing one reruns CMake and this check.
 # STRICT (release builds, and any build with the CI environment variable set): drift or an UNRESOLVED key
 # fails the configure. Otherwise each one is a WARNING line. A chip or flash size that differs from the board
 # file fails every build.
@@ -161,7 +161,7 @@ function(sdkconfig_layers_check)
     endif()
 
     execute_process(
-        COMMAND "${python}" "${SDKCONFIG_LAYERS_ROOT}/scripts/check_sdkconfig.py" --sdkconfig "${sdkconfig}"
+        COMMAND "${python}" "${SDKCONFIG_LAYERS_ROOT}/scripts/checks/check_sdkconfig.py" --sdkconfig "${sdkconfig}"
             --board-file "${SDKCONFIG_BOARD_FILE}" ${strict_arg} --
             "${python}" -m kconfgen --list-separator=semicolon --kconfig "${root_kconfig}"
             --sdkconfig-rename "${root_sdkconfig_rename}" ${defaults_args}

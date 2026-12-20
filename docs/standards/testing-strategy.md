@@ -260,8 +260,8 @@ On a panic the runner prints the backtrace decoded to function names and `file:l
 any saved serial log too, and picks the Xtensa or RISC-V `addr2line` from the ELF:
 
 ```bash
-./scripts/decode_backtrace.py tests/esp32/build/on_target_tests.elf tests/esp32/build/on_target_tests.log
-./scripts/decode_backtrace.py build/Project.elf < saved_monitor.log
+./scripts/dev/decode_backtrace.py tests/esp32/build/on_target_tests.elf tests/esp32/build/on_target_tests.log
+./scripts/dev/decode_backtrace.py build/Project.elf < saved_monitor.log
 ```
 
 ---
@@ -308,7 +308,7 @@ tests/e2e/suites/smoke/
 <!-- TEMPLATE-EXAMPLE-BEGIN faults -->
 - The template's example suites: `fault_injection` forces failures and checks the recovery (see "Fault
   injection"), and `psram` is board only. A new project removes them with
-  `scripts/strip_template_examples.py`.
+  `scripts/setup/strip_template_examples.py`.
 <!-- TEMPLATE-EXAMPLE-END faults -->
 
 ### Board or QEMU
@@ -449,8 +449,8 @@ TEMPLATE-EXAMPLE-END faults -->
 ## Working with a Board
 
 - **A boot loop after flashing: check the chip first.** Run
-  `./scripts/board.py info --build-dir <the folder you flashed from>` before reading any log: it compares the
-  board's chip, flash size and PSRAM with that build, and exits 1 on a mismatch (`docs/board_tools.md`).
+  `./scripts/dev/board.py info --build-dir <the folder you flashed from>` before reading any log: it compares
+  the board's chip, flash size and PSRAM with that build, and exits 1 on a mismatch (`docs/board_tools.md`).
   Reason: a build made for another flash size or PSRAM than the board has fails at boot, and the symptom is a
   reset loop that looks like a firmware bug.
 - **One reader per serial port.** Before you open a port, check who holds it (`lsof <port>`). A second reader

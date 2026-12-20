@@ -1,5 +1,5 @@
-"""Tests for scripts/check_part_skills.py (the Part skills PR check: every part skill whose PDF is committed
-is proved against it).
+"""Tests for scripts/checks/check_part_skills.py (the Part skills PR check: every part skill whose PDF is
+committed is proved against it).
 
 Every test runs the script at its command line, the way CI does, on a skills folder the test builds: part
 skills made like the ones /datasheet-to-part-skill writes, with the short PDFs and the facts of
@@ -24,7 +24,7 @@ from pathlib import Path
 from test_datasheet import ERRATA_PAGES, DATASHEET_PAGES, SKILL_MD, good_facts, pdf_of_pages, text_ops
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_part_skills.py"
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_part_skills.py"
 needs_pdftotext = unittest.skipIf(
     shutil.which("pdftotext") is None and os.environ.get("REQUIRE_PDFTOTEXT") != "1",
     "pdftotext is missing: run these in the dev image, which has it",

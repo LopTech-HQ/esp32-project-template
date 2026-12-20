@@ -13,7 +13,7 @@
             "name": "Create Dev Release",
             "type": "debugpy",
             "request": "launch",
-            "program": "${cwd}/scripts/create_release.py",
+            "program": "${cwd}/scripts/release/create_release.py",
             "console": "integratedTerminal",
             "justMyCode": false,
             "args": [

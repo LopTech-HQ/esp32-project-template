@@ -1,13 +1,13 @@
 ---
 name: datasheet-to-part-skill
-description: "Turn a part's datasheet, and its errata, into a part skill for this project: what the firmware uses and its traps, with registers, init sequence, timing and errata under references/, every fact cited with its PDF page, table and a verbatim quote, and proved by scripts/datasheet.py. Use before writing or changing a driver for a part, or when asked to read a datasheet into the project."
+description: "Turn a part's datasheet, and its errata, into a part skill for this project: what the firmware uses and its traps, with registers, init sequence, timing and errata under references/, every fact cited with its PDF page, table and a verbatim quote, and proved by scripts/dev/datasheet.py. Use before writing or changing a driver for a part, or when asked to read a datasheet into the project."
 ---
 
 # Datasheet to Part Skill
 
 Turns the datasheet of a part the firmware drives into a part skill, `.agents/skills/part-<name>/`, that
 agents read before driver work. The rule it follows is the datasheet rule of `docs/standards/new-project.md`:
-facts are cited, never assumed. `./scripts/datasheet.py check` proves every cited fact against the PDF.
+facts are cited, never assumed. `./scripts/dev/datasheet.py check` proves every cited fact against the PDF.
 
 ## The rule
 
@@ -23,7 +23,7 @@ facts are cited, never assumed. `./scripts/datasheet.py check` proves every cite
 
 ## Tools
 
-`./scripts/datasheet.py` reads PDFs with pdftotext, which the dev image has, so run it there: from the
+`./scripts/dev/datasheet.py` reads PDFs with pdftotext, which the dev image has, so run it there: from the
 host, as `docs/standards/definition-of-done.md`, "Where the Commands Run", shows. Without pdftotext it stops
 and says where to run. pdftotext reads a scanned page as empty, and may show a character it cannot read as
 U+FFFD.
@@ -73,7 +73,7 @@ let anyone download the same files.
 ## 3. Convert the PDF to text, once
 
 ```bash
-./scripts/datasheet.py text .agents/skills/part-<name>/source/datasheet.pdf \
+./scripts/dev/datasheet.py text .agents/skills/part-<name>/source/datasheet.pdf \
     > .agents/skills/part-<name>/source/datasheet.txt
 ```
 
@@ -164,7 +164,7 @@ with its errata fact beside it:
 ## 6. Check it
 
 ```bash
-./scripts/datasheet.py check .agents/skills/part-<name>
+./scripts/dev/datasheet.py check .agents/skills/part-<name>
 ```
 
 In a public repo, where `source/` is not committed, download the PDFs and name them:
@@ -174,8 +174,8 @@ Fix every problem it reports and run it again until it passes.
 A quote not found on its page is never "fixed" by changing the quote to something the page has: read the
 page again, and correct the fact.
 
-Then run the skill checks every skill passes: `./scripts/check_skill_links.py`, and
-`./scripts/check_skill_frontmatter.py` in ESP-IDF's environment
+Then run the skill checks every skill passes: `./scripts/checks/check_skill_links.py`, and
+`./scripts/checks/check_skill_frontmatter.py` in ESP-IDF's environment
 (`docs/standards/definition-of-done.md`, "Where the Commands Run").
 
 ## 7. Report

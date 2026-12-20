@@ -64,7 +64,7 @@ steps and how to flash a blank unit: `docs/security_hardening.md`.
 - JTAG is off, on the pins and over USB.
 - The template signs with one key, so the two spare key slots are revoked. Decide on spare keys before the
   first shipment.
-- Rehearse without a board: `scripts/qemu_efuse.py` and `scripts/check_release_boot_qemu.py`.
+- Rehearse without a board: `scripts/dev/qemu_efuse.py` and `scripts/checks/check_release_boot_qemu.py`.
 
 ---
 
@@ -83,8 +83,8 @@ in the dev container and covers the bucket, access rights and every command.
 
 ### Generating a New Key
 
-Once per project, when it turns Secure Boot on: `./scripts/signing_key.py new` makes the key and sets the
-`SECURE_BOOT_SIGNING_KEY` secret, without printing it. Then store the master copy. What it checks, and the
+Once per project, when it turns Secure Boot on: `./scripts/release/signing_key.py new` makes the key and sets
+the `SECURE_BOOT_SIGNING_KEY` secret, without printing it. Then store the master copy. What it checks, and the
 route by hand: `docs/release_process.md`, "Generating a New Key".
 
 ### Getting the Key for a Local Release Build
@@ -111,13 +111,13 @@ signing key, what revoking can do on shipped units depends on the spare keys the
 
 ```bash
 # Dev build (no signing key needed)
-./scripts/build_release.sh --type dev
+./scripts/release/build_release.sh --type dev
 
 # Release build (signing key and the release tag on HEAD required)
-./scripts/build_release.sh --type release
+./scripts/release/build_release.sh --type release
 
 # Custom ZIP name for a dev build
-./scripts/build_release.sh --type dev --name my-feature-test
+./scripts/release/build_release.sh --type dev --name my-feature-test
 ```
 
 Output ZIP is placed in `release/`. The script builds in `build_release/` (release) or `build_dev/` (dev)
@@ -132,7 +132,7 @@ on a dev or test build of the same code, and the image that is tested is the one
 Reason: the release configuration turns on secure boot and flash encryption and turns off the serial output,
 so a dev build that passes says nothing about it, and a rebuild or a repack after the test is an untested
 image. Before each release ships, the exact release ZIP goes to a spare board: `docs/security_hardening.md`,
-"Test the image you sign: the spare-board checklist". `scripts/check_release_boot_qemu.py` rehearses it
+"Test the image you sign: the spare-board checklist". `scripts/checks/check_release_boot_qemu.py` rehearses it
 without a board, with a throwaway key.
 
 ---
@@ -144,8 +144,8 @@ Workflow: `.github/workflows/esp32_release.yml` — triggered manually from the 
 Steps:
 1. Checkout repository
 2. Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
-3. Release boot in QEMU (`scripts/check_release_boot_qemu.py`, release builds only, throwaway key, the ZIP
-   written with plain esptool)
+3. Release boot in QEMU (`scripts/checks/check_release_boot_qemu.py`, release builds only, throwaway key, the
+   ZIP written with plain esptool)
 4. Restore signing key from GitHub Secret (release builds only)
 5. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
 6. Build and package firmware (`build_release.sh`; a release build runs the release check first)
@@ -157,7 +157,7 @@ Steps:
 ## Release ZIP Contents
 
 Espressif's standard format: any Espressif tool flashes it (`README.md` in the ZIP says how).
-`scripts/create_release.py` checks every ZIP it writes; `--check <zip>` checks one again.
+`scripts/release/create_release.py` checks every ZIP it writes; `--check <zip>` checks one again.
 
 | File | Dev | Release |
 |---|---|---|

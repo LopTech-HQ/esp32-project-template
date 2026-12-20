@@ -26,7 +26,7 @@ a host path such as /dev in the README is not read as one. This part runs when t
 usage guide.
 
 Skipped: placeholders and patterns (<name>, *, {}, $VAR, ...), the example module `foo`, and paths outside the
-repo. Usage: ./scripts/check_agent_docs.py. Exit code: 0 when every reference resolves and the
+repo. Usage: ./scripts/checks/check_agent_docs.py. Exit code: 0 when every reference resolves and the
 skill docs agree, 1 otherwise.
 Standard library only.
 """
@@ -36,7 +36,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 DOC_GLOBS = [
     "README.md",
@@ -81,7 +81,7 @@ EXAMPLE_SEGMENT = re.compile(r"^(foo|sensor_manager|watchdog_manager)([_.].*)?$"
 EXAMPLE_COMMANDS = {"command-name"}
 # Files a skill or a rule creates in a generated project, so they do not exist in the template itself.
 CREATED_PATHS = {
-    ".github/CODEOWNERS",  # /new-project, with scripts/project_identity.py
+    ".github/CODEOWNERS",  # /new-project, with scripts/setup/project_identity.py
     "components/app_core/idf_component.yml",  # build-system.md: add one when production code needs a library
     "main/Kconfig.projbuild",  # build-system.md: add one when the composition root needs an option
 }

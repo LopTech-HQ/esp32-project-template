@@ -7,16 +7,16 @@ again: an eFuse change only takes effect after a QEMU restart, and after one too
 to the same QEMU fails.
 
 Usage:
-  ./scripts/qemu_efuse.py create-efuse <file>                      the default eFuse file: a blank chip
-  ./scripts/qemu_efuse.py create-flash <file> [--size-mb 16]       an erased flash image
-  ./scripts/qemu_efuse.py summary  --efuse <file>                  espefuse.py summary
-  ./scripts/qemu_efuse.py burn     --efuse <file> <NAME> <VALUE> [<NAME> <VALUE> ...]
-  ./scripts/qemu_efuse.py espefuse --efuse <file> -- <espefuse.py command and arguments>
-  ./scripts/qemu_efuse.py esptool  --efuse <file> [--flash <file>] -- <esptool.py command and arguments>
-  ./scripts/qemu_efuse.py dump     --efuse <file> [<NAME> ...]     decode the file itself, without QEMU
-  ./scripts/qemu_efuse.py reset    --efuse <file> --flash <file> [--seconds 10] [--until <text>]
-  ./scripts/qemu_efuse.py start    --efuse <file> [--flash <file>] QEMU in download mode until Ctrl-C
-  ./scripts/qemu_efuse.py check-secure-download [--keep <folder>]
+  ./scripts/dev/qemu_efuse.py create-efuse <file>                      the default eFuse file: a blank chip
+  ./scripts/dev/qemu_efuse.py create-flash <file> [--size-mb 16]       an erased flash image
+  ./scripts/dev/qemu_efuse.py summary  --efuse <file>                  espefuse.py summary
+  ./scripts/dev/qemu_efuse.py burn     --efuse <file> <NAME> <VALUE> [<NAME> <VALUE> ...]
+  ./scripts/dev/qemu_efuse.py espefuse --efuse <file> -- <espefuse.py command and arguments>
+  ./scripts/dev/qemu_efuse.py esptool  --efuse <file> [--flash <file>] -- <esptool.py command and arguments>
+  ./scripts/dev/qemu_efuse.py dump     --efuse <file> [<NAME> ...]     decode the file itself, without QEMU
+  ./scripts/dev/qemu_efuse.py reset    --efuse <file> --flash <file> [--seconds 10] [--until <text>]
+  ./scripts/dev/qemu_efuse.py start    --efuse <file> [--flash <file>] QEMU in download mode until Ctrl-C
+  ./scripts/dev/qemu_efuse.py check-secure-download [--keep <folder>]
 
   summary, burn, espefuse, esptool and start run the chip in download mode. reset boots the flash image
   normally and prints what UART0 says. dump works on any eFuse file, also one whose chip is in secure

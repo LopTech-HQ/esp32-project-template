@@ -1,15 +1,16 @@
 # Board Tools
 
-`scripts/board.py` runs the everyday ESP-IDF debug steps with the right tool and flags, so nobody has to look
-them up again. Run it from the repository root. Each command finds the board and reads the build on its own.
+`scripts/dev/board.py` runs the everyday ESP-IDF debug steps with the right tool and flags, so nobody has to
+look them up again. Run it from the repository root. Each command finds the board and reads the build on its
+own.
 
 | Command | What it does | When to use it |
 |---|---|---|
-| `./scripts/board.py info` | Reads the chip type, the flash size and the in-package PSRAM with esptool, and compares them with the build's `sdkconfig`. Exits 1 on any mismatch. | Before flashing a board for the first time, or when a build does not boot on it. A script or skill calls it to stop before flashing the wrong build. |
-| `./scripts/board.py coredump` | Reads the core dump from the board's `coredump` partition and prints the crashed task's registers and call stack, decoded against the build's ELF. | After a crash, once the board has rebooted or halted. |
-| `./scripts/board.py coredump --file <file>` | The same from a file: a QEMU flash image, a saved copy of the partition, or an ELF core file. | Crashes in QEMU, or a dump someone sent you. |
-| `./scripts/board.py monitor` | `idf.py monitor`, with backtraces decoded against the build's ELF. Every session is also saved to `<build dir>/monitor/<time>.log`. Ctrl+] quits. | Watching the app run. The saved log goes to `scripts/decode_backtrace.py` or into a bug report. |
-| `./scripts/board.py erase` | Erases the whole flash, after showing the port and the chip and asking y/N. `--yes` does not ask. | Starting clean: NVS, the core dump and every app partition go. |
+| `./scripts/dev/board.py info` | Reads the chip type, the flash size and the in-package PSRAM with esptool, and compares them with the build's `sdkconfig`. Exits 1 on any mismatch. | Before flashing a board for the first time, or when a build does not boot on it. A script or skill calls it to stop before flashing the wrong build. |
+| `./scripts/dev/board.py coredump` | Reads the core dump from the board's `coredump` partition and prints the crashed task's registers and call stack, decoded against the build's ELF. | After a crash, once the board has rebooted or halted. |
+| `./scripts/dev/board.py coredump --file <file>` | The same from a file: a QEMU flash image, a saved copy of the partition, or an ELF core file. | Crashes in QEMU, or a dump someone sent you. |
+| `./scripts/dev/board.py monitor` | `idf.py monitor`, with backtraces decoded against the build's ELF. Every session is also saved to `<build dir>/monitor/<time>.log`. Ctrl+] quits. | Watching the app run. The saved log goes to `scripts/dev/decode_backtrace.py` or into a bug report. |
+| `./scripts/dev/board.py erase` | Erases the whole flash, after showing the port and the chip and asking y/N. `--yes` does not ask. | Starting clean: NVS, the core dump and every app partition go. |
 
 ## Options
 
@@ -29,7 +30,7 @@ them up again. Run it from the repository root. Each command finds the board and
 - **With `idf.py` on PATH** (inside the dev container, or on a host with ESP-IDF's `export.sh` sourced), the
   tools run right there.
 - **Otherwise in the dev image**, the dev container's image, so the tools are the same ESP-IDF, esptool and
-  Python packages as in the dev container. `scripts/dev_image.py` finds the image published for this
+  Python packages as in the dev container. `scripts/dev/dev_image.py` finds the image published for this
   checkout, and `board.py` pulls it the first time (about 13 GB). It never builds the image. When none is
   published for this checkout, it stops and says what to do: run the tools inside the dev container, or
   publish the image (`CONTRIBUTING.md`, "Dev Image").

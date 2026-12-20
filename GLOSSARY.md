@@ -37,7 +37,7 @@ _Avoid_: debug build
 test hooks are on. Built in `build_test/` for e2e tests and fault injection. Not the on-target test app.
 _Avoid_: debug build
 
-**Release check**: `scripts/check_release_version.py`, which refuses a release unless the tag on HEAD,
+**Release check**: `scripts/release/check_release_version.py`, which refuses a release unless the tag on HEAD,
 `version.txt` and `CHANGELOG.md` agree. _Avoid_: release gate
 
 ## Security
@@ -52,7 +52,7 @@ development again. Every irreversible step is done on one first. _Avoid_: test b
 still work, and reading flash, eFuses, RAM and registers is refused. _Avoid_: SDM, locked bootloader
 
 **eFuse file**: The file that holds the eFuses of the emulated chip in QEMU, made and changed with
-`scripts/qemu_efuse.py`. _Avoid_: eFuse image, eFuse dump
+`scripts/dev/qemu_efuse.py`. _Avoid_: eFuse image, eFuse dump
 
 ## Configuration
 
@@ -73,7 +73,7 @@ chain, such as a value changed in menuconfig. _Avoid_: config mismatch
 
 **Part skill**: A skill in `.agents/skills/part-<name>/` that holds what the firmware needs from one part's
 datasheet and errata, every fact cited by PDF page, table, figure or section, and a verbatim quote, and
-checked by `scripts/datasheet.py`. Made with `/datasheet-to-part-skill`. _Avoid_: datasheet summary, part
+checked by `scripts/dev/datasheet.py`. Made with `/datasheet-to-part-skill`. _Avoid_: datasheet summary, part
 notes
 
 **Source pin**: The URL, revision and SHA-256 of a datasheet or errata PDF a part skill cites, in its

@@ -2,7 +2,7 @@
 # Lint every tracked shell and Python file: shellcheck for shell, ruff for Python (rules in ruff.toml).
 #
 # Usage:
-#   ./scripts/lint.sh
+#   ./scripts/checks/lint.sh
 #
 # CI runs this as the Lint check (.github/workflows/pr_checks.yml): shellcheck from Ubuntu, ruff 0.17.6.
 # The pre-commit hook (.githooks/pre-commit) runs the same tools on the staged files only.
@@ -13,7 +13,7 @@
 set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 if [[ $# -gt 0 ]]; then
     sed -n '2,11s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"

@@ -43,9 +43,9 @@ To release:
 2. Set `version.txt` to the same version, then commit both files.
 3. Tag that commit `v<version>`: `git tag -a v1.2.0 -m "Release v1.2.0"`.
 4. Push the commit and the tag: `git push origin HEAD v1.2.0`.
-5. Build: run the CI workflow on the tag, or `./scripts/build_release.sh --type release` locally.
+5. Build: run the CI workflow on the tag, or `./scripts/release/build_release.sh --type release` locally.
 
-The release build runs `scripts/check_release_version.py` first and refuses to build unless:
+The release build runs `scripts/release/check_release_version.py` first and refuses to build unless:
 
 - no tracked file has uncommitted changes, so the build is exactly the tagged commit,
 - the tag `v<version>` points at HEAD,
@@ -53,7 +53,8 @@ The release build runs `scripts/check_release_version.py` first and refuses to b
     headings,
 - the version is higher than every older entry, and at most 31 characters (the length the image keeps).
 
-Run the check on its own to see what is missing before tagging: `python3 scripts/check_release_version.py`.
+Run the check on its own to see what is missing before tagging:
+`python3 scripts/release/check_release_version.py`.
 
 A release that must not be used is yanked, never replaced: mark its heading `## [1.2.0] - 2026-12-01 [YANKED]`
 and release a higher version. The check rejects any version that is not higher than every older entry, so a
@@ -71,8 +72,8 @@ yanked number is never reused.
 ### Dev Build (No Secure Boot)
 
 ```sh
-./scripts/build_release.sh --type dev
-./scripts/build_release.sh --type dev --name my-build   # Custom ZIP name; the image still reports -dev+<sha>
+./scripts/release/build_release.sh --type dev
+./scripts/release/build_release.sh --type dev --name my-build   # Custom ZIP name; the image still reports -dev+<sha>
 ```
 
 This uses `sdkconfig.defaults` and the board file. Output ZIP is in `release/`.
@@ -92,7 +93,7 @@ If your team keeps the master copy in AWS S3, download it as described in
 Then, on a commit tagged as described in [Versions and changelog](#versions-and-changelog), build:
 
 ```sh
-./scripts/build_release.sh --type release
+./scripts/release/build_release.sh --type release
 ```
 
 This uses `sdkconfig.defaults`, the board file and the `sdkconfig.release` overlay (enables Secure Boot V2,
@@ -109,7 +110,7 @@ Both produce the same ZIP structure, listed in [Release ZIP Contents](#release-z
 step checks every ZIP it writes; to check one again, for example a ZIP downloaded from CI:
 
 ```sh
-./scripts/create_release.py --check release/<ProjectName>_<version>.zip
+./scripts/release/create_release.py --check release/<ProjectName>_<version>.zip
 ```
 
 ---
@@ -164,14 +165,14 @@ git push origin --delete v1.0.0
 
 1. **Checkout** - Fetches repo at selected ref with full history
 2. **Determine release name** - Release: `v<version.txt>`. Dev: user input → commit SHA fallback
-3. **Release boot in QEMU** - (release builds only) Runs `./scripts/check_release_boot_qemu.py`: builds a
-   release ZIP with a throwaway key, writes it to an emulated chip with plain esptool, boots it in QEMU and
+3. **Release boot in QEMU** - (release builds only) Runs `./scripts/checks/check_release_boot_qemu.py`: builds
+   a release ZIP with a throwaway key, writes it to an emulated chip with plain esptool, boots it in QEMU and
    fails when its first boot burns other eFuses than [security_hardening.md](security_hardening.md) lists. It
    runs before the signing key is restored
 4. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
 5. **Run host tests** - Runs the host unit tests and the script tests inside the dev image
-6. **Build and package** - Runs `./scripts/build_release.sh --type <dev|release>` inside the dev image. A
-   release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
+6. **Build and package** - Runs `./scripts/release/build_release.sh --type <dev|release>` inside the dev
+   image. A release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
 7. **Upload artifact** - ZIP always available as a workflow artifact (downloadable from Actions tab)
 8. **Upload to GitHub Releases** - (if checkbox checked) Creates a GitHub Release with ZIP attached
 
@@ -183,7 +184,7 @@ For release builds, the following secret must be configured:
 | ------------------------- | ----------------------------------- |
 | `SECURE_BOOT_SIGNING_KEY` | Base64-encoded RSA-3072 signing key |
 
-`./scripts/signing_key.py new` sets it up, once per project: see
+`./scripts/release/signing_key.py new` sets it up, once per project: see
 [Generating a New Key](#generating-a-new-key).
 
 ---
@@ -209,7 +210,7 @@ Once per project, when it turns Secure Boot on, from the repository root on the 
 Docker):
 
 ```sh
-./scripts/signing_key.py new    # --repo <owner>/<name> for another repository than origin's
+./scripts/release/signing_key.py new    # --repo <owner>/<name> for another repository than origin's
 ```
 
 It first checks that gh is logged in, that GitHub lets your account list the repository's secrets, and that
@@ -246,8 +247,8 @@ base64 -i keys/secure_boot_signing_key.pem | pbcopy                         # ma
 Unified build script for local and CI use.
 
 ```sh
-./scripts/build_release.sh --type dev       # Dev build
-./scripts/build_release.sh --type release   # Release build (needs signing key and the release tag)
+./scripts/release/build_release.sh --type dev       # Dev build
+./scripts/release/build_release.sh --type release   # Release build (needs signing key and the release tag)
 ```
 
 Steps:
@@ -276,8 +277,8 @@ Packs a build into a release ZIP in Espressif's standard format, so any Espressi
    `release.json` field, `--force` or `--encrypt` in the flash arguments, or a merged image that does not hold
    each image at its offset
 
-`./scripts/create_release.py --check <zip>` runs the check alone. It edits nothing: there is no flash script,
-no `--force` and no eFuse data in the ZIP, because a release unit secures itself at its first boot
+`./scripts/release/create_release.py --check <zip>` runs the check alone. It edits nothing: there is no flash
+script, no `--force` and no eFuse data in the ZIP, because a release unit secures itself at its first boot
 ([security_hardening.md](security_hardening.md), "Flashing a blank unit").
 
 ### Release ZIP Contents

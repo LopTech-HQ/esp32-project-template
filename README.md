@@ -13,8 +13,8 @@ its first push to `main` and pushes the stripped result as one commit. Pull befo
 or if that workflow failed, strip by hand:
 
 ```bash
-./scripts/strip_template_examples.py --dry-run   # list what would change
-./scripts/strip_template_examples.py             # remove the examples and stage the result
+./scripts/setup/strip_template_examples.py --dry-run   # list what would change
+./scripts/setup/strip_template_examples.py             # remove the examples and stage the result
 git commit -m "chore: Strip the template examples"
 ```
 
@@ -35,7 +35,8 @@ for testing BLE provisioning with Python script.
 
     - Docker, git, the GitHub CLI and Python 3; on Linux also pyserial; on macOS and Windows also esptool and
       the board's USB serial driver. "Host Tools" below says how for each.
-    - `./scripts/check_host.py` lists the ones missing, each with its section there. It installs nothing.
+    - `./scripts/setup/check_host.py` lists the ones missing, each with its section there. It installs
+      nothing.
 
 2. **Install VS Code**:
 
@@ -69,7 +70,8 @@ for testing BLE provisioning with Python script.
 ## Host Tools
 
 ESP-IDF and the other toolchains live in the dev container, so the host needs only the tools below.
-`./scripts/check_host.py` checks them: it names each missing one with its section here and installs nothing.
+`./scripts/setup/check_host.py` checks them: it names each missing one with its section here and installs
+nothing.
 
 | Tool | Linux | macOS | Windows |
 |---|---|---|---|
@@ -118,7 +120,7 @@ Then log in once: `gh auth login`.
 
 ### Python 3
 
-The host scripts (`scripts/*.py`) run with `python3`, version 3.9 or later.
+The host scripts (`scripts/*/*.py`) run with `python3`, version 3.9 or later.
 
 - **Linux and WSL**: `sudo apt install python3`. Ubuntu has it already.
 - **macOS**: `brew install python`, or the `python3` of Apple's command line tools (`xcode-select --install`)
@@ -159,8 +161,8 @@ is plugged into. Linux has both. A board plugged in on the ESP32-S3's own USB po
 
 ### gitleaks
 
-The commit hook's secrets scan (`scripts/check_secrets.sh`): it refuses a commit that stages a private key
-or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
+The commit hook's secrets scan (`scripts/checks/check_secrets.sh`): it refuses a commit that stages a private
+key or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
 container has it, so a commit made there is scanned. For a commit made on the host, install it there. Take
 the release archive and check it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
 `sha256sum --check --ignore-missing` reads:
@@ -286,9 +288,9 @@ own folder: `build/` for the plain dev build, `build_dev/` and `build_release/` 
 
 ```bash
 idf.py build                          # dev build in build/
-./scripts/board.py info               # is this board the one the build is for? (chip, flash, PSRAM)
+./scripts/dev/board.py info               # is this board the one the build is for? (chip, flash, PSRAM)
 idf.py -p /dev/ttyACM0 flash          # write build/ to the board
-./scripts/board.py monitor            # watch it run, backtraces decoded; Ctrl+] quits
+./scripts/dev/board.py monitor            # watch it run, backtraces decoded; Ctrl+] quits
 ```
 
 `idf.py -B <folder> -p <port> flash` writes another build folder. `-p` can be left out when only one board is
@@ -298,13 +300,13 @@ connected.
 
 - "ESP-IDF: Build your project", then "ESP-IDF: Flash your project", with the serial port picked in the
   status bar.
-- Terminal, Run Task: "Monitor: Start the monitor" and "Erase Flash" call `scripts/board.py`, so they find
+- Terminal, Run Task: "Monitor: Start the monitor" and "Erase Flash" call `scripts/dev/board.py`, so they find
   the board and save the monitor log the same way as the command line.
 
 ### The serial port
 
 - **Linux**: the board is `/dev/ttyACM0` or `/dev/ttyUSB0`, or a higher number when other USB serial devices
-  are connected. `./scripts/board.py info` shows which board it found.
+  are connected. `./scripts/dev/board.py info` shows which board it found.
 - **macOS and Windows**: Docker cannot pass a USB serial port into the container. Serve it from the host with
   esptool's RFC 2217 server (`pip install esptool`; on Windows install the board's USB serial driver first,
   CP210x or CH34x), then use `rfc2217://host.docker.internal:4000?ign_set_control` as the port in the
@@ -318,14 +320,14 @@ connected.
 
 ### Board tools
 
-`scripts/board.py` covers the debug steps whose flags nobody remembers:
+`scripts/dev/board.py` covers the debug steps whose flags nobody remembers:
 
 | Command | Does |
 |---|---|
-| `./scripts/board.py info` | Chip, flash size and in-package PSRAM, compared with the build. Exits 1 on a mismatch. |
-| `./scripts/board.py coredump` | The core dump on the board, decoded to the crashing function. `--file` reads a QEMU flash image. |
-| `./scripts/board.py monitor` | Serial monitor with decoded backtraces, saved to `<build dir>/monitor/<time>.log`. |
-| `./scripts/board.py erase` | Erases the whole flash after asking; `--yes` does not ask. |
+| `./scripts/dev/board.py info` | Chip, flash size and in-package PSRAM, compared with the build. Exits 1 on a mismatch. |
+| `./scripts/dev/board.py coredump` | The core dump on the board, decoded to the crashing function. `--file` reads a QEMU flash image. |
+| `./scripts/dev/board.py monitor` | Serial monitor with decoded backtraces, saved to `<build dir>/monitor/<time>.log`. |
+| `./scripts/dev/board.py erase` | Erases the whole flash after asking; `--yes` does not ask. |
 
 They take `--build-dir <folder>` for a build other than `build/`, and `--port <port>`. They run in the dev
 container, and on a host without ESP-IDF through Docker in the dev image, which they pull the first time. On
@@ -334,9 +336,9 @@ macOS and Windows they start the RFC 2217 bridge themselves. Details and the set
 
 ### Release ZIPs
 
-A ZIP from `./scripts/build_release.sh` or the release workflow is flashed with any Espressif tool; the
-`README.md` inside it says how. A release ZIP locks the unit at its first boot, for good: never flash one to a
-dev board, and read [docs/security_hardening.md](docs/security_hardening.md) before flashing a real unit.
+A ZIP from `./scripts/release/build_release.sh` or the release workflow is flashed with any Espressif tool;
+the `README.md` inside it says how. A release ZIP locks the unit at its first boot, for good: never flash one
+to a dev board, and read [docs/security_hardening.md](docs/security_hardening.md) before flashing a real unit.
 
 ## Host Support
 

@@ -107,7 +107,7 @@ Smaller asks need no skill. For a new module, the agent follows `docs/standards/
 4. **A hard one**: `/diagnosing-bugs` runs a diagnosis loop for a bug that resists a first look, or a
    performance regression.
 
-For a crash on a board, `scripts/board.py` reads the core dump and the serial log ("Working with a Board"
+For a crash on a board, `scripts/dev/board.py` reads the core dump and the serial log ("Working with a Board"
 below).
 
 ---
@@ -121,8 +121,8 @@ Driver work on a part (a sensor, a radio, a memory) starts from its datasheet, r
    sequence, timing and errata under `references/`. Every fact cites its PDF page, its table, figure or
    section, and a verbatim quote; a value the datasheet does not give becomes an open question. Skip this
    step when the part has a part skill already.
-2. **`./scripts/datasheet.py check .agents/skills/part-<name>`** proves each quote against the pinned PDF and
-   lists the facts read from figures, for you to confirm, and the open questions, which go to the tracker.
+2. **`./scripts/dev/datasheet.py check .agents/skills/part-<name>`** proves each quote against the pinned PDF
+   and lists the facts read from figures, for you to confirm, and the open questions, which go to the tracker.
    The `Part skills` pull request check runs it on every part skill whose PDFs are committed.
 3. **The Change flow** for the driver itself: the issue names the part skill, and the agent reads it before
    writing code. A fact the driver needs that the part skill lacks goes into the part skill first, cited the
@@ -143,15 +143,15 @@ reports both side by side. Run it on any branch or pull request when the work is
 ### Working with a Board
 
 To check a board against the build, read its core dump, watch its serial log or erase its flash, run
-`scripts/board.py` (`info`, `coredump`, `monitor`, `erase`). It finds the board and the build on its own, and
-`info` exits 1 when the board does not match the build, so run it before flashing. A command that waits for
-input, such as `erase` without `--yes`, gets no answer from an agent and stops. The table of commands:
+`scripts/dev/board.py` (`info`, `coredump`, `monitor`, `erase`). It finds the board and the build on its own,
+and `info` exits 1 when the board does not match the build, so run it before flashing. A command that waits
+for input, such as `erase` without `--yes`, gets no answer from an agent and stops. The table of commands:
 `docs/board_tools.md`.
 
 ### Finding Symbols
 
 For where a function or type is defined, who calls it and what type something has, agents run
-`scripts/code_nav.py` (`symbol`, `def`, `refs`, `callers`, `type`, `check`) rather than chains of grep. It
+`scripts/dev/code_nav.py` (`symbol`, `def`, `refs`, `callers`, `type`, `check`) rather than chains of grep. It
 asks clangd in the dev image, with the firmware build's compile list, so it tells a declaration from a call
 and skips code an `#ifdef` switches off. It runs from the host, in a worktree too, and makes the compile list
 on its first run. `AGENTS.md`, "Code Navigation", says when grep is still the tool.

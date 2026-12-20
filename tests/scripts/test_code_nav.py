@@ -1,4 +1,5 @@
-"""Tests for scripts/code_nav.py: where clangd runs, with which arguments, and when the compile list is made.
+"""Tests for scripts/dev/code_nav.py: where clangd runs, with which arguments, and when the compile list is
+made.
 
 Nothing here starts a container. Docker is replaced by a recorder that answers like the dev image would;
 git is the real one, in throwaway repositories. The lookups themselves need clangd and are shown on a real
@@ -21,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import code_nav  # noqa: E402
 
@@ -377,7 +378,7 @@ class CompileListTest(unittest.TestCase):
 
 
 class ImageTest(unittest.TestCase):
-    """The dev image, found through scripts/dev_image.py: a lookup never pulls it, setup does."""
+    """The dev image, found through scripts/dev/dev_image.py: a lookup never pulls it, setup does."""
 
     TEMPLATE_IMAGE = "ghcr.io/loptech-hq/esp32-project-template-dev"
 

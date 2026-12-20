@@ -27,7 +27,7 @@ returns the image of this checkout from this machine, or from the registry after
 `ImageError` with the reason when there is none. Each of them words its own message around it.
 
 `find_or_pull(root, engine="podman")` does the same through Podman, for a host that has rootless Podman and
-no docker command (scripts/code_nav.py uses it there). The engine is "docker" unless the caller says
+no docker command (scripts/dev/code_nav.py uses it there). The engine is "docker" unless the caller says
 otherwise, so the board tools and the signing key script, which run `docker` afterwards, never take a
 Podman they cannot run with. Podman is asked `podman image exists` and `podman pull`. The registry is not
 asked through it: `podman manifest inspect` of an image in a registry reads only a manifest list, and the
@@ -56,7 +56,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 REGISTRY = "ghcr.io"
 FOLDER = ".devcontainer"
@@ -311,7 +311,7 @@ def cmd_ref(root):
             f"Either it is not published yet, because a file the image is built from changed "
             f"({FOLDER}/, all but devcontainer.json). On a machine with Docker, at this commit: "
             f"docker login {REGISTRY}, then\n"
-            "  ./scripts/dev_image.py publish\n"
+            "  ./scripts/dev/dev_image.py publish\n"
             "Or it is published but private, and this repository may not read it. Make the "
             "package public, or give the repository access in the package's settings on GitHub "
             '("Manage Actions access").'

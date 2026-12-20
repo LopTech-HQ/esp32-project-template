@@ -3,7 +3,7 @@
 # with clang-format and .clang-format, Python with ruff format and ruff.toml.
 #
 # Usage:
-#   ./scripts/check_format.sh [--fix]
+#   ./scripts/checks/check_format.sh [--fix]
 #
 #   --fix   Rewrite the files in place instead of reporting them.
 #
@@ -24,7 +24,7 @@
 set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
 RUFF="${RUFF:-ruff}"
 FIX=false
@@ -94,7 +94,7 @@ if [[ "${FAILED}" -ne 0 ]]; then
     if [[ "${FIX}" == true ]]; then
         exit 1
     fi
-    echo "Format check FAILED. Rewrite the files with: ./scripts/check_format.sh --fix" >&2
+    echo "Format check FAILED. Rewrite the files with: ./scripts/checks/check_format.sh --fix" >&2
     exit 1
 fi
 

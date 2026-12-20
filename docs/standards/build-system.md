@@ -166,8 +166,8 @@ share one:
 |---|---|---|
 | Dev | `build/` | `idf.py build` |
 | Test | `build_test/` | `idf.py -B build_test -D TEST=ON build` |
-| Release | `build_release/` | `./scripts/build_release.sh --type release` |
-| Dev package (ZIP) | `build_dev/` | `./scripts/build_release.sh --type dev` |
+| Release | `build_release/` | `./scripts/release/build_release.sh --type release` |
+| Dev package (ZIP) | `build_dev/` | `./scripts/release/build_release.sh --type dev` |
 | E2E suite image | `build_e2e/<board>/<suite>/<image>/` | `./tests/e2e/run_e2e.sh <suite> [--qemu]` |
 
 A board other than the default appends `_<board>`: `idf.py -B build_<board> -D BOARD=<board> build`. The
@@ -186,10 +186,10 @@ with `-D PROJECT_RELEASE_BUILD=ON` and the version (`--board <name>` for another
 
 ```bash
 # Dev: version comes from version.txt as <version>-dev+<git sha> (top-level CMakeLists.txt)
-./scripts/build_release.sh --type dev
+./scripts/release/build_release.sh --type dev
 
-# Release: only after scripts/check_release_version.py passes
-./scripts/build_release.sh --type release
+# Release: only after scripts/release/check_release_version.py passes
+./scripts/release/build_release.sh --type release
 ```
 
 Never pass `-D PROJECT_VER` to a plain `idf.py build`: CMake caches it in `build/`, and every later build
@@ -227,9 +227,9 @@ holds any `fault_injection::` symbol, whatever the configuration says.
 
 ESP-IDF loads the overlay files first and then lets an existing `sdkconfig` override them. A value changed
 with menuconfig, by hand or by an IDE therefore stays in `<build dir>/sdkconfig`, and so does an old value
-after an overlay file changes. To catch that, CMake runs `scripts/check_sdkconfig.py` on every configure. It
-regenerates a clean configuration from the same chain with ESP-IDF's own generator, in a temp folder, and
-compares:
+after an overlay file changes. To catch that, CMake runs `scripts/checks/check_sdkconfig.py` on every
+configure. It regenerates a clean configuration from the same chain with ESP-IDF's own generator, in a temp
+folder, and compares:
 
 - **Drift**: a key whose value in `<build dir>/sdkconfig` differs from the clean configuration, with the value
   found and the value the chain gives.
@@ -268,8 +268,8 @@ from someone's menuconfig session must never reach a signed image. `build_releas
 an empty folder, so a release only drifts when something edits the configuration during the build. There is
 no committed snapshot of the generated `sdkconfig`: every ESP-IDF update would turn it into a noisy diff.
 
-`scripts/check_variants.sh` configures dev, test and release one after another, then each alone in a fresh
-folder, and fails unless each variant comes out the same both ways (it runs with `CI=1`, so any drift or
+`scripts/checks/check_variants.sh` configures dev, test and release one after another, then each alone in a
+fresh folder, and fails unless each variant comes out the same both ways (it runs with `CI=1`, so any drift or
 UNRESOLVED key also fails it).
 
 ---

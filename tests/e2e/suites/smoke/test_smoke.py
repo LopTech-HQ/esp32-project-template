@@ -12,7 +12,7 @@ import pytest
 
 from e2e_helpers import expect_in_order, read_coredump
 
-BOARD_TOOLS = Path(__file__).resolve().parents[4] / "scripts" / "board.py"
+BOARD_TOOLS = Path(__file__).resolve().parents[4] / "scripts" / "dev" / "board.py"
 
 pytestmark = pytest.mark.qemu
 

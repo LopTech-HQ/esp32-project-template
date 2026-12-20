@@ -2,11 +2,11 @@
 """Remove the template's example code from a project made from this template.
 
 Usage:
-    ./scripts/strip_template_examples.py              # strip, and stage the result in git
-    ./scripts/strip_template_examples.py --dry-run    # list what would change; change nothing
-    ./scripts/strip_template_examples.py --repo DIR   # strip another checkout
+    ./scripts/setup/strip_template_examples.py              # strip, and stage the result in git
+    ./scripts/setup/strip_template_examples.py --dry-run    # list what would change; change nothing
+    ./scripts/setup/strip_template_examples.py --repo DIR   # strip another checkout
 
-What is an example is written down in scripts/template_examples.txt (the manifest):
+What is an example is written down in scripts/setup/template_examples.txt (the manifest):
 
 - [remove] lists whole files and folders (a folder ends with /). They are deleted.
 - Lines inside a shared file are marked in that file's own comment style. A block from
@@ -32,7 +32,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MANIFEST = "scripts/template_examples.txt"
+MANIFEST = "scripts/setup/template_examples.txt"
 SECTIONS = ("remove", "names")
 
 # A line that starts like a marker must be a whole, valid marker line.
@@ -263,7 +263,7 @@ def main(argv=None):
     parser.add_argument(
         "--repo",
         type=Path,
-        default=Path(__file__).resolve().parent.parent,
+        default=Path(__file__).resolve().parents[2],
         help="the checkout to strip (default: the one this script is in)",
     )
     args = parser.parse_args(argv)

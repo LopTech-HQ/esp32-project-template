@@ -1,4 +1,4 @@
-"""Tests for scripts/board.py: the parts that need no board.
+"""Tests for scripts/dev/board.py: the parts that need no board.
 
 The port and build folder choice, the sdkconfig comparison, the run-mode choice (here, --device, the RFC 2217
 bridge), the image choice, the docker command, the core dump file reading and the monitor log. Nothing here
@@ -23,7 +23,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import board  # noqa: E402
 import dev_image  # noqa: E402
@@ -301,7 +301,7 @@ class DockerCommandTest(unittest.TestCase):
         self.assertEqual(command[command.index("-w") + 1], "/workspace/project")
         self.assertIn(f"{board.DIRECT_ENV}=1", command)
         self.assertEqual(
-            command[-6:], ["image:tag", "python3", "scripts/board.py", "info", "--build-dir", "build"]
+            command[-6:], ["image:tag", "python3", "scripts/dev/board.py", "info", "--build-dir", "build"]
         )
 
     def test_linux_passes_the_port_and_its_group_and_runs_as_the_user(self):
@@ -375,7 +375,7 @@ class DockerCommandTest(unittest.TestCase):
             self.assertEqual(board.run_in_image(args, "device"), 0)
         command = run.call_args.args[0]
         self.assertEqual(
-            command[command.index("scripts/board.py") + 1 :], ["erase", "--yes", "--port", "/dev/ttyACM0"]
+            command[command.index("scripts/dev/board.py") + 1 :], ["erase", "--yes", "--port", "/dev/ttyACM0"]
         )
 
 

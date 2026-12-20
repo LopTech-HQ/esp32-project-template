@@ -11,8 +11,8 @@
 namespace fault_injection
 {
 
-// Kept out of line, so the release check (scripts/build_release.sh) finds the fault_injection namespace in an
-// ELF that has this fault.
+// Kept out of line, so the release check (scripts/release/build_release.sh) finds the fault_injection
+// namespace in an ELF that has this fault.
 __attribute__((noinline)) esp_err_t failNvsSet(const char *key)
 {
     static constexpr std::string_view TAG = "FaultInjection";

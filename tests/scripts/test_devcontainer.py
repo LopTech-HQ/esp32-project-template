@@ -1,7 +1,7 @@
 """Tests for .devcontainer/devcontainer.json: the editor settings the dev container gives VS Code.
 
-The file is read the way scripts/code_nav.py reads it, as JSON with comments. No editor runs here: a person
-opening the dev container sees the settings work, these tests keep them set.
+The file is read the way scripts/dev/code_nav.py reads it, as JSON with comments. No editor runs here: a
+person opening the dev container sees the settings work, these tests keep them set.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import code_nav  # noqa: E402
 
@@ -27,7 +27,7 @@ def read_devcontainer():
 
 
 class PythonFormatOnSaveTest(unittest.TestCase):
-    """Saving a Python file in the dev container formats it as ./scripts/check_format.sh --fix does."""
+    """Saving a Python file in the dev container formats it as ./scripts/checks/check_format.sh --fix does."""
 
     def setUp(self):
         self.vscode = read_devcontainer()["customizations"]["vscode"]

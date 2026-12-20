@@ -2,21 +2,22 @@
 """Check every part skill whose datasheet PDF is committed: the Part skills PR check.
 
 A part skill (.agents/skills/part-<name>/, made with the datasheet-to-part-skill skill) states facts from a
-part's datasheet, and ./scripts/datasheet.py check proves them against the PDFs the skill pins. This script
-runs that check on each part skill, so a pull request that breaks a fact, or the pin it rests on, fails.
+part's datasheet, and ./scripts/dev/datasheet.py check proves them against the PDFs the skill pins. This
+script runs that check on each part skill, so a pull request that breaks a fact, or the pin it rests on,
+fails.
 
 A private repo commits the PDFs under the part skill's source/, and its part skills are checked here. A public
 repo does not, and CI downloads nothing (vendor links move and rate-limit, which would make the check
 flaky): a part skill with a pinned PDF that is not committed is listed as not checked, and does not fail the
-run. Check it where the PDF is, with ./scripts/datasheet.py check <folder> --pdf <source>=<file>
+run. Check it where the PDF is, with ./scripts/dev/datasheet.py check <folder> --pdf <source>=<file>
 (docs/standards/definition-of-done.md). A template or project with no part skill passes with nothing to check.
 
-    ./scripts/check_part_skills.py [--skills <folder>]
+    ./scripts/checks/check_part_skills.py [--skills <folder>]
 
 --skills is the folder that holds the skills, .agents/skills of this repository by default. Every folder in
 it named part-* is a part skill. Its facts file, references/facts.json, names the PDF of each source, relative
 to the part skill's folder. A part skill is checked when all of them are there. Everything else, a facts file
-that is missing or not JSON included, is for ./scripts/datasheet.py to report, and fails the run.
+that is missing or not JSON included, is for ./scripts/dev/datasheet.py to report, and fails the run.
 
 pdftotext, from poppler-utils, reads the PDFs, so the script runs in the dev image, which has it.
 
@@ -31,8 +32,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DATASHEET = ROOT / "scripts" / "datasheet.py"
+ROOT = Path(__file__).resolve().parents[2]
+DATASHEET = ROOT / "scripts" / "dev" / "datasheet.py"
 DEFAULT_SKILLS = ROOT / ".agents" / "skills"
 FACTS_FILE = "references/facts.json"
 
@@ -114,7 +115,7 @@ def main(argv=None):
         sys.stdout.write(indented(output))
     if not_checked:
         print(
-            "A part skill not checked here is checked where its PDF is: ./scripts/datasheet.py check "
+            "A part skill not checked here is checked where its PDF is: ./scripts/dev/datasheet.py check "
             "<folder> --pdf <source>=<file>."
         )
     if failed:

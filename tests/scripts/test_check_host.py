@@ -1,4 +1,4 @@
-"""Tests for scripts/check_host.py: the host check of a new project.
+"""Tests for scripts/setup/check_host.py: the host check of a new project.
 
 Each test fakes the machine the check looks at: the operating system (platform.system and platform.release),
 a PATH that holds only fake tools, and the answer each fake tool gives. A fake tool is a small shell script
@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "setup"))
 
 import check_host  # noqa: E402
 

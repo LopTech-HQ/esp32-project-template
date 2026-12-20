@@ -1,4 +1,4 @@
-"""Tests for scripts/qemu_efuse.py (emulated eFuses in QEMU).
+"""Tests for scripts/dev/qemu_efuse.py (emulated eFuses in QEMU).
 
 Three groups. The port guard, the eFuse file decoder and the argument handling need nothing but Python. The
 tests that read ESP-IDF's own QEMU description are skipped without an ESP-IDF Python environment, and the
@@ -22,14 +22,14 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import qemu_efuse  # noqa: E402
 
 # Tracked files that may name espefuse: the QEMU tool, the release boot check built on it, and their tests.
 ESPEFUSE_ALLOWED = {
-    "scripts/qemu_efuse.py",
-    "scripts/check_release_boot_qemu.py",
+    "scripts/dev/qemu_efuse.py",
+    "scripts/checks/check_release_boot_qemu.py",
     "tests/scripts/test_qemu_efuse.py",
     "tests/scripts/test_check_release_boot_qemu.py",
 }

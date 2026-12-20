@@ -2,8 +2,8 @@
 """Release check: refuse a release unless version.txt, CHANGELOG.md and the git tag on HEAD agree.
 
 Usage:
-    python3 scripts/check_release_version.py              # check the repository this script lives in
-    python3 scripts/check_release_version.py --repo DIR   # check another checkout
+    python3 scripts/release/check_release_version.py              # check the repository this script lives in
+    python3 scripts/release/check_release_version.py --repo DIR   # check another checkout
 
 Checks (see docs/release_process.md, "Versions and changelog"):
   1. No tracked file has uncommitted changes, so the build is the tagged commit. version.txt and CHANGELOG.md
@@ -199,7 +199,7 @@ def main(argv=None):
         description="Check that version.txt, CHANGELOG.md and the git tag agree."
     )
     parser.add_argument(
-        "--repo", type=Path, default=Path(__file__).resolve().parent.parent, help="Repository root to check"
+        "--repo", type=Path, default=Path(__file__).resolve().parents[2], help="Repository root to check"
     )
     args = parser.parse_args(argv)
 

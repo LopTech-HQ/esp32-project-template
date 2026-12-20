@@ -1,4 +1,4 @@
-"""Tests for scripts/check_skill_frontmatter.py (every shared skill's SKILL.md frontmatter parses).
+"""Tests for scripts/checks/check_skill_frontmatter.py (every shared skill's SKILL.md frontmatter parses).
 
 Each test builds a small tree with a copy of the check and the given files, runs the check there the way CI
 does, and reads its exit code and report.
@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_skill_frontmatter.py"
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_skill_frontmatter.py"
 
 NEEDS_YAML = unittest.skipIf(
     importlib.util.find_spec("yaml") is None and "IDF_PATH" not in os.environ,
@@ -54,10 +54,10 @@ class CheckSkillFrontmatterTests(unittest.TestCase):
                 path.write_bytes(content)
             else:
                 path.write_text(content, encoding="utf-8")
-        (root / "scripts").mkdir(exist_ok=True)
-        shutil.copy(SCRIPT, root / "scripts" / SCRIPT.name)
+        (root / "scripts" / "checks").mkdir(parents=True, exist_ok=True)
+        shutil.copy(SCRIPT, root / "scripts" / "checks" / SCRIPT.name)
         return subprocess.run(
-            [sys.executable, str(root / "scripts" / SCRIPT.name)],
+            [sys.executable, str(root / "scripts" / "checks" / SCRIPT.name)],
             cwd=root,
             capture_output=True,
             text=True,

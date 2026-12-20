@@ -28,14 +28,14 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 | E2E suites pass in QEMU                                   | `./tests/e2e/run_e2e.sh all --qemu`                             | A suite, or code it runs, changed |
 | Board run: the on-target and e2e tiers pass on a board    | `./tests/esp32/run_tests.sh`, then `./tests/e2e/run_e2e.sh all` | The change reaches the device     |
 | `docs/requirements.md` is updated                         | `git diff <base> -- docs/requirements.md`                       | Behaviour changed                 |
-| Format check passes (C, C++ and Python)                   | `./scripts/check_format.sh`                                     | Always                            |
-| Lint passes                                               | `./scripts/lint.sh`                                             | Always                            |
-| No key or token in the new commits (gitleaks 8.30.1)      | `./scripts/check_secrets.sh <base>`                             | Always                            |
-| Agent doc check passes                                    | `./scripts/check_agent_docs.py`                                 | Always                            |
-| Skill link check passes                                   | `./scripts/check_skill_links.py`                                | Always                            |
-| Interface include check passes                            | `./scripts/check_interface_includes.py`                         | Always                            |
-| Skill frontmatter check passes                            | `./scripts/check_skill_frontmatter.py`                          | Always                            |
-| Part skill check passes                                   | `./scripts/datasheet.py check .agents/skills/part-<name>`       | A part skill changed              |
+| Format check passes (C, C++ and Python)                   | `./scripts/checks/check_format.sh`                                     | Always                            |
+| Lint passes                                               | `./scripts/checks/lint.sh`                                             | Always                            |
+| No key or token in the new commits (gitleaks 8.30.1)      | `./scripts/checks/check_secrets.sh <base>`                             | Always                            |
+| Agent doc check passes                                    | `./scripts/checks/check_agent_docs.py`                                 | Always                            |
+| Skill link check passes                                   | `./scripts/checks/check_skill_links.py`                                | Always                            |
+| Interface include check passes                            | `./scripts/checks/check_interface_includes.py`                         | Always                            |
+| Skill frontmatter check passes                            | `./scripts/checks/check_skill_frontmatter.py`                          | Always                            |
+| Part skill check passes                                   | `./scripts/dev/datasheet.py check .agents/skills/part-<name>`       | A part skill changed              |
 | Every pull request check passes                           | `gh pr checks <number>`                                         | Always, once the PR is open       |
 | The PR description lists every command run and its result | `gh pr view <number>`                                           | Always, once the PR is open       |
 
@@ -47,15 +47,15 @@ container cannot open a git worktree, because it cannot see the main checkout's 
 them in the dev image instead, with that folder mounted at its own path. The same lines work in a plain clone:
 
 ```bash
-eval "$(./scripts/dev_image.py ref)"    # image= and tag= of the image published for this checkout
+eval "$(./scripts/dev/dev_image.py ref)"    # image= and tag= of the image published for this checkout
 git_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspace/project \
     --user "$(id -u):$(id -g)" -e HOME=/tmp "$image:$tag" ./tests/host/run_tests.sh
 ```
 
-The part skill check, `./scripts/datasheet.py`, reads PDFs with pdftotext, from the poppler-utils package that
-the dev image installs, so it runs in the dev image, the same way. On a host without pdftotext, the script
-tests that read a PDF skip; CI runs them in the dev image.
+The part skill check, `./scripts/dev/datasheet.py`, reads PDFs with pdftotext, from the poppler-utils package
+that the dev image installs, so it runs in the dev image, the same way. On a host without pdftotext, the
+script tests that read a PDF skip; CI runs them in the dev image.
 
 ### The Steps in Detail
 
@@ -63,7 +63,7 @@ tests that read a PDF skip; CI runs them in the dev image.
   `all --qemu` runs every suite marked `qemu` and skips the board-only ones, which run in the board run. To
   run one suite: `./tests/e2e/run_e2e.sh <suite> --qemu`.
 - **Board run.** A change reaches the device when it touches anything built into the firmware or a test
-  image, or anything that flashes or talks to a board (`scripts/board.py`, the test runners). A change to
+  image, or anything that flashes or talks to a board (`scripts/dev/board.py`, the test runners). A change to
   docs, CI or host-only scripts needs no board run. The runners pick the board as `testing-strategy.md`
   says: `--port`, else `ESPPORT`, else the only board connected. With no board attached, the board run is a
   leftover (below): the task is done when the rest of the checklist is, and the board run is tracked as its
@@ -74,12 +74,12 @@ tests that read a PDF skip; CI runs them in the dev image.
   to HEAD, and the commit hook runs it on the staged changes. The dev image has it, so run it there as the
   other commands (above), or on a host that has it (README, "Host Tools"). A finding names the file, the line
   and the commit, never the secret. A key that reached a pushed commit is public: revoke it, then remove it.
-- **Part skill check.** `./scripts/datasheet.py check` proves a part skill's facts against its pinned PDFs
+- **Part skill check.** `./scripts/dev/datasheet.py check` proves a part skill's facts against its pinned PDFs
   (`.agents/skills/datasheet-to-part-skill/SKILL.md`). The `Part skills` pull request check
-  (`./scripts/check_part_skills.py`) runs it on every part skill whose PDFs are committed under its `source/`,
-  as a private repo does. CI downloads nothing, so a part skill whose PDF is not committed, in a public repo,
-  is listed in that job's output as not checked and passes it: its proof is the local run, with `--pdf
-  <source>=<file>` for each PDF. The job passes when there is no part skill.
+  (`./scripts/checks/check_part_skills.py`) runs it on every part skill whose PDFs are committed under its
+  `source/`, as a private repo does. CI downloads nothing, so a part skill whose PDF is not committed, in a
+  public repo, is listed in that job's output as not checked and passes it: its proof is the local run, with
+  `--pdf <source>=<file>` for each PDF. The job passes when there is no part skill.
 - **Pull request checks.** Every job in `.github/workflows/pr_checks.yml` (`CONTRIBUTING.md`, "Pull Request
   Checks"). Those the table does not name, such as the build variants and the release boot in QEMU, also run
   before the PR when the change touches what they check: sdkconfig files, board files, the release scripts.

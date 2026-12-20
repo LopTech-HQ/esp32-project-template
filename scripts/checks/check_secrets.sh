@@ -2,8 +2,8 @@
 # Scan changes for keys, tokens and certificates with gitleaks, before they reach the repo.
 #
 # Usage:
-#   ./scripts/check_secrets.sh --staged    # the staged changes: what the next commit adds
-#   ./scripts/check_secrets.sh <base>      # the commits from <base> to HEAD: what a pull request adds
+#   ./scripts/checks/check_secrets.sh --staged    # the staged changes: what the next commit adds
+#   ./scripts/checks/check_secrets.sh <base>      # the commits from <base> to HEAD: what a pull request adds
 #
 # A base of forty zeros, GitHub's for a push that creates the branch, scans every commit of HEAD.
 # gitleaks: GITLEAKS names it, else gitleaks on PATH. CI pins 8.30.1 (README.md, "Host Tools", "gitleaks").

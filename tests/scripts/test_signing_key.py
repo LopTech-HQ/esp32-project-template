@@ -1,5 +1,5 @@
-"""Tests for scripts/signing_key.py: the checks before a key is made, the key made in the dev image, and the
-secret sent to GitHub on stdin, with no key material in any output.
+"""Tests for scripts/release/signing_key.py: the checks before a key is made, the key made in the dev image,
+and the secret sent to GitHub on stdin, with no key material in any output.
 
 The script runs as its own process, from a copy in a throwaway git repository. PATH holds only fake gh and
 docker commands and the real git, so the real gh and docker cannot be reached: no test talks to GitHub or
@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import dev_image  # noqa: E402
 
@@ -122,8 +122,8 @@ class SigningKeyTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.repo = self.tmp / "project"
-        (self.repo / "scripts").mkdir(parents=True)
-        for script in ("signing_key.py", "dev_image.py"):
+        for script in ("release/signing_key.py", "dev/dev_image.py"):
+            (self.repo / "scripts" / script).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO_ROOT / "scripts" / script, self.repo / "scripts" / script)
         (self.repo / ".devcontainer").mkdir()
         (self.repo / ".devcontainer" / "Dockerfile").write_text("FROM ubuntu:24.04\n", encoding="utf-8")
@@ -172,7 +172,7 @@ class SigningKeyTest(unittest.TestCase):
             "FAKE_CALLS": str(self.calls_file),
         }
         result = subprocess.run(
-            [sys.executable, str(self.repo / "scripts" / "signing_key.py"), *args],
+            [sys.executable, str(self.repo / "scripts" / "release" / "signing_key.py"), *args],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -218,7 +218,7 @@ class ChecksBeforeTheKeyTest(SigningKeyTest):
         self.assertEqual(result.returncode, 2)
         self.assert_no_key_made()
         self.assertIn("gh auth login", result.stderr)
-        self.assertIn("./scripts/signing_key.py new", result.stderr)
+        self.assertIn("./scripts/release/signing_key.py new", result.stderr)
 
     def test_without_gh_it_refuses_before_making_a_key(self):
         (self.bin / "gh").unlink()
@@ -352,7 +352,7 @@ class NewKeyTest(SigningKeyTest):
         result = self.run_script("new")
         self.assertEqual(result.returncode, 2)
         self.assert_no_key_made()
-        self.assertIn("./scripts/dev_image.py publish", result.stderr)
+        self.assertIn("./scripts/dev/dev_image.py publish", result.stderr)
 
     def test_a_failed_pull_of_the_dev_image_means_no_key_is_made(self):
         self.state["docker"].update(local=False, published=True, pull_fails=True)
@@ -390,7 +390,7 @@ class FailureTest(SigningKeyTest):
         self.assertEqual(result.returncode, 1)
         self.assertEqual((self.repo / KEY_FILE).read_text(encoding="utf-8"), FAKE_KEY)
         self.assertIn("failed to set secret", result.stderr)
-        self.assertIn("./scripts/signing_key.py new", result.stderr)
+        self.assertIn("./scripts/release/signing_key.py new", result.stderr)
         self.assertIn("Signing Key Management", result.stderr)
 
     def test_a_failed_key_generation_leaves_no_key_and_prints_none_of_it(self):

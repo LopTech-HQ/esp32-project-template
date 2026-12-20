@@ -24,8 +24,8 @@ It parses with PyYAML, which ESP-IDF's Python environment always has (esptool ne
 the dev container, or the dev image from the host (docs/standards/definition-of-done.md, "Where the Commands
 Run"). A system Python may lack PyYAML, or have another version.
 
-Usage: ./scripts/check_skill_frontmatter.py. Exit code: 0 when every frontmatter is right, 1 otherwise, 2 when
-PyYAML cannot be imported.
+Usage: ./scripts/checks/check_skill_frontmatter.py. Exit code: 0 when every frontmatter is right, 1 otherwise,
+2 when PyYAML cannot be imported.
 """
 
 import sys
@@ -41,7 +41,7 @@ except ImportError:
     )
     sys.exit(2)
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 SKILLS = ".agents/skills"
 SKILL_FILE = "SKILL.md"

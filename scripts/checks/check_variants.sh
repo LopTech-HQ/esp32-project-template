@@ -9,7 +9,7 @@
 # does after a failed configure), configures again without its switches instead of failing.
 #
 # Usage:
-#   ./scripts/check_variants.sh [--board <name>] [--keep]
+#   ./scripts/checks/check_variants.sh [--board <name>] [--keep]
 #
 #   --board <name>  Board file boards/<name>.defaults. Default: boards/default.txt.
 #   --keep          Keep the temp folder with the six build folders and their logs.
@@ -21,7 +21,7 @@
 set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 BOARD=""
 KEEP=false

@@ -25,7 +25,7 @@ ON_TARGET_TEST_TIMEOUT=300 ./tests/esp32/run_tests.sh   # seconds to the Unity s
 
 Without `--port` or `ESPPORT`, the runner uses the only ESP device connected. With several, it asks in a
 terminal and fails elsewhere. On a panic it prints the decoded backtrace. Decode any saved serial log with
-`./scripts/decode_backtrace.py <elf> <log>`.
+`./scripts/dev/decode_backtrace.py <elf> <log>`.
 
 ## Tier 3: E2E Tests (`tests/e2e/`)
 

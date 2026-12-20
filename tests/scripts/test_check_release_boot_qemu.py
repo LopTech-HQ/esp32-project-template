@@ -1,4 +1,4 @@
-"""Tests for scripts/check_release_boot_qemu.py: the parts that need no build and no QEMU.
+"""Tests for scripts/checks/check_release_boot_qemu.py: the parts that need no build and no QEMU.
 
 The check itself (build a release image, boot it in QEMU, compare the eFuses) runs as its own PR check,
 "Release boot in QEMU". Here: the eFuse comparison, the project copy that must never carry a key, the flash
@@ -19,7 +19,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "checks"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import check_release_boot_qemu as check  # noqa: E402
 import qemu_efuse  # noqa: E402
@@ -220,12 +221,12 @@ class CopyProjectTest(unittest.TestCase):
             "build",
             "build_release",
             "release",
-            "scripts",
+            "scripts/release",
             "components/app_core/keystore",
         ):
             (source / name).mkdir(parents=True)
         # Further down, the same names are project code and are copied.
-        (source / "scripts" / "build_release.sh").write_text("#!/bin/bash")
+        (source / "scripts" / "release" / "build_release.sh").write_text("#!/bin/bash")
         (source / "components" / "app_core" / "keystore" / "keystore.cpp").write_text("int y;")
         (source / "keys" / "secure_boot_signing_key.pem").write_text("the real key")
         (source / "keys_old" / "old.pem").write_text("an old key")
@@ -249,7 +250,8 @@ class CopyProjectTest(unittest.TestCase):
                 "main",
                 "main/main.cpp",
                 "scripts",
-                "scripts/build_release.sh",
+                "scripts/release",
+                "scripts/release/build_release.sh",
                 "sdkconfig.release",
             ],
         )

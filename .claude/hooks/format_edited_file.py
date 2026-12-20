@@ -5,7 +5,7 @@ Registered in .claude/settings.json for Edit and Write. Reads the hook's JSON fr
 tool_input.file_path, and formats that file in place when it is inside the project: a C or C++ file with
 clang-format and the repo's .clang-format, a Python file with ruff format and the repo's ruff.toml. Silent and
 never blocking: it always exits 0, so a missing tool or a parse error only means the Format check
-(scripts/check_format.sh, CI) catches the file later.
+(scripts/checks/check_format.sh, CI) catches the file later.
 
 clang-format: CLANG_FORMAT if set, else clang-format on PATH. CI pins 18.1.3.
 ruff: RUFF if set, else ruff on PATH. CI pins 0.17.6.

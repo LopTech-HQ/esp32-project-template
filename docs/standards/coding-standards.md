@@ -69,14 +69,31 @@ Rules:
 - Includes name the module folder: `#include "foo/foo_if.hpp"`, `#include "common/queue.hpp"`
 - **Include another module's interface, never its concrete header.** Everything in `components/app_core` is on
   one include path, so the build cannot stop `#include "foo/foo.hpp"` where `foo/foo_if.hpp` is meant;
-  `./scripts/check_interface_includes.py` does, and the `Interface includes` PR check runs it. A file may
-  include:
+  `./scripts/checks/check_interface_includes.py` does, and the `Interface includes` PR check runs it. A file
+  may include:
   - any `<module>/*_if.hpp`, and anything in `common/`;
   - any header of its own module: the files in its folder, and its host or on-target test, named
     `<module>_tests.cpp`;
   - any header of a module with no interface, a free-function API such as `logger/logger.hpp`;
   - anything, when it is `main/main.cpp`, the composition root.
 - Header and source file names mirror each other exactly
+
+### Scripts
+
+The host scripts sit in `scripts/`, one folder per kind of job:
+
+| Folder             | Holds                                                                         |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `scripts/checks/`  | what the PR checks and the commit hook run: `check_*`, lint, format, secrets  |
+| `scripts/release/` | the release build and its ZIP, the version check, the Secure Boot signing key |
+| `scripts/dev/`     | tools for the work: board, code navigation, backtraces, datasheets, the image |
+| `scripts/setup/`   | setting up a new project: the host check, the identity, the template strip    |
+
+`scripts/run_all_tests.sh` stays at the top, since it runs every test tier. A new script goes in the folder of
+its job. A script finds the repository root two folders up (`Path(__file__).resolve().parents[2]`), and
+imports a script from another folder by putting that folder on `sys.path`, as
+`scripts/setup/project_identity.py` does for `scripts/release/check_release_version.py`. The tests of all the
+scripts stay together in `tests/scripts/`.
 
 ---
 
@@ -102,11 +119,11 @@ The guard name reflects the full path from the repo root, with `/` replaced by `
 `.clang-format` decides the layout and include order of C and C++, and `ruff.toml` the layout of Python
 (`ruff format` with its default settings and a line length of 110); nobody formats by hand. A Claude Code
 hook formats each C, C++ and Python file an agent edits, and the pre-commit hook and the `Format` PR check
-refuse unformatted files. To format everything: `./scripts/check_format.sh --fix`.
+refuse unformatted files. To format everything: `./scripts/checks/check_format.sh --fix`.
 
 The formatter does not wrap a string or a comment that is too long. A Python line over 110 characters that it
-leaves is still refused: the `Lint` check (`./scripts/lint.sh`, rule `E501`) fails it. Shorten such a line by
-hand.
+leaves is still refused: the `Lint` check (`./scripts/checks/lint.sh`, rule `E501`) fails it. Shorten such a
+line by hand.
 
 ### No Emojis
 

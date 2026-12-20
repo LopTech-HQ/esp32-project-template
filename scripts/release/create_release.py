@@ -21,10 +21,10 @@ Every ZIP this script writes is checked (check_zip below), and the script fails 
 problem. --check runs the same check on a ZIP made earlier.
 
 Usage:
-  ./scripts/create_release.py --build-dir <folder> [--output-dir <folder>] [--name <name>]
-  ./scripts/create_release.py --check <zip>
+  ./scripts/release/create_release.py --build-dir <folder> [--output-dir <folder>] [--name <name>]
+  ./scripts/release/create_release.py --check <zip>
 
-  --build-dir <folder>   the ESP-IDF build folder (scripts/build_release.sh passes it)
+  --build-dir <folder>   the ESP-IDF build folder (scripts/release/build_release.sh passes it)
   --output-dir <folder>  where the ZIP goes. Default: release/ in the project
   --name <name>          the part of the ZIP name after the project name. Default: the build's version
 
@@ -48,7 +48,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 FLASH_ARGS = "flash_args"
 FLASHER_ARGS = "flasher_args.json"
