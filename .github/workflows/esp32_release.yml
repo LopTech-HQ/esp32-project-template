@@ -112,6 +112,14 @@ jobs:
                   echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
                   ./scripts/dev/dev_image.py ref >> "$GITHUB_OUTPUT"
 
+            # The image's download, in a step of its own: a failed one fails here, under a name that says so,
+            # and never reads as a failed boot, test or build step (#140). No retry, so a flaky download shows
+            # rather than hides. The steps below then find the image on the runner and download nothing.
+            - name: Download the dev image
+              env:
+                  IMAGE: ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
+              run: docker pull "$IMAGE"
+
             # CI Step 3: Release boot in QEMU — (release builds only) Builds a release image with a throwaway key,
             # boots it in QEMU and fails when its first boot burns other eFuses than docs/security_hardening.md
             # lists. Runs before the signing key is restored: it never needs the real key.
