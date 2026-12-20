@@ -381,14 +381,32 @@ class SetupHintTest(unittest.TestCase):
         self.assertNotIn("pip install", message)
         self.assertNotIn("-m pip", message)
 
-    def test_a_bridge_without_esptool_points_to_the_esptool_section(self):
+    def bridge_message(self, system):
+        """The error of a bridge on a host where esptool's server cannot be imported."""
         with mock.patch("importlib.util.find_spec", return_value=None):
-            with self.assertRaises(board.SetupError) as raised:
-                board.Bridge("/dev/ttyACM0").__enter__()
-        message = str(raised.exception)
+            with mock.patch("platform.system", return_value=system):
+                with self.assertRaises(board.SetupError) as raised:
+                    board.Bridge("/dev/ttyACM0").__enter__()
+        return str(raised.exception)
+
+    def test_a_bridge_without_esptool_points_to_the_esptool_section(self):
+        for system in ("Darwin", "Windows"):
+            with self.subTest(system=system):
+                message = self.bridge_message(system)
+                self.assertIn(f"The bridge needs esptool for this Python ({sys.executable})", message)
+                self.assertIn("README.md > Host Tools > esptool", message)
+                # sys.executable is in the message, and a path such as a pipx venv has "pip" in it.
+                self.assertNotIn("pip install", message)
+                self.assertNotIn("-m pip", message)
+
+    def test_a_linux_bridge_without_esptool_says_to_leave_out_bridge(self):
+        # Linux needs no esptool: the port goes into the container, and --bridge only tests the macOS and
+        # Windows route there. The esptool section is for macOS and Windows, so the hint does not lead to it.
+        message = self.bridge_message("Linux")
         self.assertIn(f"The bridge needs esptool for this Python ({sys.executable})", message)
-        self.assertIn("README.md > Host Tools > esptool", message)
-        # sys.executable is in the message, and a path such as a pipx venv has "pip" in it.
+        self.assertIn("leave out --bridge", message)
+        self.assertIn("passed into the container", message)
+        self.assertNotIn("README.md > Host Tools > esptool", message)
         self.assertNotIn("pip install", message)
         self.assertNotIn("-m pip", message)
 

@@ -411,8 +411,12 @@ class Bridge:
         import importlib.util
 
         if importlib.util.find_spec("esp_rfc2217_server") is None:
-            raise SetupError(f"The bridge needs esptool for this Python ({sys.executable}). "
-                             "See README.md > Host Tools > esptool")
+            message = f"The bridge needs esptool for this Python ({sys.executable}). "
+            if platform.system() == "Linux":
+                # Linux needs no esptool: the README's esptool section is for macOS and Windows only.
+                raise SetupError(message + "On Linux the port is passed into the container, so leave out "
+                                 "--bridge; it only tests the macOS and Windows route here.")
+            raise SetupError(message + "See README.md > Host Tools > esptool")
         self.tcp_port = free_tcp_port()
         command = [sys.executable, "-c", BRIDGE_SHIM, BRIDGE_HOST, "-p", str(self.tcp_port), self.port]
         # esptool 4 reports on stderr, esptool 5 on stdout: read both as one stream.

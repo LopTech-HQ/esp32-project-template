@@ -21,7 +21,8 @@ them up again. Run it from the repository root. Each command finds the board and
   (`docs/standards/build-system.md`, "Build folders"). The folder must hold a built ELF, or the command stops
   and says so. `erase` needs no build.
 - `--bridge`: serve the port to the container over RFC 2217, as on macOS and Windows, on Linux too. It tests
-  the macOS route on a Linux machine.
+  the macOS route on a Linux machine, and there it needs esptool for the Python that runs `board.py`.
+  Everyday use on Linux needs neither: the port is passed into the container.
 
 ## Where it runs
 
