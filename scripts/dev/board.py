@@ -63,7 +63,6 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "dev"))  # dev_image: the image to run in
 sys.path.insert(0, str(ROOT / "tests" / "esp32"))  # serial_runner: the port rule
 sys.path.insert(0, str(ROOT / "tests" / "e2e"))  # e2e_helpers: the core dump in a flash image
 

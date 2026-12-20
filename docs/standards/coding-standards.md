@@ -91,8 +91,9 @@ The host scripts sit in `scripts/`, one folder per kind of job:
 
 `scripts/run_all_tests.sh` stays at the top, since it runs every test tier. A new script goes in the folder of
 its job. A script finds the repository root two folders up (`Path(__file__).resolve().parents[2]`), and
-imports a script from another folder by putting that folder on `sys.path`, as `scripts/dev/board.py` does for
-`dev_image.py`. Their tests stay together in `tests/scripts/`.
+imports a script from another folder by putting that folder on `sys.path`, as
+`scripts/setup/project_identity.py` does for `scripts/release/check_release_version.py`. The tests of all the
+scripts stay together in `tests/scripts/`.
 
 ---
 

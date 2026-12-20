@@ -57,7 +57,6 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "dev"))  # dev_image: the image to run clangd in
 import dev_image  # noqa: E402
 
 DEVCONTAINER = ".devcontainer/devcontainer.json"

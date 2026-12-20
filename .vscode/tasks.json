@@ -6,7 +6,7 @@
             "type": "shell",
             "command": "${config:idf.pythonBinPath} ${workspaceFolder}/scripts/dev/board.py erase",
             "windows": {
-                "command": "${config:idf.pythonBinPathWin} ${workspaceFolder}\\scripts\\board.py erase",
+                "command": "${config:idf.pythonBinPathWin} ${workspaceFolder}\\scripts\\dev\\board.py erase",
                 "options": {
                     "env": {
                         "PATH": "${env:PATH};${config:idf.customExtraPaths}"
@@ -155,7 +155,7 @@
             "type": "shell",
             "command": "${config:idf.pythonBinPath} ${workspaceFolder}/scripts/dev/board.py monitor",
             "windows": {
-                "command": "${config:idf.pythonBinPathWin} ${workspaceFolder}\\scripts\\board.py monitor",
+                "command": "${config:idf.pythonBinPathWin} ${workspaceFolder}\\scripts\\dev\\board.py monitor",
                 "options": {
                     "env": {
                         "PATH": "${env:PATH};${config:idf.customExtraPaths}"
