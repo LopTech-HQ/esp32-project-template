@@ -21,8 +21,8 @@ refuses a git tree with uncommitted changes or untracked files, checks everythin
 and stages the result for one commit. The manifest, this script and its tests are examples too: the strip
 removes them, so a second run reports that there is nothing to strip.
 
-Exit code: 0 when stripped (or nothing to strip, or a dry run that found no problem), 1 on any problem
-(nothing is changed then), 2 on a usage error. Standard library only.
+Exit code: 0 when stripped (or nothing to strip, or a dry run that found no problem),
+1 on any problem (nothing is changed then), 2 on a usage error. Standard library only.
 """
 
 import argparse

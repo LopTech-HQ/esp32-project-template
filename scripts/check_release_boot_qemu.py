@@ -282,9 +282,8 @@ def build(work, kind):
         if folder.exists():
             shutil.rmtree(folder)
     copy_project(ROOT, project)
-    command = [
-        qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build_dir), "-D", f"BOARD={BOARD}",
-    ]
+    command = [qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build_dir),
+               "-D", f"BOARD={BOARD}"]
     if kind == "release":
         key = project / KEY_FILE
         key.parent.mkdir()

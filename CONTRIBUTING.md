@@ -96,7 +96,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | Check | Runs | Fails when |
 |---|---|---|
 | `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
-| `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding |
+| `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding, a Python line over 110 characters included |
 | `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
 | `Skill links` | `./scripts/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |

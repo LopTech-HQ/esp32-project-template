@@ -423,7 +423,8 @@ class QemuTest(unittest.TestCase):
         self.port = free_tcp_port()
 
     def test_secure_download_mode_check(self):
-        """The whole check: blank eFuses, burn ENABLE_SECURITY_DOWNLOAD, summary refused, security info ok."""
+        """The whole check: blank eFuses, burn ENABLE_SECURITY_DOWNLOAD, summary refused, security info
+        works."""
         lines = []
         qemu_efuse.check_secure_download(self.folder, self.port, out=lines.append)
         text = "\n".join(lines)

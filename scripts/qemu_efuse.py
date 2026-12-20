@@ -449,10 +449,8 @@ class Qemu:
         return self._log.read().decode("utf-8", errors="replace")
 
     def owns_listener(self):
-        """True when the TCP port's listener is this QEMU.
-
-        Raises when QEMU died or the listener is foreign.
-        """
+        """True when the TCP port's listener is this QEMU. Raises when QEMU died or the listener is
+        foreign."""
         if self.process.poll() is not None:
             raise RunError(f"QEMU exited with code {self.process.returncode}.\n{self.output()}")
         return listener_is_ours(self.process.pid, self.tcp_port)

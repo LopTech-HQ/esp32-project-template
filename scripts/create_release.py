@@ -4,8 +4,8 @@
 The ZIP holds ESP-IDF's own outputs, untouched, plus two files of ours that Espressif's tools ignore:
 
   flash_args, flasher_args.json   ESP-IDF's flashing files, as the build wrote them
-  the files those two list        at their paths in the build folder: bootloader, partition table, otadata,
-                                  app
+  the files those two list        at their paths in the build folder: bootloader, partition table,
+                                  otadata, app
   merged-binary.bin               the whole flash as one image, from `idf.py merge-bin`, written at 0x0
   release.json                    what was built: project, version, ESP-IDF and esptool versions, chip, board,
                                   build type, and whether to erase the flash first
@@ -387,18 +387,18 @@ def readme_text(info, flasher, files, kept):
         lines += [
             "## A release image locks the chip at its first boot",
             "",
-            "- The first boot turns on Secure Boot and flash encryption, with a key the chip makes itself "
-            "and",
-            "  nobody can read, and switches download mode to secure download mode. None of it can be "
-            "undone.",
-            "- Flash it only to a blank unit, and erase the flash first: each way below says how. The first "
-            "boot",
+            "- The first boot turns on Secure Boot and flash encryption, "
+            "with a key the chip makes itself and",
+            "  nobody can read, and switches download mode to secure download mode. "
+            "None of it can be undone.",
+            "- Flash it only to a blank unit, and erase the flash first: "
+            "each way below says how. The first boot",
             "  needs an empty `nvs_keys` partition.",
-            "- The first boot encrypts the flash in place. A reset or power cut in the middle of it can "
-            "leave the",
+            "- The first boot encrypts the flash in place. "
+            "A reset or power cut in the middle of it can leave the",
             "  unit dead for good: follow [The first boot](#the-first-boot) exactly.",
-            "- After that the unit takes updates only by signed OTA. Never write a locked unit over serial "
-            "again:",
+            "- After that the unit takes updates only by signed OTA. "
+            "Never write a locked unit over serial again:",
             "  esptool refuses, and `--force` would let a plain image through and brick the unit.",
             "- Never flash it to a development board you want to keep using.",
             "",
@@ -428,8 +428,8 @@ def readme_text(info, flasher, files, kept):
         "- Linux: `ls /dev/ttyACM* /dev/ttyUSB*`. The chip's own USB port shows up as `/dev/ttyACM0`, a",
         "  USB-to-serial chip as `/dev/ttyUSB0`.",
         "- macOS: `ls /dev/cu.usbmodem* /dev/cu.usbserial*`.",
-        "- Windows: Device Manager, \"Ports (COM & LPT)\": the port that appears when the board is plugged "
-        "in,",
+        "- Windows: Device Manager, \"Ports (COM & LPT)\": "
+        "the port that appears when the board is plugged in,",
         "  such as `COM5`.",
         "",
         "If no port appears, hold the BOOT button while plugging the board in.",
@@ -485,8 +485,8 @@ def readme_text(info, flasher, files, kept):
             "6. Press ERASE and wait until it is done.",
             "7. Press START and wait until it is done. Then leave the board powered and untouched for "
             f"{FIRST_BOOT_WAIT}:",
-            "   the tool may have reset it already, and then its first boot is running. After that, go on "
-            "with",
+            "   the tool may have reset it already, and then its first boot is running. "
+            "After that, go on with",
             "   [The first boot](#the-first-boot).",
         ]
     else:
@@ -505,19 +505,19 @@ def readme_text(info, flasher, files, kept):
             "",
             "esptool leaves the unit waiting in download mode after the write. Then:",
             "",
-            "1. Unplug the board and plug it in again, or press its RESET button, once. The first boot "
-            "starts.",
-            f"2. Leave it powered for at least {FIRST_BOOT_WAIT}. No reset, no unplugging, and nothing that "
-            "opens",
-            "   its port: esptool resets the chip when it connects, and a serial monitor or the flasher can "
-            "too. A",
-            "   release unit prints nothing, so there is no sign that the first boot is done; only the time "
-            "tells.",
+            "1. Unplug the board and plug it in again, or press its RESET button, once. "
+            "The first boot starts.",
+            f"2. Leave it powered for at least {FIRST_BOOT_WAIT}. "
+            "No reset, no unplugging, and nothing that opens",
+            "   its port: esptool resets the chip when it connects, "
+            "and a serial monitor or the flasher can too. A",
+            "   release unit prints nothing, so there is no sign that the first boot is done; "
+            "only the time tells.",
             "",
             "## Check a unit",
             "",
-            "Only after the first boot: this command resets the unit when it connects. The unit must show "
-            "Secure",
+            "Only after the first boot: this command resets the unit when it connects. "
+            "The unit must show Secure",
             "Boot and flash encryption on, and secure download mode:",
             "",
             "```",
