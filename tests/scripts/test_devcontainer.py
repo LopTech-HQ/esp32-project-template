@@ -1,0 +1,58 @@
+"""Tests for .devcontainer/devcontainer.json: the editor settings the dev container gives VS Code.
+
+The file is read the way scripts/code_nav.py reads it, as JSON with comments. No editor runs here: a person
+opening the dev container sees the settings work, these tests keep them set.
+
+Run from the repository root:
+    python3 -m unittest discover -s tests/scripts -v
+"""
+
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import code_nav  # noqa: E402
+
+# The ruff extension's ID on the VS Code Marketplace (docs.astral.sh/ruff/editors/setup/, "VS Code").
+RUFF_EXTENSION = "charliermarsh.ruff"
+
+
+def read_devcontainer():
+    return json.loads(code_nav.strip_jsonc((REPO_ROOT / code_nav.DEVCONTAINER).read_text()))
+
+
+class PythonFormatOnSaveTest(unittest.TestCase):
+    """Saving a Python file in the dev container formats it as ./scripts/check_format.sh --fix does."""
+
+    def setUp(self):
+        self.vscode = read_devcontainer()["customizations"]["vscode"]
+        self.settings = self.vscode["settings"]
+
+    def test_the_ruff_extension_is_installed_in_the_dev_container(self):
+        self.assertIn(RUFF_EXTENSION, self.vscode["extensions"])
+
+    def test_ruff_is_the_default_formatter_of_python_files(self):
+        self.assertEqual(self.settings.get("[python]", {}).get("editor.defaultFormatter"), RUFF_EXTENSION)
+
+    def test_python_files_are_formatted_on_save(self):
+        # Format on save is on for the workspace; a [python] value would override it.
+        python = self.settings.get("[python]", {})
+        self.assertIs(python.get("editor.formatOnSave", self.settings.get("editor.formatOnSave")), True)
+
+    def test_the_extension_runs_the_ruff_the_dev_image_pins_not_its_bundled_one(self):
+        # The Dockerfile installs the pinned ruff and links it onto PATH. ruff.path wins over the extension's
+        # importStrategy, and its first entry that exists is used (docs.astral.sh/ruff/editors/settings/,
+        # "path"), so that link comes first.
+        dockerfile = (REPO_ROOT / ".devcontainer" / "Dockerfile").read_text()
+        link = re.search(r"\bln -s\w* \S+ (\S+/ruff)\b", dockerfile)
+        self.assertIsNotNone(link, "the Dockerfile no longer links ruff onto PATH")
+        self.assertEqual(self.settings.get("ruff.path", [None])[0], link.group(1))
+
+
+if __name__ == "__main__":
+    unittest.main()

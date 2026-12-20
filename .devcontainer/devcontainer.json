@@ -94,6 +94,17 @@
         "[markdown]": {
           "editor.defaultFormatter": "esbenp.prettier-vscode"
         },
+        // Python is formatted on save by the ruff extension, with ruff.toml, as ./scripts/check_format.sh
+        // --fix does. Setting names: the extension's README, "Configuring VS Code", and
+        // docs.astral.sh/ruff/editors/settings/.
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff"
+        },
+        // The ruff the Dockerfile pins and links here, the version CI checks with, not the one bundled with
+        // the extension. ruff.path wins over ruff.importStrategy.
+        "ruff.path": [
+          "/usr/local/bin/ruff"
+        ],
         // General CMake settings
         "cmake.configureOnOpen": true,
         // Use Ninja to align with "Build task" to avoid CMake misconfiguration,
@@ -107,6 +118,7 @@
         "espressif.esp-idf-extension",
         "ms-python.python",
         "ms-python.vscode-pylance", // Language server for Python
+        "charliermarsh.ruff", // Formats Python on save with the image's ruff
         "ms-vscode.cmake-tools",
         "ms-vscode.cpptools",
         "mechatroner.rainbow-csv",
