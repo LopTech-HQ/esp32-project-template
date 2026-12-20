@@ -215,6 +215,17 @@ class ContainerTest(unittest.TestCase):
         argv = code_nav.clangd_command(code_nav.DOCKER, "img:tag", checkout, self.config)
         self.assertIn("XDG_CACHE_HOME=/workspace/project/.cache/code_nav", argv)
 
+    def test_clangd_reads_code_nav_own_config_which_skips_the_standard_library_index(self):
+        # clangd 19 indexes the C++ standard library in every new process, for seconds after the answer and
+        # without saving it; a lookup would wait for it on exit. The project's own index still holds the
+        # standard library symbols its files use.
+        checkout = code_nav.find_checkout(self.root)
+        argv = code_nav.clangd_command(code_nav.DOCKER, "img:tag", checkout, self.config)
+        self.assertIn("XDG_CONFIG_HOME=/workspace/project/.cache/code_nav/config", argv)
+        code_nav.write_clangd_config(checkout)
+        text = (self.root / ".cache/code_nav/config/clangd/config.yaml").read_text()
+        self.assertIn("Index:\n  StandardLibrary: No\n", text)
+
     def test_outside_a_git_checkout_there_is_nothing_to_look_up(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(code_nav.SetupError, "git"):
             code_nav.find_checkout(Path(folder))

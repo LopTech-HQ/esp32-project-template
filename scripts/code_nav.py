@@ -62,10 +62,10 @@ BUILD_INPUT = re.compile(r"(^|/)(CMakeLists\.txt|[^/]*\.cmake|Kconfig[^/]*|sdkco
                          r"|dependencies\.lock)$|^boards/")
 # CMake projects of their own, not part of the firmware build.
 OTHER_PROJECTS = ("tests/host/", "tests/esp32/")
-# clangd's index, git-ignored. Of the headers outside the checkout (ESP-IDF, the toolchain): CACHE, through
-# XDG_CACHE_HOME, as a throwaway container would lose clangd's default. Of the checkout's own files:
-# <compile dir>/INDEX, where clangd keeps it next to the compile list. clangd indexes only the compile list's
-# files in the checkout, not the ESP-IDF sources in it.
+# code_nav's folder, git-ignored: code_nav's clangd config (XDG_CONFIG_HOME), and clangd's index of the
+# headers outside the checkout (ESP-IDF, the toolchain; XDG_CACHE_HOME), as a throwaway container would lose
+# clangd's default place for it. clangd keeps the index of the checkout's own files next to the compile list,
+# in <compile dir>/INDEX. It indexes only the compile list's files in the checkout, not the ESP-IDF sources.
 CACHE = ".cache/code_nav"
 INDEX = ".cache/clangd/index"
 # Added unless devcontainer.json sets them. Four index threads, so the indexer does not take every core of
@@ -77,6 +77,8 @@ DEFAULT_ARGS = (("--background-index", "--background-index"), ("-j", "-j=4"))
 REQUEST_TIMEOUT_S = 120
 LOOKUP_INDEX_WAIT_S = 30
 SETUP_INDEX_WAIT_S = 3600
+# How long clangd gets to exit on its own, then after a terminate, before it is killed.
+CLOSE_WAIT_S = 2
 # The commands that take <file>:<line>[:<col>] [symbol].
 POSITION_COMMANDS = ("def", "refs", "callers", "type")
 # LSP symbol kinds, as printed by `symbol`.
@@ -201,9 +203,20 @@ def container_command(engine, image, checkout, config, command, *, workdir=None,
 
 def clangd_command(engine, image, checkout, config):
     """The command line that starts clangd in the dev image, speaking LSP on stdin and stdout."""
-    env = (f"XDG_CACHE_HOME={config.inside}/{CACHE}",)
+    env = (f"XDG_CACHE_HOME={config.inside}/{CACHE}", f"XDG_CONFIG_HOME={config.inside}/{CACHE}/config")
     clangd = [config.clangd, *config.clangd_args, f"--path-mappings={checkout.root}={config.inside}"]
     return container_command(engine, image, checkout, config, clangd, interactive=True, env=env)
+
+
+def write_clangd_config(checkout):
+    """code_nav's own clangd config, read in place of a user's: no index of the C++ standard library. clangd
+    19 builds one in every new process, for seconds after the answer and without saving it, and a lookup
+    would wait for it on exit. The project's index holds the standard library symbols its files use."""
+    path = checkout.root / CACHE / "config" / "clangd" / "config.yaml"
+    text = "# Written by scripts/code_nav.py on every run.\nIndex:\n  StandardLibrary: No\n"
+    if not path.is_file() or path.read_text() != text:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
 
 
 def run_captured(argv):
@@ -520,7 +533,9 @@ class Clangd:
         return []
 
     def close(self):
-        """Asks clangd to stop, then makes sure the container is gone."""
+        """Asks clangd to stop, then stops the container. clangd finishes indexing the standard library
+        before it exits, seconds after the answer and never saved, so it is not waited for. Index shards are
+        written whole, so stopping it loses no more than the files not indexed yet."""
         if self.proc.poll() is None:
             try:
                 self.request("shutdown", None, timeout=5)
@@ -531,11 +546,14 @@ class Clangd:
             self.proc.stdin.close()
         except OSError:
             pass
-        try:
-            self.proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            self.proc.terminate()
-            self.proc.wait(timeout=10)
+        for stop in (None, self.proc.terminate, self.proc.kill):
+            if stop is not None:
+                stop()
+            try:
+                self.proc.wait(timeout=CLOSE_WAIT_S)
+                return
+            except subprocess.TimeoutExpired:
+                continue
 
 
 # --- Answers ---
@@ -693,6 +711,7 @@ def run(args):
     image = find_image(checkout, pull=args.command == "setup")
     ensure_compile_list(engine, image, checkout, config)
     seed_index(checkout, config)
+    write_clangd_config(checkout)
     clangd = Clangd(clangd_command(engine, image, checkout, config))
     try:
         clangd.start(checkout.root)
