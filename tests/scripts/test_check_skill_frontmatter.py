@@ -99,6 +99,117 @@ class CheckSkillFrontmatterTests(unittest.TestCase):
                       "#x0007", result.stdout)
 
     @NEEDS_YAML
+    def test_a_key_given_twice_fails_with_its_own_message(self):
+        # The #103 case: PyYAML's safe_load keeps the last value, so name: deploy passes in folder deploy,
+        # while a loader that refuses a repeated key (ruamel.yaml's, for one) skips the skill.
+        text = "---\nname: build\nname: deploy\ndescription: Does it.\n---\n"
+        result = self.run_check(skill_md("deploy", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/deploy/SKILL.md: frontmatter gives the key name twice, on lines 2 "
+                      "and 3", result.stdout)
+        # The block is refused as a whole, so no other check speaks about its fields.
+        self.assertNotIn("not the folder's name", result.stdout)
+        self.assertNotIn("not valid YAML", result.stdout)
+        self.assertIn("Skill frontmatter check FAILED: 1 problem(s).", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_key_given_twice_in_a_nested_mapping_fails_the_same_way(self):
+        text = ("---\nname: build\ndescription: Does build.\nmetadata:\n  owner: a\n  tag: x\n"
+                "  owner: b\n---\n")
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter gives the key owner twice, on lines 5 "
+                      "and 7", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_key_that_is_not_text_given_twice_fails_too(self):
+        text = "---\nname: build\ndescription: Does build.\n1: a\n1: b\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter gives the key 1 twice, on lines 4 and 5",
+                      result.stdout)
+
+    @NEEDS_YAML
+    def test_a_key_in_two_different_mappings_is_not_repeated(self):
+        # The same key at the top and under metadata, and under two sibling mappings, is allowed.
+        text = ("---\nname: build\ndescription: Does build.\nmetadata:\n  name: x\n  owner: a\n"
+                "extra:\n  owner: b\n  name: y\n---\n")
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @NEEDS_YAML
+    def test_a_merge_key_given_twice_is_not_a_repeated_key(self):
+        # PyYAML merges every << entry of a mapping; this passed before the repeated-key check and still does.
+        text = ("---\nname: build\ndescription: Does build.\nbase: &base {a: 1}\nmore: &more {b: 2}\n"
+                "metadata:\n  <<: *base\n  <<: *more\n---\n")
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @NEEDS_YAML
+    def test_a_merge_that_is_overridden_by_an_explicit_key_is_not_a_repeat(self):
+        # m merges base and sets k itself, which is legal. m sits deeper than top, which merges m, and PyYAML
+        # builds the shallower mapping first, rewriting m's pairs: the check must read them as written.
+        text = ("---\nname: build\ndescription: Does build.\nbase: &b {k: 1}\nnested:\n"
+                "  m: &m {<<: *b, k: 2}\ntop: {<<: *m}\n---\n")
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @NEEDS_YAML
+    def test_a_set_with_a_member_twice_is_not_a_repeated_key(self):
+        # PyYAML builds a !!set through the mapping code; it passed before and is not a repeated key.
+        text = "---\nname: build\ndescription: Does build.\ntags: !!set {a, a}\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @NEEDS_YAML
+    def test_a_key_with_an_unknown_tag_fails_with_pyyamls_own_message(self):
+        text = "---\nname: build\ndescription: Does build.\n!foo a: b\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML: could not determine a "
+                      "constructor for the tag '!foo' (line 4)", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_key_given_three_times_lists_every_line(self):
+        text = "---\nname: build\nname: build\ndescription: Does build.\nname: build\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter gives the key name 3 times, on lines 2, 3 "
+                      "and 5", result.stdout)
+
+    @NEEDS_YAML
+    def test_every_repeated_key_is_reported_in_file_order(self):
+        # The second repeat is nested deeper, which PyYAML builds later: the report still follows the file.
+        text = ("---\nname: build\nmetadata:\n  owner: a\n  owner: b\nname: build\n"
+                "description: Does build.\n---\n")
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        lines = [line for line in result.stdout.splitlines() if "gives the key" in line]
+        self.assertEqual(lines, [
+            ".agents/skills/build/SKILL.md: frontmatter gives the key name twice, on lines 2 and 6",
+            ".agents/skills/build/SKILL.md: frontmatter gives the key owner twice, on lines 4 and 5",
+        ])
+        self.assertIn("Skill frontmatter check FAILED: 2 problem(s).", result.stdout)
+
+    @NEEDS_YAML
+    def test_keys_that_read_as_equal_count_as_one_key(self):
+        # YAML 1.1: yes and true are both the boolean true, which PyYAML would collapse into one entry.
+        text = "---\nname: build\ndescription: Does build.\nyes: a\ntrue: b\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter gives the key yes twice, on lines 4 and 5",
+                      result.stdout)
+
+    @NEEDS_YAML
+    def test_a_key_that_cannot_be_hashed_still_fails_as_invalid_yaml(self):
+        # A list as a key: PyYAML refuses it, and the repeated-key check must not turn that into a traceback.
+        text = "---\nname: build\ndescription: Does build.\n? [a, b]\n: x\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML", result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
+
+    @NEEDS_YAML
     def test_a_missing_name_or_description_fails_with_its_own_message(self):
         result = self.run_check({**skill_md("build", "---\ndescription: Does build.\n---\n"),
                                  **skill_md("deploy", "---\nname: deploy\n---\n")})
