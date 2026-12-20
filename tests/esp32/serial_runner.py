@@ -10,7 +10,7 @@
 
 Exit codes of `run`:
     0  every test passed
-    1  a test failed, or no test ran
+    1  a test failed, or no test passed (none ran, or every test was ignored)
     3  panic (run_tests.sh then decodes the backtrace)
     4  unexpected second boot
     5  no Unity summary before the timeout, or the serial port could not be opened or was lost
@@ -177,8 +177,10 @@ class RunState:
             self.outcome = EXIT_NO_SUMMARY
 
     def _summary_outcome(self):
-        tests, failures, _ignored = self.summary
-        return EXIT_PASS if tests > 0 and failures == 0 else EXIT_TEST_FAILURE
+        tests, failures, ignored = self.summary
+        # Unity counts ignored tests in its total, so a run of nothing but ignored tests checked nothing.
+        passed = tests - ignored
+        return EXIT_PASS if passed > 0 and failures == 0 else EXIT_TEST_FAILURE
 
 
 def set_rts(port, level):
@@ -236,6 +238,8 @@ def report(state, log_path, timeout):
     elif state.outcome == EXIT_TEST_FAILURE:
         if state.summary and state.summary[0] == 0:
             print("No on-target test ran. Is every test file in tests/esp32/main, and main WHOLE_ARCHIVE?")
+        elif state.summary and state.summary[0] == state.summary[2]:
+            print(f"No on-target test passed, every test was ignored: {tests_line}")
         else:
             print(f"On-target tests failed: {tests_line}")
             for name in state.failed_tests:

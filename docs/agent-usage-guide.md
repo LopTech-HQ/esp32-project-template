@@ -85,8 +85,9 @@ When no ticket is left on the map, `/to-spec` writes the spec, `/to-tickets` cut
 3. **`/triage`** checks the issue, asks what is missing and writes the agent brief, then labels it
    `ready-for-agent` (`docs/agents/triage-labels.md`).
 4. **`/implement`** with the issue. The agent reads `docs/standards/change-management.md` first and builds
-   the change test-first with `/tdd`. Review it with `/mattpocock-skills:code-review` before the pull
-   request. The work is done when it meets `docs/standards/definition-of-done.md`.
+   the change test-first with `/tdd`, and ends with the plugin's review, `/mattpocock-skills:code-review`.
+   To run that review by hand, for example before the pull request, use the same command. The work is done
+   when it meets `docs/standards/definition-of-done.md`.
 
 Smaller asks need no skill. For a new module, the agent follows `docs/standards/architecture-patterns.md`,
 "Adding a Module"; for missing tests, `docs/standards/testing-strategy.md`, "Choosing a Test Tier".
