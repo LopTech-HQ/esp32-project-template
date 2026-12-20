@@ -400,6 +400,32 @@ class SetupHintTest(unittest.TestCase):
         self.assertIn("/home/me/.local/pipx/venvs/tool/bin/python", str(raised.exception))
         self.assertNotIn("-m pip", str(raised.exception))
 
+    def bridge_message(self, system):
+        """The error of a bridge on a host where esptool's server cannot be imported."""
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            with mock.patch("platform.system", return_value=system):
+                with self.assertRaises(board.SetupError) as raised:
+                    board.Bridge("/dev/ttyACM0").__enter__()
+        return str(raised.exception)
+
+    def test_a_linux_bridge_without_esptool_leads_to_a_virtualenv(self):
+        """pipx does not do, since its venv is not the Python that runs board.py, and Ubuntu 23.04 and later
+        refuse a system pip install: the route the README gives on Linux is a virtualenv."""
+        message = self.bridge_message("Linux")
+        self.assertIn(f"The bridge needs esptool for this Python ({sys.executable})", message)
+        self.assertIn("virtualenv", message)
+        self.assertIn("python3", message)
+        self.assertIn("README.md > Host Tools > esptool", message)
+        self.assertNotIn("pip install", message)
+        self.assertNotIn("-m pip", message)
+
+    def test_the_macos_and_windows_bridge_hints_are_unchanged(self):
+        for system in ("Darwin", "Windows"):
+            with self.subTest(system=system):
+                self.assertEqual(self.bridge_message(system),
+                                 f"The bridge needs esptool for this Python ({sys.executable}). "
+                                 "See README.md > Host Tools > esptool")
+
     def test_the_usage_text_points_to_the_esptool_section(self):
         self.assertIn("README.md > Host Tools > esptool", board.__doc__)
         self.assertNotIn("pip install", board.__doc__)
@@ -484,3 +510,38 @@ class MonitorLogTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EsptoolReadmeTest(unittest.TestCase):
+    """Every esptool hint leads to the README's esptool subsection, so it covers Linux for the bridge."""
+
+    @staticmethod
+    def esptool_section():
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        start = readme.index("\n### esptool") + 1
+        end = readme.find("\n#", start)
+        return " ".join(readme[start:end].split())
+
+    def test_the_section_does_not_exclude_linux(self):
+        section = self.esptool_section()
+        self.assertNotIn("macOS and Windows only", section)
+        self.assertIn("**Linux**", section)
+        self.assertIn("--bridge", section)
+
+    def test_the_linux_route_is_a_virtualenv_that_runs_board_py(self):
+        section = self.esptool_section()
+        self.assertIn("python3 -m venv", section)
+        self.assertIn("python3 -m pip install esptool", section)
+        self.assertIn("/bin/python3 ./scripts/board.py", section)
+        self.assertIn("esp_rfc2217_server", section)
+
+    def test_the_section_says_why_pipx_and_the_apt_package_do_not_do(self):
+        section = self.esptool_section()
+        self.assertIn("pipx", section)
+        self.assertIn("apt install esptool", section)
+
+    def test_the_host_table_marks_esptool_on_linux_as_bridge_only(self):
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        row = next(line for line in readme.splitlines() if line.startswith("| esptool |"))
+        self.assertNotIn("not needed", row)
+        self.assertIn("--bridge", row)
