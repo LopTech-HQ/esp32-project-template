@@ -197,6 +197,18 @@ class ContainerTest(unittest.TestCase):
         self.assertEqual(argv[0], "docker")
         self.assertEqual(option(argv, "--user"), "0:0")
 
+    def test_the_podman_command_runs_the_container_as_container_root_too(self):
+        # An account with rootless Podman and no docker command: the same run line, with podman in front.
+        checkout = code_nav.find_checkout(self.root)
+        argv = code_nav.container_command(code_nav.PODMAN_COMMAND, "img:tag", checkout, self.config,
+                                          ["true"])
+        self.assertEqual(argv[:3], ["podman", "run", "--rm"])
+        self.assertEqual(option(argv, "--user"), "0:0")
+        self.assertEqual(mounts(argv), [f"{self.root}:/workspace/project"])
+        clangd = code_nav.clangd_command(code_nav.PODMAN_COMMAND, "img:tag", checkout, self.config)
+        self.assertEqual(clangd[0], "podman")
+        self.assertIn("--init", clangd)
+
     def test_clangd_runs_with_its_arguments_and_the_host_paths_mapped(self):
         # The answers name host paths, so an agent on the host can open them.
         checkout = code_nav.find_checkout(self.root)
@@ -376,7 +388,7 @@ class ImageTest(unittest.TestCase):
         environ.start()
         self.addCleanup(environ.stop)
 
-    def find(self, *, pull, on_machine=(), published=()):
+    def find(self, *, pull, on_machine=(), published=(), engine=code_nav.DOCKER):
         def local_has(reference):
             return reference.rsplit(":", 1)[0] in on_machine
 
@@ -389,7 +401,7 @@ class ImageTest(unittest.TestCase):
             return True
 
         with contextlib.redirect_stderr(io.StringIO()):
-            return code_nav.find_image(self.checkout, pull=pull, local_has=local_has,
+            return code_nav.find_image(self.checkout, engine, pull=pull, local_has=local_has,
                                        registry_has=registry_has, pull_image=pull_image)
 
     def test_a_lookup_uses_the_image_on_this_machine(self):
@@ -418,9 +430,71 @@ class ImageTest(unittest.TestCase):
             self.find(pull=True)
         self.assertEqual(caught.exception.exit_code, code_nav.NOT_SET_UP)
 
+    def test_with_podman_the_image_is_found_on_a_host_that_has_no_docker_command(self):
+        podman_only = lambda name: "/usr/bin/podman" if name == "podman" else None  # noqa: E731
+        with mock.patch.object(code_nav.dev_image.shutil, "which", side_effect=podman_only):
+            reference = self.find(pull=True, published=[self.TEMPLATE_IMAGE], engine=code_nav.PODMAN_COMMAND)
+            self.assertEqual(self.pulled, [reference])
+            with self.assertRaisesRegex(code_nav.CodeNavError, "(?s)Docker.*grep"):
+                self.find(pull=True, published=[self.TEMPLATE_IMAGE])  # asked for docker: there is none
+
+    def test_podman_missing_says_so(self):
+        with mock.patch.object(code_nav.dev_image.shutil, "which", return_value=None), \
+                self.assertRaisesRegex(code_nav.CodeNavError, "(?s)Podman is not installed.*grep"):
+            self.find(pull=True, engine=code_nav.PODMAN_COMMAND)
+
     def test_a_docker_command_that_is_podman_counts_as_podman(self):
         self.assertEqual(code_nav.engine_from_version("podman version 5.0.3\n"), code_nav.PODMAN)
         self.assertEqual(code_nav.engine_from_version("Docker version 29.0.1, build abc\n"), code_nav.DOCKER)
+
+
+class EngineTest(unittest.TestCase):
+    """Which container engine runs the dev image: the docker command, else the podman command."""
+
+    def find(self, present, *, usable=True, version="Docker version 29.0.1, build abc\n"):
+        """find_engine() on a host that has only the commands named; `info` works or fails."""
+        asked = []
+
+        def fake_run(argv, **_):
+            asked.append(argv)
+            if argv[1] == "--version":
+                return subprocess.CompletedProcess(argv, 0, stdout=version)
+            return subprocess.CompletedProcess(argv, 0 if usable else 1, stdout="")
+
+        which = lambda name: f"/usr/bin/{name}" if name in present else None  # noqa: E731
+        with mock.patch.object(code_nav.shutil, "which", side_effect=which), \
+                mock.patch.object(code_nav.subprocess, "run", side_effect=fake_run):
+            try:
+                return code_nav.find_engine(), asked
+            except code_nav.CodeNavError as error:
+                return error, asked
+
+    def test_the_docker_command_is_used_when_there_is_one(self):
+        engine, asked = self.find(["docker", "podman"])
+        self.assertEqual(engine, code_nav.DOCKER)
+        self.assertNotIn("podman", [argv[0] for argv in asked])
+
+    def test_a_docker_command_that_is_podman_still_runs_as_container_root(self):
+        engine, _ = self.find(["docker"], version="podman version 5.0.3\n")
+        self.assertEqual(engine, code_nav.PODMAN)
+        self.assertEqual(engine.command, "docker")
+
+    def test_with_no_docker_command_the_podman_command_is_used(self):
+        engine, asked = self.find(["podman"])
+        self.assertEqual(engine, code_nav.PODMAN_COMMAND)
+        self.assertEqual(asked, [["podman", "info"]])
+
+    def test_a_podman_this_account_cannot_use_is_an_error_that_says_so(self):
+        error, _ = self.find(["podman"], usable=False)
+        self.assertIsInstance(error, code_nav.CodeNavError)
+        self.assertEqual(error.exit_code, code_nav.NOT_SET_UP)
+        self.assertIn("podman info failed", str(error))
+
+    def test_with_neither_command_there_is_no_lookup(self):
+        error, asked = self.find([])
+        self.assertIsInstance(error, code_nav.CodeNavError)
+        self.assertRegex(str(error), "(?s)docker.*podman.*grep")
+        self.assertEqual(asked, [])
 
 
 class TargetTest(unittest.TestCase):
@@ -538,6 +612,31 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn("Use grep", err)
         self.assertEqual(out, "")
         pull.assert_not_called()
+        clangd.assert_not_called()
+
+    def test_a_lookup_on_a_podman_only_host_asks_podman_and_starts_nothing(self):
+        # No docker command, rootless Podman, and the dev image not on this machine: the question to Podman
+        # is `podman image exists`, the answer is "use grep", and nothing is pulled or started.
+        real_run, asked = subprocess.run, []
+
+        def fake_run(argv, **kwargs):
+            if argv[0] != "podman":
+                return real_run(argv, **kwargs)
+            asked.append(argv)
+            return subprocess.CompletedProcess(argv, 1 if argv[1:3] == ["image", "exists"] else 0, stdout="")
+
+        podman_only = lambda name: "/usr/bin/podman" if name == "podman" else None  # noqa: E731
+        with mock.patch.object(code_nav.shutil, "which", side_effect=podman_only), \
+                mock.patch.object(code_nav.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(code_nav, "Clangd") as clangd:
+            code, out, err = run_main(["def", "main/main.cpp:1"])
+        self.assertEqual(code, code_nav.NOT_SET_UP)
+        self.assertIn("Use grep", err)
+        self.assertNotIn("Docker is not installed", err)
+        self.assertEqual(out, "")
+        self.assertEqual(asked[0], ["podman", "info"])
+        self.assertTrue(any(argv[1:3] == ["image", "exists"] for argv in asked))
+        self.assertFalse(any("pull" in argv or "run" in argv for argv in asked))
         clangd.assert_not_called()
 
 
