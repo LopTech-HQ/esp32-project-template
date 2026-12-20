@@ -306,3 +306,11 @@ image fills the gaps between the images too, so writing it at 0x0 erases NVS. A 
 each way: the first esptool command and the LopTech flasher write the separate images, the second esptool
 command and the Flash Download Tool the merged image. In a release ZIP's README every way erases the flash
 first, so nothing is kept there.
+
+That text is not fixed. `create_release.py` reads the NVS partitions (type data, subtype nvs) from the ZIP's
+`partition_table/partition-table.bin` and the images from `flash_args`, with their sizes, and writes what each
+way does for that build. A project that flashes an NVS image with the app
+(`nvs_create_partition_image ... FLASH_IN_PROJECT`) gets a README that says the separate images erase NVS too;
+one whose NVS lies past the merged image's end gets one that says the merged image keeps it; one with no NVS
+partition, one that says so.
+The ZIP check fails a README whose notes do not match its ZIP's partition table and `flash_args`.
