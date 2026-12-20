@@ -412,13 +412,13 @@ class TargetTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = make_repo(self.temp.name)
-        (self.root / "main" / "boot.cpp").write_text("int x;\nvoid BootCounter::increment() { count++; }\n")
+        (self.root / "main" / "boot.cpp").write_text("int x;\nvoid Thermostat::increment() { count++; }\n")
 
     def target(self, spec, symbol=None):
         return code_nav.parse_target(spec, symbol, cwd=self.root)
 
     def test_the_symbol_names_the_column(self):
-        self.assertEqual(self.target("main/boot.cpp:2", "increment"), (self.root / "main/boot.cpp", 1, 18))
+        self.assertEqual(self.target("main/boot.cpp:2", "increment"), (self.root / "main/boot.cpp", 1, 17))
 
     def test_a_column_is_counted_from_one(self):
         self.assertEqual(self.target("main/boot.cpp:2:6"), (self.root / "main/boot.cpp", 1, 5))
@@ -427,8 +427,8 @@ class TargetTest(unittest.TestCase):
         self.assertEqual(self.target("main/boot.cpp:2"), (self.root / "main/boot.cpp", 1, 0))
 
     def test_a_symbol_matches_whole_words_only(self):
-        # "count" is in "count++" but not taken from "BootCounter".
-        self.assertEqual(self.target("main/boot.cpp:2", "count")[2], 32)
+        # "count" is in "count++" but not taken from "Thermostat".
+        self.assertEqual(self.target("main/boot.cpp:2", "count")[2], 31)
 
     def test_bad_targets_are_usage_errors(self):
         for spec, symbol, message in (("main/boot.cpp", None, "<file>:<line>"),

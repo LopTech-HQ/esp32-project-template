@@ -85,12 +85,14 @@ compile list, so it tells a declaration from a call, and overloads, macros and `
 it from the host, anywhere in the checkout or a worktree:
 
 ```bash
-./scripts/code_nav.py symbol logger::info                                   # where it is defined
-./scripts/code_nav.py def     components/app_core/app/app.cpp:23 info       # what line 23 calls
-./scripts/code_nav.py callers components/app_core/logger/logger.cpp:78 info # who calls it
-./scripts/code_nav.py refs    components/app_core/logger/logger.cpp:78 info # every use
-./scripts/code_nav.py type    components/app_core/app/app.cpp:27 bootCount  # its type
+./scripts/code_nav.py symbol logger::info            # where a name (or Class::member) is defined
+./scripts/code_nav.py def     <file>:<line> <name>    # the definition of the name used on that line
+./scripts/code_nav.py callers <file>:<line> <name>    # the functions that call it
+./scripts/code_nav.py refs    <file>:<line> <name>    # every use of it
+./scripts/code_nav.py type    <file>:<line> <name>    # its type
 ```
+
+Each answer is a `<file>:<line>: <source line>`, and that position is what the other commands take.
 
 - Grep stays the tool for host tests, code switched off by the sdkconfig or an `#ifdef`, the on-target test
   app, and text in docs: the compile list does not cover them.
