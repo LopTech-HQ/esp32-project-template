@@ -51,8 +51,9 @@ docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspac
     --user "$(id -u):$(id -g)" -e HOME=/tmp "$image:$tag" ./tests/host/run_tests.sh
 ```
 
-The part skill check, `./scripts/datasheet.py`, needs Python 3.9 or later and its standard library only, so it
-runs on the host as well as in the dev image.
+The part skill check, `./scripts/datasheet.py`, reads PDFs with pdftotext, from the poppler-utils package that
+the dev image installs, so it runs in the dev image, the same way. On a host without pdftotext, the script
+tests that read a PDF skip; CI runs them in the dev image.
 
 ### The Steps in Detail
 

@@ -174,6 +174,14 @@ RUN apt-get update \
     && /opt/esp/python/bin/pip install --no-cache-dir "ruff==${RUFF_VERSION}" \
     && ln -sf /opt/esp/python/bin/ruff /usr/local/bin/ruff
 
+# --- PDF tools ---
+# pdftotext from poppler-utils, for scripts/datasheet.py: it turns a part's datasheet into text, page by page,
+# and the part skill check reads the PDF the same way. A late layer, so adding it does not rebuild the
+# ESP-IDF install.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 # --- Environment ---
 ENV LC_ALL=C.UTF-8 \
     LANG=C.UTF-8 \

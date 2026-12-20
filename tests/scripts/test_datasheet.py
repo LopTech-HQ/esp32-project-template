@@ -3,6 +3,9 @@
 Every test runs the script at its command line, the way a person or an agent does, on fixtures the test
 builds: short PDFs written byte by byte here (no PDF library needed), and part skills that cite them.
 
+The script reads PDFs with pdftotext, which the dev image has. Where pdftotext is missing, as on a host
+without poppler-utils, the tests that read a PDF skip, and the tests of the missing pdftotext still run.
+
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
 """
@@ -12,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 import tempfile
 import unittest
 import zlib
@@ -19,6 +23,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "datasheet.py"
+needs_pdftotext = unittest.skipIf(shutil.which("pdftotext") is None,
+                                  "pdftotext is missing: run these in the dev image, which has it")
 
 
 # --- Building PDFs ---
@@ -30,9 +36,9 @@ def pdf_string(text):
     return f"({escaped})"
 
 
-def text_ops(lines, font="F1"):
-    """A content stream that shows each line under the one before it, in font at 10 points."""
-    ops = [f"BT /{font} 10 Tf 72 720 Td"]
+def text_ops(lines):
+    """A content stream that shows each line under the one before it, in font F1 at 10 points."""
+    ops = ["BT /F1 10 Tf 72 720 Td"]
     for number, line in enumerate(lines):
         if number:
             ops.append("0 -14 Td")
@@ -41,30 +47,16 @@ def text_ops(lines, font="F1"):
     return "\n".join(ops)
 
 
-def stream(data, entries="", compress=True):
-    """An object body: a stream of data (bytes or str), Flate-compressed unless compress is False."""
-    raw = data.encode("latin-1") if isinstance(data, str) else data
-    if compress:
-        raw = zlib.compress(raw)
-        entries += " /Filter /FlateDecode"
-    return f"<< /Length {len(raw)}{entries} >>\nstream\n".encode("latin-1") + raw + b"\nendstream"
+def stream(text):
+    """An object body: a Flate-compressed stream of text."""
+    raw = zlib.compress(text.encode("latin-1"))
+    return f"<< /Length {len(raw)} /Filter /FlateDecode >>\nstream\n".encode("latin-1") + raw + b"\nendstream"
 
 
-def build_pdf(objects, compressed=()):
-    """A PDF file of objects ({number: body}), object 1 the catalog.
-
-    The objects named in compressed go into one object stream, as PDF 1.5 and later allows; the xref table
-    then lists only the others, which is enough for a reader that finds objects by scanning the file."""
+def build_pdf(objects):
+    """A PDF file of objects ({number: body}), object 1 the catalog, with its xref table."""
     body = {number: (text.encode("latin-1") if isinstance(text, str) else text)
             for number, text in objects.items()}
-    if compressed:
-        header, data = [], b""
-        for number in compressed:
-            header.append(f"{number} {len(data)}")
-            data += body.pop(number) + b"\n"
-        first = " ".join(header).encode("latin-1") + b"\n"
-        number = max(objects) + 1
-        body[number] = stream(first + data, f" /Type /ObjStm /N {len(compressed)} /First {len(first)}")
     out = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
     offsets = {}
     for number in sorted(body):
@@ -82,18 +74,67 @@ def build_pdf(objects, compressed=()):
     return out
 
 
+# The padding string of the PDF standard security handler (PDF 1.7, 7.6.3.3).
+PASSWORD_PAD = bytes.fromhex("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A")
+
+
+def rc4(key, data):
+    """RC4, the cipher of the standard security handler at revision 2."""
+    state = list(range(256))
+    j = 0
+    for i in range(256):
+        j = (j + state[i] + key[i % len(key)]) % 256
+        state[i], state[j] = state[j], state[i]
+    out, i, j = bytearray(), 0, 0
+    for byte in data:
+        i = (i + 1) % 256
+        j = (j + state[i]) % 256
+        state[i], state[j] = state[j], state[i]
+        out.append(byte ^ state[(state[i] + state[j]) % 256])
+    return bytes(out)
+
+
+def encrypted_pdf(lines, user=b"", owner=b"owner"):
+    """A one-page PDF of lines, encrypted with the standard security handler, revision 2 (RC4, 40-bit key),
+    every stream with its object's key. With the default empty user password it is encrypted the way vendors
+    encrypt datasheets: a viewer opens it with no password, and the owner password only limits what it may
+    do."""
+    file_id = bytes(range(16))
+    padded_user = (user + PASSWORD_PAD)[:32]
+    owner_key = hashlib.md5((owner + PASSWORD_PAD)[:32]).digest()[:5]
+    o_entry = rc4(owner_key, padded_user)
+    permissions = -4
+    key = hashlib.md5(padded_user + o_entry + permissions.to_bytes(4, "little", signed=True)
+                      + file_id).digest()[:5]
+    u_entry = rc4(key, PASSWORD_PAD)
+
+    def object_key(number):
+        return hashlib.md5(key + number.to_bytes(3, "little") + (0).to_bytes(2, "little")).digest()[:10]
+
+    content = zlib.compress(text_ops(lines).encode("latin-1"))
+    objects = {
+        1: "<< /Type /Catalog /Pages 2 0 R >>",
+        2: "<< /Type /Pages /Kids [10 0 R] /Count 1 >>",
+        3: HELVETICA,
+        10: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> "
+            "/Contents 11 0 R >>",
+        11: f"<< /Length {len(content)} /Filter /FlateDecode >>\nstream\n".encode("latin-1")
+            + rc4(object_key(11), content) + b"\nendstream",
+        50: f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> /P {permissions} >>",
+    }
+    trailer = f"/Encrypt 50 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]".encode("latin-1")
+    return build_pdf(objects).replace(b"/Root 1 0 R >>", b"/Root 1 0 R " + trailer + b" >>")
+
+
 HELVETICA = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
-# The ToUnicode map of a TeX symbol font: it maps the bullet and nothing else, as such maps often do.
-SYMBOL_CMAP = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> "
-               "endcodespacerange 1 beginbfchar <0F> <2022> endbfchar endcmap end end")
 
 
-def pdf_of_pages(contents, font=HELVETICA, extra=None, compressed=()):
-    """A PDF with one page per content stream in contents, every page with font as /F1.
+def pdf_of_pages(contents, extra=None):
+    """A PDF with one page per content stream in contents, every page with Helvetica as /F1.
 
     Objects: 1 catalog, 2 page tree, 3 the font, then a page and its content per page; extra adds objects
     from number 50 on, for a test that needs more."""
-    objects = {1: "<< /Type /Catalog /Pages 2 0 R >>", 3: font}
+    objects = {1: "<< /Type /Catalog /Pages 2 0 R >>", 3: HELVETICA}
     kids = []
     for index, content in enumerate(contents):
         page, body = 10 + 2 * index, 11 + 2 * index
@@ -103,7 +144,7 @@ def pdf_of_pages(contents, font=HELVETICA, extra=None, compressed=()):
         objects[body] = stream(content)
     objects[2] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
     objects.update(extra or {})
-    return build_pdf(objects, compressed)
+    return build_pdf(objects)
 
 
 class ScriptTestCase(unittest.TestCase):
@@ -112,8 +153,15 @@ class ScriptTestCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
 
-    def run_script(self, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True)
+    def run_script(self, *args, env=None):
+        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True,
+                              env=env)
+
+    def without_pdftotext(self):
+        """An environment whose PATH finds no programs, pdftotext among them."""
+        empty = self.tmp / "no-programs"
+        empty.mkdir(exist_ok=True)
+        return {**os.environ, "PATH": str(empty)}
 
     def write_pdf(self, data, name="datasheet.pdf"):
         path = self.tmp / name
@@ -128,6 +176,7 @@ class ScriptTestCase(unittest.TestCase):
 # --- The text command ---
 
 
+@needs_pdftotext
 class TextTests(ScriptTestCase):
     def test_prints_each_page_under_its_number(self):
         result = self.text_of(pdf_of_pages([text_ops(["Supply voltage 1.8 V"]),
@@ -135,154 +184,6 @@ class TextTests(ScriptTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "[page 1]\nSupply voltage 1.8 V\n\n"
                                         "[page 2]\nRegister map\nWHO_AM_I (0x0F)\n\n")
-
-    def test_breaks_lines_and_words_where_the_text_moves(self):
-        # Kerning inside a word stays joined, a wide gap in a TJ array is a space; T*, ' and a text matrix on
-        # a new baseline start a line, a text matrix on the same baseline (the next table cell) a word.
-        content = "\n".join([
-            "BT /F1 10 Tf 14 TL 72 720 Td",
-            "[(Out) -30 (put) -300 (data)] TJ",
-            "T* (rate) Tj",
-            "(ODR) '",
-            "1 0 0 1 72 600 Tm (Cell A) Tj",
-            "1 0 0 1 200 600 Tm (Cell B) Tj",
-            "ET",
-            "BT /F1 10 Tf 1 0 0 1 72 500 Tm (Next block) Tj ET",
-        ])
-        result = self.text_of(pdf_of_pages([content]))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nOutput data\nrate\nODR\nCell A Cell B\nNext block\n\n")
-
-    def test_reads_two_byte_codes_through_the_fonts_unicode_map(self):
-        # How most datasheets embed fonts: a Type0 font whose codes are glyph numbers, with a ToUnicode map.
-        # The map below has single codes (bfchar), a run of codes (bfrange) and a run given as a list.
-        cmap = "\n".join([
-            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
-            "1 begincodespacerange <0000> <FFFF> endcodespacerange",
-            "2 beginbfchar <0003> <0020> <0010> <00B5> endbfchar",
-            "2 beginbfrange <0020> <0029> <0030> <0040> <0042> [<0056> <0044> <0044>] endbfrange",
-            "endcmap CMapName currentdict /CMap defineresource pop end end",
-        ])
-        font = ("<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Arial /Encoding /Identity-H "
-                "/DescendantFonts [51 0 R] /ToUnicode 52 0 R >>")
-        extra = {51: "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /ABCDEF+Arial >>", 52: stream(cmap)}
-        # "VDD 33 µ" as glyph codes: V D D, space, 3 3, space, µ.
-        content = "BT /F1 10 Tf 72 720 Td <0040004100410003002300230003 0010> Tj ET"
-        result = self.text_of(pdf_of_pages([content], font=font, extra=extra))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nVDD 33 \u00b5\n\n")
-
-    def test_reads_a_simple_fonts_differences_by_glyph_name(self):
-        # A one-byte font that renames some codes: named glyphs, a uniXXXX name, a ligature. The codes it
-        # leaves alone keep the base encoding's characters (WinAnsi: \\260 is the degree sign).
-        font = ("<< /Type /Font /Subtype /Type1 /BaseFont /Symbolish /Encoding << /Type /Encoding "
-                "/BaseEncoding /WinAnsiEncoding /Differences [65 /Omega /mu 128 /uni2264 /fi] >> >>")
-        content = "BT /F1 10 Tf 72 720 Td (5 A, 2 B, \\200 85 \\260C, \\201eld) Tj ET"
-        result = self.text_of(pdf_of_pages([content], font=font))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n5 \u03a9, 2 \u00b5, \u2264 85 \u00b0C, field\n\n")
-
-    def test_reads_a_mac_roman_font(self):
-        font = "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /Encoding /MacRomanEncoding >>"
-        content = "BT /F1 10 Tf 72 720 Td (25 \\241C \\263 5) Tj ET"
-        result = self.text_of(pdf_of_pages([content], font=font))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n25 \u00b0C \u2265 5\n\n")
-
-    def test_skips_the_bytes_of_an_inline_image(self):
-        # Image bytes may hold anything, such as a ( that no ) closes; read as content, they would hide the
-        # rest of the page.
-        content = (b"BT /F1 10 Tf 72 720 Td (Before) Tj ET\n"
-                   b"q BI /W 4 /H 1 /BPC 8 /CS /G ID \x28\xff\x00\x5c EI Q\n"
-                   b"BT /F1 10 Tf 72 700 Td (After) Tj ET")
-        result = self.text_of(pdf_of_pages([content]))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nBefore\nAfter\n\n")
-
-    def test_reads_the_text_of_a_form_the_page_draws(self):
-        # A form XObject: content of its own, with its own resources, drawn by the page with Do.
-        form = stream(text_ops(["Pin 3: SDA"], font="FX"),
-                      " /Type /XObject /Subtype /Form /BBox [0 0 612 792]"
-                      " /Resources << /Font << /FX 3 0 R >> >>")
-        content = "q /X1 Do Q\nBT /F1 10 Tf 72 600 Td (Pin 4: SCL) Tj ET"
-        pdf = pdf_of_pages([content], extra={50: form})
-        pdf = pdf.replace(b"/Resources << /Font << /F1 3 0 R >> >>",
-                          b"/Resources << /Font << /F1 3 0 R >> /XObject << /X1 50 0 R >> >>")
-        result = self.text_of(pdf)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nPin 3: SDA\nPin 4: SCL\n\n")
-
-    def test_reads_objects_kept_in_an_object_stream(self):
-        # PDF 1.5 and later may pack the page tree, the pages and the fonts into a compressed object stream.
-        result = self.text_of(pdf_of_pages([text_ops(["Packed page"])], compressed=(2, 3, 10)))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nPacked page\n\n")
-
-    def test_marks_a_code_with_no_character_as_unreadable(self):
-        # Never drop a character silently: a minus sign lost from "-40" would make a wrong fact look right.
-        font = "<< /Type /Font /Subtype /Type0 /BaseFont /XYZ+Arial /Encoding /Identity-H >>"
-        result = self.text_of(pdf_of_pages(["BT /F1 10 Tf 72 720 Td <00410042> Tj ET"], font=font))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n\ufffd\ufffd\n\n")
-
-    def test_marks_codes_of_a_symbol_fonts_own_encoding_as_unreadable(self):
-        # A symbolic font with no /Encoding uses the encoding built into its font program, which this script
-        # does not read: code 0x21 there may be an arrow, not "!". Codes its ToUnicode map has still read.
-        font = "<< /Type /Font /Subtype /Type1 /BaseFont /CMSY10 /FontDescriptor 51 0 R /ToUnicode 52 0 R >>"
-        extra = {51: "<< /Type /FontDescriptor /FontName /CMSY10 /Flags 4 >>", 52: stream(SYMBOL_CMAP)}
-        content = "BT /F1 10 Tf 72 720 Td <0F2100> Tj ET"
-        result = self.text_of(pdf_of_pages([content], font=font, extra=extra))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n\u2022\ufffd\ufffd\n\n")
-
-    def test_marks_a_control_code_as_unreadable(self):
-        content = "BT /F1 10 Tf 72 720 Td (\\00140 C) Tj ET"
-        result = self.text_of(pdf_of_pages([content]))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n\ufffd40 C\n\n")
-
-    def test_marks_the_symbol_fonts_codes_as_unreadable(self):
-        # The standard Symbol font encodes Greek and signs on Latin codes: its "m" is a mu, so "10 mA" would
-        # be a wrong reading of "10 uA".
-        font = "<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>"
-        result = self.text_of(pdf_of_pages(["BT /F1 10 Tf 72 720 Td (m\\243) Tj ET"], font=font))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n\ufffd\ufffd\n\n")
-
-    def test_a_unicode_map_with_an_empty_code_range_does_not_hang(self):
-        cmap = ("begincmap 1 begincodespacerange <> <> endcodespacerange "
-                "1 beginbfchar <0041> <0041> endbfchar endcmap")
-        font = "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /ToUnicode 51 0 R >>"
-        pdf = pdf_of_pages(["BT /F1 10 Tf 72 720 Td <0041> Tj ET"], font=font, extra={51: stream(cmap)})
-        result = subprocess.run([sys.executable, str(SCRIPT), "text", self.write_pdf(pdf)],
-                                capture_output=True, text=True, timeout=20)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nA\n\n")
-
-    def test_an_object_updated_in_a_later_object_stream_wins(self):
-        # An incremental update appends new versions of objects; here the page's new version is packed in an
-        # object stream after the first version, and its new content is the text the page shows.
-        pdf = pdf_of_pages([text_ops(["First version"])], extra={50: stream(text_ops(["Second version"]))})
-        page = (b"10 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                b"/Resources << /Font << /F1 3 0 R >> >> /Contents 50 0 R >>\n")
-        header = b"10 0\n"
-        update = (b"60 0 obj\n" + stream(header + page[len(b"10 0 obj\n"):],
-                                       f" /Type /ObjStm /N 1 /First {len(header)}")
-                  + b"\nendobj\n%%EOF\n")
-        result = self.text_of(pdf + update)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nSecond version\n\n")
-
-    def test_a_unicode_map_range_that_runs_past_its_last_code_does_not_crash(self):
-        # <FFFF> plus one does not fit in two bytes: the codes past it get no character from the map.
-        cmap = ("begincmap 1 begincodespacerange <00> <FF> endcodespacerange "
-                "1 beginbfrange <00> <02> <FFFF> endbfrange endcmap")
-        font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 51 0 R >>"
-        pdf = pdf_of_pages(["BT /F1 10 Tf 72 720 Td <0001> Tj ET"], font=font, extra={51: stream(cmap)})
-        result = self.text_of(pdf)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\n\uffff\ufffd\n\n")
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
                      "root reads a file with no read permission")
@@ -295,44 +196,34 @@ class TextTests(ScriptTestCase):
         self.assertIn("Permission denied", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_reads_a_pdf_encrypted_with_an_empty_user_password(self):
+        result = self.text_of(encrypted_pdf(["Supply voltage 1.8 V"]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\nSupply voltage 1.8 V\n\n")
+
+    def test_a_pdf_that_needs_a_user_password_fails(self):
+        result = self.text_of(encrypted_pdf(["Supply voltage 1.8 V"], user=b"secret"))
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("password", result.stderr)
+
     def test_a_file_that_is_no_pdf_fails(self):
         result = self.run_script("text", self.write_pdf(b"<html>Download failed</html>"))
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("not a PDF: the file does not start with %PDF-", result.stderr)
+        self.assertIn("not a PDF: no %PDF- header in its first 1024 bytes", result.stderr)
 
     def test_a_pdf_with_no_pages_fails(self):
         result = self.text_of(build_pdf({1: "<< /Type /Catalog /Pages 2 0 R >>",
                                          2: "<< /Type /Pages /Kids [] /Count 0 >>"}))
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("no pages: the page tree is empty", result.stderr)
+        self.assertIn("pdftotext cannot read it: Command Line Error: Wrong page range given", result.stderr)
+        self.assertNotIn("\n", result.stderr.rstrip("\n"))
 
-    def test_an_encrypted_pdf_fails_saying_so(self):
-        # Many vendors encrypt their datasheets (no password to open, but encrypted streams). Their text needs
-        # a decryption this script does not have, so it says so instead of failing on garbled streams.
-        encrypt = "<< /Filter /Standard /V 4 /R 4 /Length 128 >>"
-        pdf = pdf_of_pages([text_ops(["Secret"])], extra={50: encrypt})
-        pdf = pdf.replace(b"/Root 1 0 R >>", b"/Root 1 0 R /Encrypt 50 0 R >>")
-        result = self.text_of(pdf)
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("the PDF is encrypted, which this script cannot read", result.stderr)
-
-    def test_an_encrypted_pdf_with_a_cross_reference_stream_fails_saying_so(self):
-        # From PDF 1.5 on, a cross-reference stream may stand in for the trailer and carry the /Encrypt.
-        xref = stream(b"", " /Type /XRef /Root 1 0 R /Encrypt 50 0 R", compress=False)
-        pdf = pdf_of_pages([text_ops(["Secret"])],
-                           extra={50: "<< /Filter /Standard /V 4 /R 4 /Length 128 >>", 51: xref})
-        result = self.text_of(pdf)
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("the PDF is encrypted, which this script cannot read", result.stderr)
-
-    def test_a_page_it_cannot_decode_fails_naming_the_page(self):
-        pdf = pdf_of_pages([text_ops(["Fine"]), text_ops(["Old"])])
-        old = stream(text_ops(["Old"]))
-        lzw = old.replace(b"/Filter /FlateDecode", b"/Filter /LZWDecode")
-        result = self.text_of(pdf.replace(old, lzw))
-        self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("page 2: stream filter LZWDecode is not supported", result.stderr)
-
+    def test_a_page_with_no_text_keeps_its_number(self):
+        # A scanned page or a drawing: the page after it is still page 3.
+        result = self.text_of(pdf_of_pages([text_ops(["Features"]), "0 0 m 100 100 l S",
+                                            text_ops(["Pin map"])]))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\nFeatures\n\n[page 2]\n\n\n[page 3]\nPin map\n\n")
 
 # --- The check command ---
 
@@ -389,7 +280,9 @@ def good_facts(datasheet, errata):
     }
 
 
-class CheckTests(ScriptTestCase):
+class PartSkillCase(ScriptTestCase):
+    """A part skill to check: its folder, its facts, and the check run on it."""
+
     def setUp(self):
         super().setUp()
         self.datasheet = pdf_of_pages([text_ops(lines) for lines in DATASHEET_PAGES])
@@ -428,6 +321,21 @@ class CheckTests(ScriptTestCase):
         self.assertIn(message, result.stdout)
         self.assertIn("Part skill check FAILED", result.stdout)
 
+
+class MissingPdftotextTests(PartSkillCase):
+    def test_without_pdftotext_the_text_command_says_where_to_run(self):
+        result = self.run_script("text", self.write_pdf(self.datasheet), env=self.without_pdftotext())
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("pdftotext not found: run this in the dev image", result.stderr)
+
+    def test_without_pdftotext_the_check_says_where_to_run(self):
+        result = self.run_script("check", self.part_skill(), env=self.without_pdftotext())
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("pdftotext not found: run this in the dev image", result.stderr)
+
+
+@needs_pdftotext
+class CheckTests(PartSkillCase):
     def test_a_part_skill_whose_facts_all_hold_passes(self):
         result = self.check(self.part_skill())
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -460,6 +368,13 @@ class CheckTests(ScriptTestCase):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(page=1))
         self.assert_fails_with(self.check(self.part_skill(facts)),
                                "chip-id: quote not found on datasheet page 1: \"chip_id 0xD0 reads 0x60\" "
+                               "(it is on page 2)")
+
+    def test_a_quote_at_the_very_start_of_another_page_fails_naming_that_page(self):
+        # "Table 18: Memory map" is the first text of page 2, at its offset 0.
+        facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(page=1, quote="Table 18: Memory map"))
+        self.assert_fails_with(self.check(self.part_skill(facts)),
+                               "chip-id: quote not found on datasheet page 1: \"Table 18: Memory map\" "
                                "(it is on page 2)")
 
     def test_a_pdf_whose_checksum_does_not_match_its_pin_fails(self):
@@ -556,7 +471,8 @@ class CheckTests(ScriptTestCase):
         facts = self.facts_with(lambda f: self.source(f, "errata").update(sha256=moved))
         (folder / "references" / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
         self.assert_fails_with(self.check(folder),
-                               "errata: source/errata.pdf: not a PDF: the file does not start with %PDF-")
+                               "errata: source/errata.pdf: not a PDF: no %PDF- header in its first 1024 "
+                               "bytes")
 
 
     def test_a_pdf_from_the_command_line_that_does_not_match_fails_naming_that_file(self):
@@ -621,12 +537,11 @@ class CheckTests(ScriptTestCase):
 
 
     def test_a_quote_on_a_page_with_no_readable_text_fails_saying_why(self):
-        # A Type0 font with no ToUnicode map: the page draws glyphs that have no characters behind them.
-        font = "<< /Type /Font /Subtype /Type0 /BaseFont /XYZ+Arial /Encoding /Identity-H >>"
-        self.datasheet = pdf_of_pages(["BT /F1 10 Tf 72 720 Td <00410042> Tj ET"] * 3, font=font)
+        # A scanned page or a drawing: lines and images, no text.
+        self.datasheet = pdf_of_pages(["0 0 m 100 100 l S"] * 3)
         self.assert_fails_with(self.check(self.part_skill()),
                                "vdd-range: quote not found on datasheet page 1: \"Supply voltage VDD 1.71 V "
-                               "to 3.6 V\" (the page has no text this script can read: for a fact read "
+                               "to 3.6 V\" (the page has no text pdftotext can read: for a fact read "
                                "from a figure or a scanned page, make it a figure fact)")
 
     def test_a_part_skill_with_no_facts_file_is_an_error(self):
@@ -662,22 +577,25 @@ class CheckTests(ScriptTestCase):
 
     def unreadable_minus_datasheet(self, gap=False):
         """A datasheet whose page 1 reads "Range: \ufffd40 to 85 C", or "Range: \ufffd 40 to 85 C" with gap:
-        the minus sign is in a font the script cannot read, as in a TeX symbol font."""
-        symbol = ("<< /Type /Font /Subtype /Type1 /BaseFont /CMSY10 /FontDescriptor 51 0 R "
-                  "/ToUnicode 52 0 R >>")
-        extra = {51: "<< /Type /FontDescriptor /FontName /CMSY10 /Flags 4 >>", 52: stream(SYMBOL_CMAP),
-                 53: symbol}
-        move = " 6 0 Td" if gap else ""
-        content = (f"BT /F1 10 Tf 72 720 Td (Range: ) Tj /F2 10 Tf <00> Tj /F1 10 Tf{move} (40 to 85 C) Tj "
-                   f"ET")
-        pdf = pdf_of_pages([content] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]], extra=extra)
+        the minus sign is drawn in a font whose ToUnicode map gives U+FFFD for it, and pdftotext prints that.
+        Td moves from the start of the line: "Range: " is 35 points wide at 10 points, the minus 6."""
+        minus = ("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 52 0 R /FirstChar 0 "
+                 "/LastChar 0 /Widths [584] >>")
+        cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
+                "1 begincodespacerange <00> <FF> endcodespacerange "
+                "1 beginbfchar <00> <FFFD> endbfchar endcmap end end")
+        after = 10 if gap else 6
+        content = (f"BT /F1 10 Tf 72 720 Td (Range: ) Tj /F2 10 Tf 35 0 Td <00> Tj /F1 10 Tf {after} 0 Td "
+                   "(40 to 85 C) Tj ET")
+        pdf = pdf_of_pages([content] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]],
+                           extra={52: stream(cmap), 53: minus})
         return pdf.replace(b"/Font << /F1 3 0 R >>", b"/Font << /F1 3 0 R /F2 53 0 R >>")
 
     def test_a_quote_with_an_unreadable_character_fails(self):
         self.datasheet = self.unreadable_minus_datasheet()
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="Range: \ufffd40 to 85 C"))
         self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: the quote has a character this script cannot read (U+FFFD): read "
+                               "vdd-range: the quote has a character pdftotext could not read (U+FFFD): read "
                                "that place on the PDF page and make the fact a figure fact")
 
     def test_a_quote_that_starts_next_to_an_unreadable_character_fails(self):
@@ -686,7 +604,7 @@ class CheckTests(ScriptTestCase):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
         self.assert_fails_with(self.check(self.part_skill(facts)),
                                "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
-                               "this script cannot read (U+FFFD): read that place on the PDF page and make "
+                               "pdftotext could not read (U+FFFD): read that place on the PDF page and make "
                                "the fact a figure fact")
 
     def test_dashes_and_quote_marks_match_their_plain_forms(self):
@@ -746,7 +664,7 @@ class CheckTests(ScriptTestCase):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
         self.assert_fails_with(self.check(self.part_skill(facts)),
                                "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
-                               "this script cannot read (U+FFFD)")
+                               "pdftotext could not read (U+FFFD)")
 
     def test_a_value_not_in_the_datasheet_wrapped_onto_the_next_line_needs_its_open_question(self):
         skill_md = SKILL_MD + "- The I2C clock stretching limit: not in the\n  datasheet.\n"
@@ -776,6 +694,21 @@ class CheckTests(ScriptTestCase):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="-40 \u00b0C"))
         self.assert_fails_with(self.check(self.part_skill(facts)),
                                'vdd-range: quote not found on datasheet page 1: "-40 \u00b0C"')
+
+    def test_a_quote_that_starts_with_a_minus_matches_after_a_name_that_ends_in_a_digit(self):
+        # A real datasheet: "JESD22-A113 -65 °C / 150 °C". A113 is a name, not a number, so the
+        # dash after it is the minus sign of -65.
+        self.datasheet = self.datasheet_with_page_one("JESD22-A113 -65 °C / 150 °C")
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="-65 °C / 150 °C"))
+        result = self.check(self.part_skill(facts))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_quote_that_starts_with_a_list_dash_matches_after_a_sentence_that_ends_in_a_number(self):
+        # A real datasheet: "can be priority 2, 3, or 4. - Priority 2 (P2)": the dash starts a list item.
+        self.datasheet = self.datasheet_with_page_one("can be priority 2, 3, or 4. - Priority 2 (P2)")
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="- Priority 2 (P2)"))
+        result = self.check(self.part_skill(facts))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_a_quote_that_starts_with_a_number_does_not_match_after_its_minus_sign(self):
         # "40 to 85" on a page that reads "-40 to 85" would drop the sign.

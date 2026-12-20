@@ -23,15 +23,16 @@ facts are cited, never assumed. `./scripts/datasheet.py check` proves every cite
 
 ## Tools
 
-`./scripts/datasheet.py` needs Python 3.9 or later and its standard library, nothing else: it runs on the
-host and in the dev image. It names a stream filter it cannot decode, reads a scanned page as empty, and
-shows a character it cannot read as U+FFFD.
+`./scripts/datasheet.py` reads PDFs with pdftotext, which the dev image has, so run it there: from the
+host, as `docs/standards/definition-of-done.md`, "Where the Commands Run", shows. Without pdftotext it stops
+and says where to run. pdftotext reads a scanned page as empty, and may show a character it cannot read as
+U+FFFD.
 
 **Encrypted PDFs.** Many vendors encrypt their datasheets with an empty user password: a PDF viewer opens
-them with no password, but their text is encrypted. The script refuses every encrypted PDF, that kind
-included, and says so. Stop there and tell the user; issue #120 settles how such a datasheet is read. Do not
-work around it with a decrypted copy or another tool's text: the check would then prove the quotes against
-a file the source pin does not name.
+them with no password, and the encryption only limits printing or copying. pdftotext reads those, so the
+script does too. A PDF that needs a password to open is refused: stop there and tell the user. Do not work
+around it with a decrypted copy or another tool's text: the check would then prove the quotes against a
+file the source pin does not name.
 
 ## 1. Get the sources
 
@@ -41,7 +42,7 @@ the vendor's site. Take the newest revision unless the user names one. For each 
 - the URL it came from, and its revision as the document states it (`Rev. 1.4, 2026-03`);
 - its SHA-256: `sha256sum <file>`.
 
-A PDF the script cannot read (step 3 shows it: an error, or empty pages) stops the work: tell the user and
+A PDF pdftotext cannot read (step 3 shows it: an error, or empty pages) stops the work: tell the user and
 ask for another copy.
 
 ## 2. Make the folder
@@ -79,7 +80,7 @@ from this text: search it, read it, copy quotes from it. The check reads the PDF
 copied from the text is found.
 
 Look at the PDF itself only for what the text cannot give: figures, and the places where the text shows
-the replacement character � (U+FFFD), a character the script could not read. A minus sign lost that way
+the replacement character � (U+FFFD), a character pdftotext could not read. A minus sign lost that way
 turns "-40" into "40", so the check refuses a quote that holds a U+FFFD or starts or ends next to one: read
 the value off the PDF page and make it a figure fact.
 
@@ -141,7 +142,9 @@ it is and to use it for driver work on that part.
 - `quote`: the source text, copied from the text of step 3. It is matched as whole words and whole
   numbers, a minus sign kept with its number, each run of whitespace as one space, so a quote may run
   across lines and table cells; dashes and quote marks match their plain forms. Quote enough to carry the
-  value and what it belongs to, from one page: a fact that spans two pages gets a fact per page.
+  value and what it belongs to, from one page: a fact that spans two pages gets a fact per page. A table
+  reads cell by cell, so a row's value may sit between two lines of its description: copy the run as the
+  text shows it, not as the PDF looks.
 - `kind: "figure"` with a `reading` (what was read, and where on the figure) in place of `quote`.
 - `overrides` on every errata fact: the id of the datasheet fact it corrects, or `false` when the datasheet
   has no fact on it.
