@@ -71,8 +71,8 @@ tests that read a PDF skip; CI runs them in the dev image.
 - **Requirements.** What the update holds is in `AGENTS.md`, "Always Update Requirements". The diff against
   the branch the work started from shows it. A change with no behaviour change says so in the PR description.
 - **Secrets scan.** `check_secrets.sh` runs gitleaks, pinned to 8.30.1, on the commits from the base branch
-  to HEAD, and the commit hook runs it on the staged changes. gitleaks is not in the dev image: run it on a
-  host that has it (README, "Host Tools"), or read the `Secrets` PR check. A finding names the file, the line
+  to HEAD, and the commit hook runs it on the staged changes. The dev image has it, so run it there as the
+  other commands (above), or on a host that has it (README, "Host Tools"). A finding names the file, the line
   and the commit, never the secret. A key that reached a pushed commit is public: revoke it, then remove it.
 - **Pull request checks.** Every job in `.github/workflows/pr_checks.yml` (`CONTRIBUTING.md`, "Pull Request
   Checks"). Those the table does not name, such as the build variants and the release boot in QEMU, also run

@@ -166,13 +166,23 @@ RUN case "${INSTALL_AWS}" in \
 # --- Format and lint tools ---
 # For .githooks/pre-commit, scripts/check_format.sh and scripts/lint.sh. Same versions as CI: Ubuntu 24.04's
 # clang-format is 18.1.3, and ruff is pinned here. ruff is linked onto PATH so the git hook finds it without
-# activating the ESP-IDF environment. A late layer, so adding it does not rebuild the ESP-IDF install.
+# activating the ESP-IDF environment. gitleaks, for the hook's secrets scan (scripts/check_secrets.sh), is
+# the release archive the Secrets PR check installs, checked against the same SHA-256
+# (.github/workflows/pr_checks.yml; tests/scripts/test_check_secrets.py keeps the two pins equal): a
+# different archive fails the build. A late layer, so adding it does not rebuild the ESP-IDF install.
 ARG RUFF_VERSION=0.17.6
+ARG GITLEAKS_VERSION=8.30.1
+ARG GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 RUN apt-get update \
     && apt-get install -y --no-install-recommends clang-format shellcheck \
     && rm -rf /var/lib/apt/lists/* \
     && /opt/esp/python/bin/pip install --no-cache-dir "ruff==${RUFF_VERSION}" \
-    && ln -sf /opt/esp/python/bin/ruff /usr/local/bin/ruff
+    && ln -sf /opt/esp/python/bin/ruff /usr/local/bin/ruff \
+    && curl -sSfL --retry 3 -o /tmp/gitleaks.tar.gz \
+        "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+    && echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check --strict \
+    && tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
+    && rm /tmp/gitleaks.tar.gz
 
 # --- PDF tools ---
 # pdftotext from poppler-utils, for scripts/datasheet.py: it turns a part's datasheet into text, page by page,

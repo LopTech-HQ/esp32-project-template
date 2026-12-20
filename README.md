@@ -161,8 +161,8 @@ is plugged into. Linux has both. A board plugged in on the ESP32-S3's own USB po
 
 The commit hook's secrets scan (`scripts/check_secrets.sh`): it refuses a commit that stages a private key
 or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
-container does not have it, so install it on the host, where you commit. Take the release archive and check
-it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
+container has it, so a commit made there is scanned. For a commit made on the host, install it there. Take
+the release archive and check it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
 `sha256sum --check --ignore-missing` reads:
 
 - **Linux and WSL**: `gitleaks_8.30.1_linux_x64.tar.gz` (`linux_arm64` on ARM), from the

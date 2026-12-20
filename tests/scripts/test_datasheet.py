@@ -5,6 +5,7 @@ builds: short PDFs written byte by byte here (no PDF library needed), and part s
 
 The script reads PDFs with pdftotext, which the dev image has. Where pdftotext is missing, as on a host
 without poppler-utils, the tests that read a PDF skip, and the runs that end before a PDF is read still run.
+The Script tests PR check sets REQUIRE_PDFTOTEXT=1, which turns a missing pdftotext into failures there.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -26,8 +27,10 @@ SCRIPT = REPO_ROOT / "scripts" / "datasheet.py"
 # The pages of DATASHEET_PAGES, encrypted with AES-256 and an empty user password, which the standard library
 # cannot do: made once with `qpdf --encrypt "" owner 256 -- plain.pdf datasheet-aes256.pdf` (qpdf 11.9.0).
 AES_DATASHEET = Path(__file__).resolve().parent / "fixtures" / "datasheet-aes256.pdf"
-needs_pdftotext = unittest.skipIf(shutil.which("pdftotext") is None,
-                                  "pdftotext is missing: run these in the dev image, which has it")
+# REQUIRE_PDFTOTEXT=1, set by the Script tests PR check, turns a missing pdftotext into failures, never skips.
+needs_pdftotext = unittest.skipIf(
+    shutil.which("pdftotext") is None and os.environ.get("REQUIRE_PDFTOTEXT") != "1",
+    "pdftotext is missing: run these in the dev image, which has it")
 
 
 # --- Building PDFs ---

@@ -5,8 +5,9 @@ scan, and runs them there the way a commit and CI do. The keys and tokens they f
 time and deleted with the folder: no key-shaped text is ever written into this repo, not even here.
 
 The scan runs gitleaks: the GITLEAKS environment variable names it, else gitleaks on PATH. The tests that
-need it are skipped, with the reason, where it is missing, such as a bare host or the dev image. The Secrets
-PR check sets REQUIRE_GITLEAKS=1, which turns a missing gitleaks into a failure, so there they always run.
+need it are skipped, with the reason, where it is missing, such as a bare host. The Secrets and Script tests
+PR checks set REQUIRE_GITLEAKS=1, which turns a missing gitleaks into a failure, so there they always run: the
+dev image has gitleaks.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -29,7 +30,8 @@ SCAN = REPO_ROOT / "scripts" / "check_secrets.sh"
 GITLEAKS = os.environ.get("GITLEAKS") or shutil.which("gitleaks")
 NEEDS_GITLEAKS = unittest.skipIf(
     GITLEAKS is None and os.environ.get("REQUIRE_GITLEAKS") != "1",
-    "needs gitleaks: set GITLEAKS to its path or put it on PATH (the Secrets PR check runs these)")
+    "needs gitleaks: set GITLEAKS to its path or put it on PATH (the Secrets and Script tests checks run "
+    "these)")
 MISSING_GITLEAKS = "/nonexistent/gitleaks"
 
 
@@ -211,6 +213,24 @@ class SecretsScanTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, output)
         self.assertRegex(output, rf"Commit:\s+{root}")
         self.assert_not_printed(result, body)
+
+
+class GitleaksPinTests(unittest.TestCase):
+    """The dev image's gitleaks is the Secrets PR check's: the same version, from an archive with the same
+    SHA-256, so a commit in the dev container is scanned as CI scans it."""
+
+    def pin(self, path, pattern):
+        text = (REPO_ROOT / path).read_text(encoding="utf-8")
+        found = re.findall(pattern, text, re.MULTILINE)
+        self.assertEqual(len(found), 1, f"{path}: expected one match of {pattern}, found {found}")
+        return found[0]
+
+    def test_the_dev_image_pins_the_gitleaks_of_the_secrets_check(self):
+        for name in ("VERSION", "SHA256"):
+            with self.subTest(name):
+                workflow = self.pin(".github/workflows/pr_checks.yml", rf"^\s+GITLEAKS_{name}: (\S+)$")
+                dockerfile = self.pin(".devcontainer/Dockerfile", rf"^ARG GITLEAKS_{name}=(\S+)$")
+                self.assertEqual(dockerfile, workflow)
 
 
 if __name__ == "__main__":
