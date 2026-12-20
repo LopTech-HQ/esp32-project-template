@@ -31,8 +31,8 @@ The name becomes the CMake project, the firmware's file names (<name>.elf, <name
 31 letters, digits, '_' and '-', starting with a letter or a digit: CMake, file names, C strings and Markdown
 all take it as it is.
 
---start-version follows the release check's rule (scripts/check_release_version.py): MAJOR.MINOR.PATCH or
-MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters. version.txt holds the newest released version, so the
+--start-version follows the release check's rule (scripts/release/check_release_version.py): MAJOR.MINOR.PATCH
+or MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters. version.txt holds the newest released version, so the
 template's 0.0.0 means nothing is released yet (docs/release_process.md, "Versions and changelog"). Without
 --start-version, version.txt is left as it is; after a release, a second run must leave the option out.
 
@@ -58,9 +58,10 @@ import re
 import sys
 from pathlib import Path
 
-import check_release_version
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "release"))  # check_release_version: the version rule
 
-ROOT = Path(__file__).resolve().parent.parent
+import check_release_version  # noqa: E402
 
 # A name CMake takes as a project and target name, that file names, a C string and Markdown take as they are,
 # and that ESP-IDF keeps whole in the image's app description (31 characters).
@@ -463,7 +464,7 @@ def check_version(version):
         raise SetupError(
             f"{version!r} cannot be the starting version. Use MAJOR.MINOR.PATCH or "
             "MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters, as the release check does "
-            "(scripts/check_release_version.py). 0.0.0 means nothing is released yet."
+            "(scripts/release/check_release_version.py). 0.0.0 means nothing is released yet."
         )
 
 

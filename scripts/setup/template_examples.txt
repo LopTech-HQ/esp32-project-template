@@ -1,8 +1,8 @@
-# The template's example code: what scripts/strip_template_examples.py removes from a new project.
+# The template's example code: what scripts/setup/strip_template_examples.py removes from a new project.
 #
 # The examples prove the template's machinery works: a module with a real dependency, a fault of each kind,
 # their e2e suite, and a board-only suite. A project made from the template strips them first, with
-# ./scripts/strip_template_examples.py (/new-project runs it). Machinery stays: the overlay chain, boards,
+# ./scripts/setup/strip_template_examples.py (/new-project runs it). Machinery stays: the overlay chain, boards,
 # guards, test runners, the smoke suite with its crash test, and the empty fault_injection component.
 #
 # Adding an example to the template:
@@ -41,10 +41,10 @@ tests/e2e/suites/fault_injection/
 tests/e2e/suites/psram/
 
 # The strip itself, and the workflows that run it.
-scripts/strip_template_examples.py
+scripts/setup/strip_template_examples.py
 .github/workflows/template_checks.yml
 .github/workflows/template_cleanup.yml
-scripts/template_examples.txt
+scripts/setup/template_examples.txt
 tests/scripts/test_strip_template_examples.py
 
 [names]

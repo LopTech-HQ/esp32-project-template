@@ -1,4 +1,4 @@
-"""Tests for scripts/check_interface_includes.py (a module includes only other modules' interfaces).
+"""Tests for scripts/checks/check_interface_includes.py (a module includes only other modules' interfaces).
 
 Each test builds a small git repository with a copy of the check and the given source files, runs the check
 there the way CI does, and reads its exit code and report. The last test runs the check on this repository
@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_interface_includes.py"
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_interface_includes.py"
 
 CORE = "components/app_core"
 
@@ -48,15 +48,18 @@ class CheckInterfaceIncludesTests(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
         if gitignore is not None:
             (repo / ".gitignore").write_text(gitignore, encoding="utf-8")
-        (repo / "scripts").mkdir(exist_ok=True)
-        shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+        (repo / "scripts" / "checks").mkdir(parents=True, exist_ok=True)
+        shutil.copy(SCRIPT, repo / "scripts" / "checks" / SCRIPT.name)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         if deleted:
             subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
             for rel in deleted:
                 (repo / rel).unlink()
         return subprocess.run(
-            [sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo, capture_output=True, text=True
+            [sys.executable, str(repo / "scripts" / "checks" / SCRIPT.name)],
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
 
     # --- What fails ---

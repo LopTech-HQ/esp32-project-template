@@ -1,7 +1,7 @@
 # Board: ESP32-S3 module with 16 MB flash and 8 MB octal PSRAM (N16R8).
 # Applied after sdkconfig.defaults. The chip, the flash size and the PSRAM block live here and nowhere else:
 # CMake takes the build target from CONFIG_IDF_TARGET in this file, and every build fails when the generated
-# sdkconfig has another chip or flash size (scripts/check_sdkconfig.py).
+# sdkconfig has another chip or flash size (scripts/checks/check_sdkconfig.py).
 CONFIG_IDF_TARGET="esp32s3"
 
 # Flash configuration

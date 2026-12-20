@@ -1,4 +1,4 @@
-"""Tests for scripts/check_sdkconfig.py (the sdkconfig drift check).
+"""Tests for scripts/checks/check_sdkconfig.py (the sdkconfig drift check).
 
 The command-line tests run the script with a small stand-in for ESP-IDF's kconfgen, so they need no ESP-IDF.
 The stand-in merges the --defaults files in order, drops CONFIG_FAKE_DROP_* keys (an option whose
@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_sdkconfig.py"
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_sdkconfig.py"
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "checks"))
 
 import check_sdkconfig as check  # noqa: E402
 

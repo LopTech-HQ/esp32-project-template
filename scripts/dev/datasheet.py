@@ -5,12 +5,12 @@ A part skill (.agents/skills/part-<name>/, made with the datasheet-to-part-skill
 firmware needs from a part's datasheet. Every fact it states cites an entry of its references/facts.json, and
 every entry names the PDF page, the table, figure or section, and a verbatim quote. This script checks that.
 
-    ./scripts/datasheet.py text <pdf> > <pdf>.txt
+    ./scripts/dev/datasheet.py text <pdf> > <pdf>.txt
         Prints the text of every page under a "[page N]" line, N the page as a PDF viewer counts it, from 1.
         The datasheet is converted once, and the work goes on from that text. A character pdftotext cannot
         read may show as U+FFFD.
 
-    ./scripts/datasheet.py check .agents/skills/part-<name> [--pdf <source>=<file>]...
+    ./scripts/dev/datasheet.py check .agents/skills/part-<name> [--pdf <source>=<file>]...
         Checks the part skill. Each source's PDF is the file its pin names, relative to the part skill's
         folder (committed in a private repo only), or the file --pdf gives (a public repo downloads it).
 

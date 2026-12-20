@@ -8,7 +8,7 @@
 #
 # It checks the staged content, not the working tree: the staged files are copied to a temp folder with the
 # tool configs. A tool missing on this machine is skipped with a warning; CI still runs it.
-#   Every file  gitleaks, through scripts/check_secrets.sh (GITLEAKS, else gitleaks on PATH; CI pins 8.30.1)
+#   Every file  gitleaks, through scripts/checks/check_secrets.sh (GITLEAKS, else gitleaks on PATH; CI pins 8.30.1)
 #   C and C++   clang-format (CLANG_FORMAT, else clang-format on PATH; CI pins 18.1.3)
 #   Shell       shellcheck
 #   Python      ruff format (layout) and ruff check (rules), both set in ruff.toml; CI pins 0.17.6
@@ -47,7 +47,7 @@ finish() {
 # Every staged file, whatever its type: a key can sit in any of them.
 GITLEAKS="${GITLEAKS:-gitleaks}"
 if command -v "${GITLEAKS}" >/dev/null 2>&1; then
-    if ! GITLEAKS="${GITLEAKS}" ./scripts/check_secrets.sh --staged; then
+    if ! GITLEAKS="${GITLEAKS}" ./scripts/checks/check_secrets.sh --staged; then
         FAILED=1
     fi
 else
@@ -71,7 +71,7 @@ if [[ ${#C_FILES[@]} -gt 0 ]]; then
     CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
     if command -v "${CLANG_FORMAT}" >/dev/null 2>&1; then
         if ! (cd "${STAGED_DIR}" && "${CLANG_FORMAT}" --dry-run --Werror "${C_FILES[@]}"); then
-            echo "Fix: ./scripts/check_format.sh --fix, then git add the files." >&2
+            echo "Fix: ./scripts/checks/check_format.sh --fix, then git add the files." >&2
             FAILED=1
         fi
     else
@@ -93,7 +93,7 @@ fi
 if [[ ${#PY_FILES[@]} -gt 0 ]]; then
     if command -v ruff >/dev/null 2>&1; then
         if ! (cd "${STAGED_DIR}" && ruff format --check --no-cache "${PY_FILES[@]}"); then
-            echo "Fix: ./scripts/check_format.sh --fix, then git add the files." >&2
+            echo "Fix: ./scripts/checks/check_format.sh --fix, then git add the files." >&2
             FAILED=1
         fi
         if ! (cd "${STAGED_DIR}" && ruff check --no-cache "${PY_FILES[@]}"); then

@@ -1,4 +1,4 @@
-"""Tests for scripts/project_identity.py (sets the project's name, starting version and code owners).
+"""Tests for scripts/setup/project_identity.py (sets the project's name, starting version and code owners).
 
 Each test writes the identity files, as the template ships them, into a temporary folder and runs the script
 there. No test writes to this checkout's own files; one reads them, to check that the script still finds
@@ -18,7 +18,8 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "setup"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "release"))
 
 import check_release_version  # noqa: E402
 import project_identity  # noqa: E402

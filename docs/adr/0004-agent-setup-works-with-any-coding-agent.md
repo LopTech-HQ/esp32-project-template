@@ -35,7 +35,7 @@ instructions, follow the same rules and use the same skills.
 
 ## Consequences
 
--   The agent doc checker (`scripts/check_agent_docs.py`) reads `AGENTS.md` and `docs/standards/`, and reports
+-   The agent doc checker (`scripts/checks/check_agent_docs.py`) reads `AGENTS.md` and `docs/standards/`, and reports
     a dead import line in `CLAUDE.md`, which would otherwise drop every rule without a word.
 -   The changelog in `docs/requirements.md` has an Issue column; its two earlier rows now carry #7 and #11.
 -   `docs/standards/change-management.md` keeps the minimal-change rule, read before writing, the
@@ -44,4 +44,4 @@ instructions, follow the same rules and use the same skills.
 -   `.claude/commands/` is gone (#60). `/scaffold-project` and `/setup-ci` became skills in `.agents/skills/`,
     then one, `/new-project` (#61); the other six commands' jobs went to the issue workflow and to recipes in
     `docs/standards/`.
-    `scripts/check_skill_links.py` fails a PR when a skill has no right link in `.claude/skills/`.
+    `scripts/checks/check_skill_links.py` fails a PR when a skill has no right link in `.claude/skills/`.

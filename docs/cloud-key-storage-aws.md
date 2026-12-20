@@ -198,7 +198,7 @@ Nobody needs `s3:DeleteObject` for daily work. Keep deletes with the AWS account
 ## 5. Store a New Key
 
 Make the key as described in [release_process.md](release_process.md), "Generating a New Key":
-`./scripts/signing_key.py new` also sets the CI copy, the `SECURE_BOOT_SIGNING_KEY` secret. Then upload the
+`./scripts/release/signing_key.py new` also sets the CI copy, the `SECURE_BOOT_SIGNING_KEY` secret. Then upload the
 master copy:
 
 ```bash
@@ -215,7 +215,7 @@ aws s3 ls "s3://$BUCKET/keys/"
 aws s3 cp "s3://$BUCKET/keys/secure_boot_signing_key.pem" keys/secure_boot_signing_key.pem
 chmod 600 keys/secure_boot_signing_key.pem
 
-./scripts/build_release.sh --type release
+./scripts/release/build_release.sh --type release
 ```
 
 `keys/` is gitignored. Delete the local copy when you no longer need it:

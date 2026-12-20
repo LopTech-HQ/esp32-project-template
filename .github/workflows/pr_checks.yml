@@ -42,13 +42,13 @@ jobs:
                   SETUP: ${{ inputs.setup }}
               run: bash -c "$SETUP"
 
-            # The versions scripts/check_format.sh names. Other versions format some code differently. ruff is
+            # The versions scripts/checks/check_format.sh names. Other versions format some code differently. ruff is
             # the version the Lint job and .githooks/pre-commit name too.
             - name: Install clang-format and ruff
               run: pipx install clang-format==18.1.3 && pipx install ruff==0.17.6
 
             - name: Check formatting
-              run: ./scripts/check_format.sh
+              run: ./scripts/checks/check_format.sh
 
     lint:
         name: Lint
@@ -73,7 +73,7 @@ jobs:
                   pipx install ruff==0.17.6
 
             - name: Lint shell and Python
-              run: ./scripts/lint.sh
+              run: ./scripts/checks/lint.sh
 
     secrets:
         name: Secrets
@@ -113,7 +113,7 @@ jobs:
             - name: Scan the new commits for keys and tokens
               env:
                   BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-              run: ./scripts/check_secrets.sh "$BASE"
+              run: ./scripts/checks/check_secrets.sh "$BASE"
 
             # The scan and the commit hook, each on a temporary repo with a key the tests generate, so this
             # check proves it fails on one. REQUIRE_GITLEAKS=1: a missing gitleaks fails them, never skips.
@@ -137,7 +137,7 @@ jobs:
               run: bash -c "$SETUP"
 
             - name: Check agent doc references
-              run: ./scripts/check_agent_docs.py
+              run: ./scripts/checks/check_agent_docs.py
 
     skill-links:
         name: Skill links
@@ -155,7 +155,7 @@ jobs:
 
             # Each skill in .agents/skills/ needs its relative link in .claude/skills/ (ADR 0004).
             - name: Check skill links
-              run: ./scripts/check_skill_links.py
+              run: ./scripts/checks/check_skill_links.py
 
     interface-includes:
         name: Interface includes
@@ -174,7 +174,7 @@ jobs:
             # A module or a test includes another module's interface, never its concrete header
             # (docs/standards/coding-standards.md, "File Organization").
             - name: Check interface includes
-              run: ./scripts/check_interface_includes.py
+              run: ./scripts/checks/check_interface_includes.py
 
     esp-idf:
         name: ${{ matrix.check.name }}
@@ -200,23 +200,23 @@ jobs:
                     # environment, which every ESP-IDF install has. The image's system Python has one only
                     # because an unrelated Ubuntu package pulls it in.
                     - name: Skill frontmatter
-                      command: ./scripts/check_skill_frontmatter.py
+                      command: ./scripts/checks/check_skill_frontmatter.py
                     # Every part skill in .agents/skills/ whose pinned PDF is committed under its source/ is
-                    # proved against it with scripts/datasheet.py. One whose PDF is not committed is listed as
+                    # proved against it with scripts/dev/datasheet.py. One whose PDF is not committed is listed as
                     # not checked: CI downloads nothing. No part skill: nothing to check, the job passes.
                     - name: Part skills
-                      command: ./scripts/check_part_skills.py
+                      command: ./scripts/checks/check_part_skills.py
                     - name: Build variants
-                      command: ./scripts/check_variants.sh
+                      command: ./scripts/checks/check_variants.sh
                     # Builds a release ZIP with a throwaway key, writes it with esptool and boots it in the
                     # dev image's QEMU.
                     - name: Release boot in QEMU
-                      command: ./scripts/check_release_boot_qemu.py
+                      command: ./scripts/checks/check_release_boot_qemu.py
                     # Builds a dev ZIP, writes it with esptool from its flash_args and boots it in QEMU.
                     - name: Dev ZIP in QEMU
-                      command: ./scripts/check_release_boot_qemu.py --type dev
+                      command: ./scripts/checks/check_release_boot_qemu.py --type dev
                     # Builds the smoke suite and runs it in QEMU: the boot, the crash at boot and its core dump,
-                    # read by the e2e helper and by scripts/board.py from QEMU's flash image.
+                    # read by the e2e helper and by scripts/dev/board.py from QEMU's flash image.
                     - name: Smoke e2e in QEMU
                       command: ./tests/e2e/run_e2e.sh smoke --qemu
         steps:
@@ -231,7 +231,7 @@ jobs:
               run: bash -c "$SETUP"
 
             # The image the check runs in: the dev image published for this checkout's Dockerfile, so the
-            # versions in its Dockerfile are the only ones (scripts/dev_image.py; CONTRIBUTING.md, "Dev Image").
+            # versions in its Dockerfile are the only ones (scripts/dev/dev_image.py; CONTRIBUTING.md, "Dev Image").
             # The login is for a private package; a public one is pulled without it. Docker warns that it
             # stores the login unencrypted: it is this job's own token, which ends with the job, on a runner
             # that is thrown away.
@@ -241,7 +241,7 @@ jobs:
                   GITHUB_TOKEN: ${{ github.token }}
               run: |
                   echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-                  ./scripts/dev_image.py ref >> "$GITHUB_OUTPUT"
+                  ./scripts/dev/dev_image.py ref >> "$GITHUB_OUTPUT"
 
             # The image's download, in a step of its own: a failed one fails here, under a name that says so,
             # and never reads as a failed check (#128). No retry, so a flaky download shows rather than hides.

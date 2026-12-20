@@ -44,7 +44,7 @@ question on the map, never a guess.
 States, behaviour, diagrams and components (sections 7 to 10) follow from these answers, through the map's
 tickets and the rules in `docs/standards/architecture-patterns.md`.
 
-`./scripts/board.py info` compares a board's chip, flash size and in-package PSRAM with the build, so those
+`./scripts/dev/board.py info` compares a board's chip, flash size and in-package PSRAM with the build, so those
 answers can be checked on the first board that arrives. PSRAM on the board, outside the chip's package, it
 does not see.
 
@@ -75,5 +75,5 @@ similar part, and becomes an open question. Errata win over the datasheet, and b
 wherever the fact lands: `docs/requirements.md`, a ticket, a comment in the code.
 
 For a part the firmware drives, `/datasheet-to-part-skill` reads its datasheet and errata into a part skill,
-`.agents/skills/part-<name>/`, that follows this rule, and `./scripts/datasheet.py check` proves each quote
+`.agents/skills/part-<name>/`, that follows this rule, and `./scripts/dev/datasheet.py check` proves each quote
 against the pinned PDF (`docs/agent-usage-guide.md`, "Driver").

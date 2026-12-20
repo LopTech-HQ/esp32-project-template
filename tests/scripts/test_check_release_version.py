@@ -1,4 +1,4 @@
-"""Tests for scripts/check_release_version.py (the release gate).
+"""Tests for scripts/release/check_release_version.py (the release gate).
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "release"))
 
 import check_release_version as gate  # noqa: E402
 
@@ -180,7 +180,7 @@ class CommandLineTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
 
     def run_gate(self):
-        script = REPO_ROOT / "scripts" / "check_release_version.py"
+        script = REPO_ROOT / "scripts" / "release" / "check_release_version.py"
         return subprocess.run(
             [sys.executable, str(script), "--repo", str(self.repo)],
             capture_output=True,

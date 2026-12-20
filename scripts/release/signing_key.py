@@ -2,7 +2,7 @@
 """The Secure Boot signing key: make it in the dev image and give it to CI, without ever printing it.
 
 Usage:
-  ./scripts/signing_key.py new [--repo <owner>/<name>]
+  ./scripts/release/signing_key.py new [--repo <owner>/<name>]
 
   new   For a project that uses Secure Boot. Checks first, then makes the key and sets the CI secret:
           1. gh (the GitHub CLI) is installed and logged in to github.com.
@@ -44,15 +44,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))  # dev_image: the repository and the dev image
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "dev"))  # dev_image: the repository and the dev image
 
 import dev_image  # noqa: E402
 
 SECRET = "SECURE_BOOT_SIGNING_KEY"
-# The key sdkconfig.release names (CONFIG_SECURE_BOOT_SIGNING_KEY) and scripts/build_release.sh checks.
+# The key sdkconfig.release names (CONFIG_SECURE_BOOT_SIGNING_KEY) and scripts/release/build_release.sh
+# checks.
 KEY_FILE = "keys/secure_boot_signing_key.pem"
-RERUN = "./scripts/signing_key.py new"
+RERUN = "./scripts/release/signing_key.py new"
 BY_HAND_DOC = 'docs/release_process.md, "Signing Key Management"'
 
 # Run in the dev image. The key is made in /dev/shm, a memory file system, so it never reaches the container's
@@ -190,7 +191,7 @@ def find_or_pull_image(root):
             ) from None
         if error.kind == "not_published":
             raise SetupError(
-                f"{error}\nNo key was made. Publish it first: ./scripts/dev_image.py publish "
+                f"{error}\nNo key was made. Publish it first: ./scripts/dev/dev_image.py publish "
                 '(CONTRIBUTING.md, "Dev Image").'
             ) from None
         raise SetupError(f"{error} No key was made.") from None

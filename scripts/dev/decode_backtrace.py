@@ -2,7 +2,7 @@
 """Decode the backtrace addresses in an ESP-IDF panic log to function names and file:line.
 
 Usage:
-    scripts/decode_backtrace.py <elf> [log]      reads the log from stdin when none is given
+    scripts/dev/decode_backtrace.py <elf> [log]      reads the log from stdin when none is given
 
 Works on any saved serial log, not only the on-target runner's. Picks the addr2line that matches the ELF:
 Xtensa (ESP32, ESP32-S2, ESP32-S3) or RISC-V (ESP32-C and -H series, ESP32-P4). Needs the ESP-IDF

@@ -17,7 +17,7 @@ so, so the skill also finishes a setup that stopped halfway.
 
 ## Host check
 
-Run `./scripts/check_host.py`. It changes nothing. Exit 0: go on. Exit 1: take its `missing:` lines one at a
+Run `./scripts/setup/check_host.py`. It changes nothing. Exit 0: go on. Exit 1: take its `missing:` lines one at a
 time. Each ends with the README section that installs the item: offer that section's commands, run them only
 on a yes, and run the check again. Commands that need `sudo`, a password or an installer window are the user's
 to run: hand them over and wait. The USB serial driver line may not apply (the check says when): the user
@@ -35,22 +35,22 @@ Done when the check exits 0, or every line still missing is one the user chose t
 
 The template's example code goes first. A repository made with GitHub's "Use this template" strips itself: the
 Template cleanup workflow pushes the stripped result to `main` on the first push. So while
-`scripts/template_examples.txt` is still here:
+`scripts/setup/template_examples.txt` is still here:
 
 1. When `origin` is on GitHub, look at the workflow first: `gh run list --workflow template_cleanup.yml`.
    While its run is queued or in progress, wait for it (`gh run watch <id>`). Then fetch: if `origin/main` no
-   longer has `scripts/template_examples.txt`, the workflow ran, so pull it.
-2. Otherwise the workflow did not run. Show the dry run, `./scripts/strip_template_examples.py --dry-run`,
-   then run `./scripts/strip_template_examples.py` and commit the staged result as
+   longer has `scripts/setup/template_examples.txt`, the workflow ran, so pull it.
+2. Otherwise the workflow did not run. Show the dry run, `./scripts/setup/strip_template_examples.py --dry-run`,
+   then run `./scripts/setup/strip_template_examples.py` and commit the staged result as
    `chore: Strip the template examples`. The strip refuses a tree with uncommitted changes.
 
-Done when `scripts/template_examples.txt` is gone. The strip removes this section with it.
+Done when `scripts/setup/template_examples.txt` is gone. The strip removes this section with it.
 
 <!-- TEMPLATE-EXAMPLE-END strip -->
 
 ## Project identity
 
-`./scripts/project_identity.py show` prints each field and marks the ones still on the template's placeholder.
+`./scripts/setup/project_identity.py show` prints each field and marks the ones still on the template's placeholder.
 Ask for:
 
 -   the project name, 1 to 31 letters, digits, `_` and `-`: it names the CMake project, the firmware binary
@@ -64,7 +64,7 @@ Ask for:
 -   the code owners' GitHub handles (`@user` or `@org/team`), or none for a project with one developer, which
     writes no `.github/CODEOWNERS`.
 
-Show what `./scripts/project_identity.py set <name> --dry-run` would change, with
+Show what `./scripts/setup/project_identity.py set <name> --dry-run` would change, with
 `--description "<description>"`, `--start-version <version>` and one `--owner <handle>` per owner as answered.
 Setting the name also starts the requirements' history at 1.0 on that day: the template's own changelog rows
 in `docs/requirements.md` go. Then run it without `--dry-run`, show `git diff`, and commit as
@@ -75,7 +75,7 @@ Done when the script printed "Set:" or "Already set:" for every field asked for,
 
 ## Secure Boot and the signing key
 
-A release build (`./scripts/build_release.sh --type release`, or the release workflow) signs the firmware with
+A release build (`./scripts/release/build_release.sh --type release`, or the release workflow) signs the firmware with
 the project's signing key, and its first boot turns on Secure Boot and flash encryption and locks the unit for
 good (`docs/standards/security-and-release.md`). Dev builds and every pull request check run without the key.
 
@@ -83,14 +83,14 @@ Ask, in order:
 
 1. **Secure Boot on or off.** Off: nothing is made or changed, and this section ends. Tell the user that
    release builds keep Secure Boot (`sdkconfig.release`) and stop until a key exists, and that
-   `./scripts/signing_key.py new` makes one when they need it.
+   `./scripts/release/signing_key.py new` makes one when they need it.
 2. **Where the master copy of the key is kept** (`docs/standards/security-and-release.md`, "Signing Key
    Management").
     - A password manager or encrypted offline storage, the default: nothing in the repo changes.
     - AWS S3, opt-in: ask for the bucket and its region. Do "Turn It On" in `docs/cloud-key-storage-aws.md`
       and commit it as `chore: Turn on the AWS tools for the signing key`. The rest of that guide is the
       user's, with their bucket and region filled in.
-3. **Make the key.** Run `./scripts/signing_key.py new` on the host, with `--repo <owner>/<name>` when
+3. **Make the key.** Run `./scripts/release/signing_key.py new` on the host, with `--repo <owner>/<name>` when
    `origin` is not the project's GitHub repository, and pass on what it prints. It writes the key to
    `keys/secure_boot_signing_key.pem` and sets the `SECURE_BOOT_SIGNING_KEY` secret, and never replaces
    either. When it stops because the repository has the secret already, an earlier run did this step: go on.

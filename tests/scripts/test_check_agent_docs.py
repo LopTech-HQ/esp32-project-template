@@ -1,4 +1,5 @@
-"""Tests for scripts/check_agent_docs.py: dead references in the agent docs, and the skills the docs name.
+"""Tests for scripts/checks/check_agent_docs.py: dead references in the agent docs, and the skills the docs
+name.
 
 Each test builds a small git repository with a copy of the checker and the given files, runs the checker there
 the way CI does, and reads its exit code and report.
@@ -15,12 +16,12 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_agent_docs.py"
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_agent_docs.py"
 
 # Files every test repository holds, so the paths the docs name have a top-level folder to start from.
 BASE_FILES = {
     "docs/standards/coding-standards.md": "# Coding Standards\n",
-    "scripts/lint.sh": "#!/bin/bash\n",
+    "scripts/checks/lint.sh": "#!/bin/bash\n",
 }
 
 
@@ -36,11 +37,14 @@ class CheckerRun:
             path = repo / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
-        shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+        shutil.copy(SCRIPT, repo / "scripts" / "checks" / SCRIPT.name)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         return subprocess.run(
-            [sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo, capture_output=True, text=True
+            [sys.executable, str(repo / "scripts" / "checks" / SCRIPT.name)],
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
 
 
@@ -250,7 +254,7 @@ class SkillNamesTests(CheckerRun, unittest.TestCase):
         self.assertIn("README.md:11: path docs/standards/gone.md: not in the repo", result.stdout)
 
     def test_existing_paths_in_the_readme_pass(self):
-        extra = "\nRun `scripts/lint.sh`; the rules are in `docs/standards/`.\n"
+        extra = "\nRun `scripts/checks/lint.sh`; the rules are in `docs/standards/`.\n"
         result = self.run_checker(skill_docs(readme_extra=extra))
         self.assertEqual(result.returncode, 0, result.stdout)
 

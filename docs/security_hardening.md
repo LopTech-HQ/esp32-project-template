@@ -129,7 +129,7 @@ blocks and the unused key slots are protected (`esp_secure_boot_init_checks()`,
 `esp_flash_encryption_init_checks()`).
 
 The two bootloader tables, and the app's table where the app starts, are what QEMU's eFuse file holds after
-a first boot of the release image, and `scripts/check_release_boot_qemu.py` fails when they differ (QEMU). On
+a first boot of the release image, and `scripts/checks/check_release_boot_qemu.py` fails when they differ (QEMU). On
 a blank chip the digest goes to `KEY0` and the flash key to `KEY1`; a chip with a key block already in use
 gets the next free blocks.
 
@@ -153,7 +153,7 @@ In this order. Steps 1 to 4 can be repeated as often as needed. From step 6 on, 
    Management".
 3. **Build the release.** [release_process.md](release_process.md), "Versions and changelog" and "Release
    Build". The build checks the tag, the version and the changelog, and that no test hook is on.
-4. **Rehearse in QEMU.** `./scripts/check_release_boot_qemu.py` builds a release image with a throwaway key
+4. **Rehearse in QEMU.** `./scripts/checks/check_release_boot_qemu.py` builds a release image with a throwaway key
    and checks what its first boot burns. It needs no board. See [QEMU](#qemu).
 5. **Test on a spare board first.** Flash the release ZIP you are about to ship to one spare board and go
    through [Test the image you sign](#test-the-image-you-sign-the-spare-board-checklist), every line. The
@@ -220,7 +220,7 @@ is on in the chip's eFuses (`esptool: cmds.py`, `write_flash()`; QEMU). On a uni
 release image it is the one option that lets a plain write through and bricks the unit (see
 [Serial after release](#serial-after-release)).
 
-`scripts/create_release.py` checks every ZIP it writes. On every pull request the `Release boot in QEMU`
+`scripts/release/create_release.py` checks every ZIP it writes. On every pull request the `Release boot in QEMU`
 check writes a release ZIP to a blank emulated chip with plain esptool, both from `flash_args` and as the
 merged image, checks that every image lands byte for byte, and boots it (see [QEMU](#qemu)).
 
@@ -603,17 +603,17 @@ Two scripts work with emulated eFuses, for rehearsing without a board. Both run 
 Neither can reach a real board: they take no serial port, they only talk to the QEMU they started
 themselves, and they check that before every tool run.
 
-**`scripts/qemu_efuse.py`**: the eFuses of an emulated ESP32-S3 are a file.
+**`scripts/dev/qemu_efuse.py`**: the eFuses of an emulated ESP32-S3 are a file.
 
 ```bash
-./scripts/qemu_efuse.py create-efuse efuse.bin                # a blank chip
-./scripts/qemu_efuse.py summary --efuse efuse.bin             # espefuse.py summary
-./scripts/qemu_efuse.py burn --efuse efuse.bin DIS_USB_OTG 1  # espefuse.py burn_efuse
-./scripts/qemu_efuse.py esptool --efuse efuse.bin -- get_security_info
-./scripts/qemu_efuse.py dump --efuse efuse.bin                # decode the file itself, no QEMU
-./scripts/qemu_efuse.py create-flash flash.bin                # an erased 16 MB flash image
-./scripts/qemu_efuse.py reset --efuse efuse.bin --flash flash.bin   # normal boot, prints UART0
-./scripts/qemu_efuse.py start --efuse efuse.bin               # download mode until Ctrl-C
+./scripts/dev/qemu_efuse.py create-efuse efuse.bin                # a blank chip
+./scripts/dev/qemu_efuse.py summary --efuse efuse.bin             # espefuse.py summary
+./scripts/dev/qemu_efuse.py burn --efuse efuse.bin DIS_USB_OTG 1  # espefuse.py burn_efuse
+./scripts/dev/qemu_efuse.py esptool --efuse efuse.bin -- get_security_info
+./scripts/dev/qemu_efuse.py dump --efuse efuse.bin                # decode the file itself, no QEMU
+./scripts/dev/qemu_efuse.py create-flash flash.bin                # an erased 16 MB flash image
+./scripts/dev/qemu_efuse.py reset --efuse efuse.bin --flash flash.bin   # normal boot, prints UART0
+./scripts/dev/qemu_efuse.py start --efuse efuse.bin               # download mode until Ctrl-C
 ```
 
 `espefuse` and `esptool` pass a command of those tools on, after `--`, with its options in their long form:
@@ -627,19 +627,19 @@ One command shows secure download mode from start to end: it creates an eFuse fi
 still works:
 
 ```bash
-./scripts/qemu_efuse.py check-secure-download
+./scripts/dev/qemu_efuse.py check-secure-download
 ```
 
-**`scripts/check_release_boot_qemu.py`**: the first boot of a release ZIP.
+**`scripts/checks/check_release_boot_qemu.py`**: the first boot of a release ZIP.
 
 ```bash
-./scripts/check_release_boot_qemu.py                   # build, pack, flash, boot, check; a few minutes
-./scripts/check_release_boot_qemu.py --keep /tmp/rb    # keep the build, ZIP, flash and eFuse files, logs
-./scripts/check_release_boot_qemu.py --type dev        # the same for a dev ZIP: flash from flash_args, boot
+./scripts/checks/check_release_boot_qemu.py                   # build, pack, flash, boot, check; a few minutes
+./scripts/checks/check_release_boot_qemu.py --keep /tmp/rb    # keep the build, ZIP, flash and eFuse files, logs
+./scripts/checks/check_release_boot_qemu.py --type dev        # the same for a dev ZIP: flash from flash_args, boot
 ```
 
 It copies the project to a temp folder (without `keys/`), makes a throwaway signing key there, builds the
-release image for the QEMU board, packs the release ZIP with `scripts/create_release.py`, writes the ZIP's
+release image for the QEMU board, packs the release ZIP with `scripts/release/create_release.py`, writes the ZIP's
 merged image to a blank chip with plain esptool, boots it, and checks that the eFuses are exactly the
 bootloader tables in [What the first boot burns](#what-the-first-boot-burns), that `KEY0` is the digest of
 the key it signed with, that `get_security_info` reports the state in

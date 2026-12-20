@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check the first boot of a release ZIP in QEMU: the chip locks itself the way the guide says.
 
-Builds a release image with a throwaway signing key and packs it with scripts/create_release.py, which also
-checks the ZIP. Then it writes the ZIP with plain esptool to an emulated chip with blank flash and blank
+Builds a release image with a throwaway signing key and packs it with scripts/release/create_release.py, which
+also checks the ZIP. Then it writes the ZIP with plain esptool to an emulated chip with blank flash and blank
 eFuses, as a blank unit is flashed (docs/security_hardening.md, "Flashing a blank unit"): once from the
 arguments in flash_args and once as the merged image, each time checking that the flash holds every image byte
 for byte (esptool must not touch the signed bootloader). It boots the merged-image flash, waits until the
@@ -34,7 +34,8 @@ release.json. So both ways of flashing a ZIP, the merged image and flash_args, a
 two checks.
 
 Usage:
-  ./scripts/check_release_boot_qemu.py [--type release|dev] [--keep <folder>] [--no-build] [--tcp-port <n>]
+  ./scripts/checks/check_release_boot_qemu.py [--type release|dev] [--keep <folder>] [--no-build]
+                                              [--tcp-port <n>]
 
   --type <type>     release (the default) or dev.
   --keep <folder>   Work in this folder and keep it: the project copy, the build, the ZIP and its unpacked
@@ -44,11 +45,11 @@ Usage:
   --tcp-port <n>    TCP port on 127.0.0.1 for QEMU's serial port. Default 5555.
 
 The build runs in a copy of the project, so the throwaway key never sits in the project's keys/ folder and
-a real key there is never used or copied. QEMU only: every chip access goes through scripts/qemu_efuse.py,
+a real key there is never used or copied. QEMU only: every chip access goes through scripts/dev/qemu_efuse.py,
 which takes no serial port. qemu_efuse.py refuses an @file argument, so the dev check passes flash_args'
 arguments themselves, read the way esptool reads `@flash_args`, with the images' paths in the unpacked ZIP.
 
-Needs an ESP-IDF environment with QEMU: the dev container, or the dev image (scripts/dev_image.py).
+Needs an ESP-IDF environment with QEMU: the dev container, or the dev image (scripts/dev/dev_image.py).
 Exit code: 0 when every check passes, 1 when one fails, 2 on a usage or setup error.
 """
 
@@ -63,8 +64,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "release"))  # create_release: the ZIP
+sys.path.insert(0, str(ROOT / "scripts" / "dev"))  # qemu_efuse: the emulated eFuses
 
 import create_release  # noqa: E402
 import qemu_efuse  # noqa: E402
@@ -199,8 +201,8 @@ def compare_efuses(actual, expected):
 def copy_project(source, destination):
     """Copies the project without its top-level git data, build folders and keys.
 
-    The patterns apply to the project root only: scripts/build_release.sh or a module folder named keystore
-    further down is project code and is copied.
+    The patterns apply to the project root only: scripts/release/build_release.sh or a module folder named
+    keystore further down is project code and is copied.
     """
     root = os.path.realpath(source)
     skip_at_root = shutil.ignore_patterns(*COPY_IGNORE)
@@ -333,7 +335,10 @@ def build(work, kind):
 
 
 def pack(work, build_dir, out=print):
-    """Packs the build with scripts/create_release.py, checks the ZIP, and unpacks it. Returns the folder."""
+    """Packs the build with scripts/release/create_release.py, checks the ZIP, and unpacks it.
+
+    Returns the folder.
+    """
     zips = work / "zip"
     unpacked = work / "unpacked"
     for folder in (zips, unpacked):
@@ -348,7 +353,7 @@ def pack(work, build_dir, out=print):
         raise RunError(f"The ZIP fails its check ({zip_path.name}):\n  " + "\n  ".join(problems))
     with zipfile.ZipFile(zip_path) as archive:
         archive.extractall(unpacked)
-    out(f"ZIP: {zip_path.name}, check passed (scripts/create_release.py --check).")
+    out(f"ZIP: {zip_path.name}, check passed (scripts/release/create_release.py --check).")
     return unpacked
 
 

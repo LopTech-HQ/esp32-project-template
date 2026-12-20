@@ -1,4 +1,4 @@
-"""Tests for scripts/datasheet.py: the datasheet's text, page by page, and the part skill check.
+"""Tests for scripts/dev/datasheet.py: the datasheet's text, page by page, and the part skill check.
 
 Every test runs the script at its command line, the way a person or an agent does, on fixtures the test
 builds: short PDFs written byte by byte here (no PDF library needed), and part skills that cite them.
@@ -23,7 +23,7 @@ import zlib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "datasheet.py"
+SCRIPT = REPO_ROOT / "scripts" / "dev" / "datasheet.py"
 # The pages of DATASHEET_PAGES, encrypted with AES-256 and an empty user password, which the standard library
 # cannot do: made once with `qpdf --encrypt "" owner 256 -- plain.pdf datasheet-aes256.pdf` (qpdf 11.9.0).
 AES_DATASHEET = Path(__file__).resolve().parent / "fixtures" / "datasheet-aes256.pdf"

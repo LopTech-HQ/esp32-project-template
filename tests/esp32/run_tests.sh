@@ -90,7 +90,7 @@ python "${SCRIPT_DIR}/serial_runner.py" run --port "${PORT}" --log "${LOG}" --ti
 RESULT=$?
 
 if [[ "${RESULT}" -eq 3 ]]; then
-    python "${ROOT_DIR}/scripts/decode_backtrace.py" "${ELF}" "${LOG}"
+    python "${ROOT_DIR}/scripts/dev/decode_backtrace.py" "${ELF}" "${LOG}"
 fi
 
 exit "${RESULT}"

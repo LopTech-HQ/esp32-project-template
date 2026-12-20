@@ -1,4 +1,5 @@
-"""Tests for the secrets scan: scripts/check_secrets.sh, and the commit hook (.githooks/pre-commit) using it.
+"""Tests for the secrets scan: scripts/checks/check_secrets.sh, and the commit hook (.githooks/pre-commit)
+using it.
 
 Each test makes a new git repo in a temporary folder, outside the checkout, with a copy of the hook and the
 scan, and runs them there the way a commit and CI do. The keys and tokens they find are generated at run
@@ -25,7 +26,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOOK = REPO_ROOT / ".githooks" / "pre-commit"
-SCAN = REPO_ROOT / "scripts" / "check_secrets.sh"
+SCAN = REPO_ROOT / "scripts" / "checks" / "check_secrets.sh"
 
 GITLEAKS = os.environ.get("GITLEAKS") or shutil.which("gitleaks")
 NEEDS_GITLEAKS = unittest.skipIf(
@@ -51,9 +52,9 @@ class SecretsScanTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name)
         (self.repo / ".githooks").mkdir()
-        (self.repo / "scripts").mkdir()
+        (self.repo / "scripts" / "checks").mkdir(parents=True, exist_ok=True)
         shutil.copy(HOOK, self.repo / ".githooks" / HOOK.name)
-        shutil.copy(SCAN, self.repo / "scripts" / SCAN.name)
+        shutil.copy(SCAN, self.repo / "scripts" / "checks" / SCAN.name)
         self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
         if GITLEAKS:
             self.env["GITLEAKS"] = GITLEAKS
@@ -82,7 +83,7 @@ class SecretsScanTests(unittest.TestCase):
     def scan(self, *args):
         """Run the scan the way the Secrets PR check does, from the repo root."""
         return subprocess.run(
-            [str(self.repo / "scripts" / SCAN.name), *args],
+            [str(self.repo / "scripts" / "checks" / SCAN.name), *args],
             cwd=self.repo,
             env=self.env,
             capture_output=True,

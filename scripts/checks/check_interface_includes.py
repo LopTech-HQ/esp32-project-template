@@ -20,7 +20,7 @@ An include is a line that starts with #include and a quoted path, so a commented
 check reads the files of the working tree that git tracks or would track (not the git-ignored ones), so it
 also runs before a commit.
 
-Usage: ./scripts/check_interface_includes.py. Exit code: 0 when every include is allowed, 1 otherwise.
+Usage: ./scripts/checks/check_interface_includes.py. Exit code: 0 when every include is allowed, 1 otherwise.
 Standard library only.
 """
 
@@ -29,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 CORE = "components/app_core"
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx"}

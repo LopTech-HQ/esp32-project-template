@@ -95,22 +95,22 @@ protection (Settings, Branches, "Require status checks to pass"):
 
 | Check | Runs | Fails when |
 |---|---|---|
-| `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 and ruff 0.17.6 | a C or C++ file does not match `.clang-format`, or a Python file is not what `ruff format` makes of it (`ruff.toml`) |
-| `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding, a Python line over 110 characters included |
-| `Secrets` | `./scripts/check_secrets.sh <base>` with gitleaks 8.30.1, then the scan's own tests on a generated key | a commit the change adds holds a key, a token or a certificate's private key, or the scan no longer finds a generated one |
-| `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README names a path that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
-| `Skill links` | `./scripts/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
-| `Interface includes` | `./scripts/check_interface_includes.py` | a file includes another module's concrete header (`foo/foo.hpp`) where the module has an interface (`foo/foo_if.hpp`); `main/main.cpp` and a module's own test are exempt |
+| `Format` | `./scripts/checks/check_format.sh` with clang-format 18.1.3 and ruff 0.17.6 | a C or C++ file does not match `.clang-format`, or a Python file is not what `ruff format` makes of it (`ruff.toml`) |
+| `Lint` | `./scripts/checks/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding, a Python line over 110 characters included |
+| `Secrets` | `./scripts/checks/check_secrets.sh <base>` with gitleaks 8.30.1, then the scan's own tests on a generated key | a commit the change adds holds a key, a token or a certificate's private key, or the scan no longer finds a generated one |
+| `Agent docs` | `./scripts/checks/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README names a path that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
+| `Skill links` | `./scripts/checks/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
+| `Interface includes` | `./scripts/checks/check_interface_includes.py` | a file includes another module's concrete header (`foo/foo.hpp`) where the module has an interface (`foo/foo_if.hpp`); `main/main.cpp` and a module's own test are exempt |
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
 | `Script tests` | `REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 ./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails, or the dev image lacks gitleaks, pdftotext or ruff |
-| `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
-| `Part skills` | `./scripts/check_part_skills.py`: `./scripts/datasheet.py check` on each `.agents/skills/part-*/` whose pinned PDFs are committed under its `source/`; a part skill whose PDF is not committed is listed as not checked, and CI downloads nothing | a fact of a part skill is not on its PDF's page, a pin's checksum does not match, or a citation is wrong (`datasheet.py`'s own list); a template or project with no part skill passes |
-| `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
-| `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
-| `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
-| `Smoke e2e in QEMU` | `./tests/e2e/run_e2e.sh smoke --qemu` | the firmware does not boot to App in QEMU, or the core dump of a crash at boot does not name the crashing function, read by the e2e helper and by `scripts/board.py coredump --file` |
+| `Skill frontmatter` | `./scripts/checks/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
+| `Part skills` | `./scripts/checks/check_part_skills.py`: `./scripts/dev/datasheet.py check` on each `.agents/skills/part-*/` whose pinned PDFs are committed under its `source/`; a part skill whose PDF is not committed is listed as not checked, and CI downloads nothing | a fact of a part skill is not on its PDF's page, a pin's checksum does not match, or a citation is wrong (`datasheet.py`'s own list); a template or project with no part skill passes |
+| `Build variants` | `./scripts/checks/check_variants.sh` | the dev, test and release configurations leak into each other |
+| `Release boot in QEMU` | `./scripts/checks/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
+| `Dev ZIP in QEMU` | `./scripts/checks/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
+| `Smoke e2e in QEMU` | `./tests/e2e/run_e2e.sh smoke --qemu` | the firmware does not boot to App in QEMU, or the core dump of a crash at boot does not name the crashing function, read by the e2e helper and by `scripts/dev/board.py coredump --file` |
 
 The ESP-IDF jobs run in the dev image: the dev container's image, pulled from the GitHub Container Registry
 ([Dev Image](#dev-image)). Each ESP-IDF job in `pr_checks.yml` downloads it in a step of its own,
@@ -120,8 +120,8 @@ container.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 In the template itself every check also runs on the tree a new project is in after `/new-project`: the
-examples stripped (`scripts/strip_template_examples.py`), then the identity set with made-up values that say
-they are a CI probe (`scripts/project_identity.py set`). `.github/workflows/template_checks.yml` calls these
+examples stripped (`scripts/setup/strip_template_examples.py`), then the identity set with made-up values that say
+they are a CI probe (`scripts/setup/project_identity.py set`). `.github/workflows/template_checks.yml` calls these
 checks with those two commands as their setup, and its jobs are named `Examples stripped / <check>`. Require
 them too. The strip removes this paragraph and that workflow.
 <!-- TEMPLATE-EXAMPLE-END strip -->
@@ -143,13 +143,13 @@ that commit checked out:
 
 ```bash
 docker login ghcr.io              # with a token that may write packages (write:packages)
-./scripts/dev_image.py publish    # builds the image from .devcontainer/ and pushes it under that commit's tag
+./scripts/dev/dev_image.py publish    # builds the image from .devcontainer/ and pushes it under that commit's tag
 docker logout ghcr.io             # the login is only for the push; without a credential helper Docker
                                   # keeps it unencrypted in ~/.docker/config.json
 ```
 
 To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
-`./scripts/dev_image.py name` prints the image a checkout belongs to.
+`./scripts/dev/dev_image.py name` prints the image a checkout belongs to.
 
 The first push of a package needs two more steps, on the package's page on GitHub. Connect it to the
 repository if the page offers "Connect Repository". And open it to CI: a new package is private, and a private
@@ -175,7 +175,7 @@ Python file an agent edits. Python is laid out by `ruff format` with the setting
 everything:
 
 ```bash
-./scripts/check_format.sh --fix
+./scripts/checks/check_format.sh --fix
 ```
 
 The `Format` check uses clang-format 18.1.3 and ruff 0.17.6. Other versions format a few constructs
@@ -185,7 +185,7 @@ differently; when the check and your editor disagree, install the same versions 
 ### Commit Hook
 
 `.githooks/pre-commit` scans every staged file for keys and tokens with the `Secrets` check's gitleaks
-(`./scripts/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same tools
+(`./scripts/checks/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same tools
 as the `Format` and `Lint` checks (clang-format and `ruff format` for the layout), and refuses the commit with the fix command on a finding. A secrets finding
 names the file and the line, never the secret. The devcontainer turns it on when it is created. In a clone
 used outside the devcontainer, turn it on once:

@@ -2,10 +2,10 @@
 """Board tools: check the chip, read the core dump, watch the serial log and erase the flash of an ESP board.
 
 Usage:
-  ./scripts/board.py info      [--port <port>] [--build-dir <folder>] [--bridge]
-  ./scripts/board.py coredump  [--port <port>] [--build-dir <folder>] [--bridge] [--file <file>]
-  ./scripts/board.py monitor   [--port <port>] [--build-dir <folder>] [--bridge]
-  ./scripts/board.py erase     [--port <port>] [--bridge] [--yes]
+  ./scripts/dev/board.py info      [--port <port>] [--build-dir <folder>] [--bridge]
+  ./scripts/dev/board.py coredump  [--port <port>] [--build-dir <folder>] [--bridge] [--file <file>]
+  ./scripts/dev/board.py monitor   [--port <port>] [--build-dir <folder>] [--bridge]
+  ./scripts/dev/board.py erase     [--port <port>] [--bridge] [--yes]
 
   info      Reads the chip type, the flash size and the in-package PSRAM with esptool and compares them with
             the build's sdkconfig. Exits 1 on any mismatch, so a script can stop before flashing.
@@ -13,7 +13,7 @@ Usage:
             and call stack, decoded against the build's ELF. --file reads a saved dump instead (the
             partition's bytes, or an ELF core file) or a QEMU flash image.
   monitor   idf.py monitor, with backtraces decoded against the build's ELF. Every session is also saved to
-            <build dir>/monitor/<time>.log, for scripts/decode_backtrace.py or a bug report. Ctrl+] quits.
+            <build dir>/monitor/<time>.log, for scripts/dev/decode_backtrace.py or a bug report. Ctrl+] quits.
   erase     Erases the whole flash after showing the port and the chip and asking y/N. --yes does not ask.
 
   --port <port>        The serial port, or a pyserial URL. Default: $ESPPORT, else the only ESP board
@@ -26,7 +26,7 @@ Usage:
 
 Where the tools run:
   - With idf.py on PATH (the dev container, or a host with ESP-IDF's export.sh sourced), right here.
-  - Otherwise in the dev image: the published ready build scripts/dev_image.py finds for this checkout,
+  - Otherwise in the dev image: the published ready build scripts/dev/dev_image.py finds for this checkout,
     pulled on first use. It is never built here; with none published, the tool stops and says what to do.
     The project is mounted where the dev container mounts it, so build folders made there work as they are.
     On Linux the port is passed into the container (docker run --device). Docker on macOS and Windows cannot
@@ -62,8 +62,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))  # dev_image: the image to run in
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "dev"))  # dev_image: the image to run in
 sys.path.insert(0, str(ROOT / "tests" / "esp32"))  # serial_runner: the port rule
 sys.path.insert(0, str(ROOT / "tests" / "e2e"))  # e2e_helpers: the core dump in a flash image
 
@@ -344,7 +344,7 @@ def find_image(root):
         if error.kind == "not_published":
             raise SetupError(
                 f"{error}\nRun the board tools inside the dev container, or publish the image "
-                "for this commit: ./scripts/dev_image.py publish (CONTRIBUTING.md, "
+                "for this commit: ./scripts/dev/dev_image.py publish (CONTRIBUTING.md, "
                 '"Dev Image").'
             ) from None
         raise SetupError(str(error)) from None
@@ -409,7 +409,7 @@ def docker_command(
         command += ["-e", f"{PORT_NAME_ENV}={port}"]
     for source, target in mounts:
         command += ["-v", f"{source}:{target}:ro"]
-    return command + [image, "python3", "scripts/board.py", *inner_args]
+    return command + [image, "python3", "scripts/dev/board.py", *inner_args]
 
 
 # --- The RFC 2217 bridge ---

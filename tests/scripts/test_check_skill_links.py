@@ -1,4 +1,4 @@
-"""Tests for scripts/check_skill_links.py (one link in .claude/skills/ per skill in .agents/skills/).
+"""Tests for scripts/checks/check_skill_links.py (one link in .claude/skills/ per skill in .agents/skills/).
 
 Each test builds a small git repository with a copy of the check, the given files and the given symlinks, runs
 the check there the way CI does, and reads its exit code and report.
@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_skill_links.py"
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_skill_links.py"
 
 
 def skill(name):
@@ -38,12 +38,15 @@ class CheckSkillLinksTests(unittest.TestCase):
             path = repo / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             os.symlink(target, path)
-        (repo / "scripts").mkdir(exist_ok=True)
-        shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+        (repo / "scripts" / "checks").mkdir(parents=True, exist_ok=True)
+        shutil.copy(SCRIPT, repo / "scripts" / "checks" / SCRIPT.name)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         return subprocess.run(
-            [sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo, capture_output=True, text=True
+            [sys.executable, str(repo / "scripts" / "checks" / SCRIPT.name)],
+            cwd=repo,
+            capture_output=True,
+            text=True,
         )
 
     def test_a_skill_without_a_link_fails(self):

@@ -1,4 +1,4 @@
-"""Tests for scripts/dev_image.py: the image's name and tag, the publish commands, and the lookup CI does.
+"""Tests for scripts/dev/dev_image.py: the image's name and tag, the publish commands, and the lookup CI does.
 
 Nothing here builds or pushes an image or talks to a registry. Docker is replaced by a recorder; git is the
 real one, in a throwaway repository.
@@ -20,7 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "dev"))
 
 import dev_image  # noqa: E402
 
@@ -242,7 +242,7 @@ class RefTest(unittest.TestCase):
             code, out, err = run_main(["ref"])
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
-        self.assertIn("./scripts/dev_image.py publish", err)
+        self.assertIn("./scripts/dev/dev_image.py publish", err)
         self.assertIn(f"ghcr.io/example-org/my-project-dev:{TAG}", err)
         # A private package the repository may not read looks the same to the registry's client.
         self.assertIn("private", err)

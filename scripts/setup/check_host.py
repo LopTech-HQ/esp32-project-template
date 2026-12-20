@@ -2,7 +2,7 @@
 """Host check: does this computer have the tools the project needs outside the dev container?
 
 Usage:
-  ./scripts/check_host.py
+  ./scripts/setup/check_host.py
 
 It finds out which host this is and checks what that host needs. It installs nothing, and it never looks for
 ESP-IDF or the other toolchains: they live in the dev container.
@@ -50,9 +50,9 @@ FILE_SYSTEM_ROOT = Path("/")
 TIMEOUT = 30
 
 MIN_PYTHON = (3, 9)
-# Exits 0 when pyserial can be imported with its port listing, the way scripts/board.py imports it.
+# Exits 0 when pyserial can be imported with its port listing, the way scripts/dev/board.py imports it.
 FIND_PYSERIAL = "import serial.tools.list_ports"
-# Exits 0 when esptool's RFC 2217 server can be imported, the way scripts/board.py's bridge imports it.
+# Exits 0 when esptool's RFC 2217 server can be imported, the way scripts/dev/board.py's bridge imports it.
 FIND_ESPTOOL = "import importlib.util, sys; sys.exit(importlib.util.find_spec('esp_rfc2217_server') is None)"
 
 MAC_DRIVER_FOLDER = "System/Library/DriverExtensions"

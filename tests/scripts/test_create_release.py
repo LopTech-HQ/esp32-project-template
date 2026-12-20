@@ -1,4 +1,4 @@
-"""Tests for scripts/create_release.py: the release ZIP and its check, on made-up build folders.
+"""Tests for scripts/release/create_release.py: the release ZIP and its check, on made-up build folders.
 
 The build and `idf.py merge-bin` are stood in for here; the "Release boot in QEMU" and "Dev ZIP in QEMU" PR
 checks pack real builds with this script and flash the ZIPs with esptool.
@@ -21,7 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "release"))
 
 import create_release  # noqa: E402
 

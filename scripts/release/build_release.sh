@@ -3,15 +3,15 @@
 # Build and package ESP32 firmware for release or development.
 #
 # Usage:
-#   ./scripts/build_release.sh --type dev                    # Dev build
-#   ./scripts/build_release.sh --type release                # Release build (secure boot), gated
-#   ./scripts/build_release.sh --type dev --name my-build    # Dev build with a custom ZIP name
-#   ./scripts/build_release.sh --type release --board <name> # Release build for another board
+#   ./scripts/release/build_release.sh --type dev                    # Dev build
+#   ./scripts/release/build_release.sh --type release                # Release build (secure boot), gated
+#   ./scripts/release/build_release.sh --type dev --name my-build    # Dev build with a custom ZIP name
+#   ./scripts/release/build_release.sh --type release --board <name> # Release build for another board
 #
 # Version (docs/release_process.md, "Versions and changelog"):
 #   - version.txt is the one version source.
 #   - Release builds embed <version> and are named v<version>. They refuse to build unless
-#     scripts/check_release_version.py passes: tag v<version> on HEAD, newest CHANGELOG.md entry is <version>,
+#     scripts/release/check_release_version.py passes: tag v<version> on HEAD, newest CHANGELOG.md entry is <version>,
 #     [Unreleased] is empty.
 #   - Dev builds embed <version>-dev+<git sha>, set by the top-level CMakeLists.txt. --name only names the
 #     ZIP.
@@ -30,7 +30,7 @@
 # other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh
 # on every run. This script never touches build/, so nothing from it leaks into later plain dev builds.
 #
-# Packaging: scripts/create_release.py packs the build into release/<project>_<name>.zip in Espressif's
+# Packaging: scripts/release/create_release.py packs the build into release/<project>_<name>.zip in Espressif's
 # standard format (ESP-IDF's flashing files, a merged image, release.json, README.md) and checks the ZIP.
 #
 # Requirements:
@@ -43,7 +43,7 @@ set -o pipefail  # Catch errors in piped commands
 
 # Locate the ESP-IDF project directory (directory containing CMakeLists.txt + sdkconfig.defaults)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TOP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+TOP_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # Verify this is an ESP-IDF project
 if [[ ! -f "$TOP_DIR/CMakeLists.txt" ]] || [[ ! -f "$TOP_DIR/sdkconfig.defaults" ]]; then
@@ -124,7 +124,7 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
     echo "Release builds are named v<version> from version.txt. Drop --name."
     exit 1
   fi
-  python3 "$TOP_DIR/scripts/check_release_version.py" --repo "$TOP_DIR"
+  python3 "$TOP_DIR/scripts/release/check_release_version.py" --repo "$TOP_DIR"
   VERSION="$(tr -d '[:space:]' < "$TOP_DIR/version.txt")"
   RELEASE_NAME="v$VERSION"
   echo "Release version: $VERSION"
@@ -212,7 +212,7 @@ if [[ "$RELEASE_TYPE" == "release" ]]; then
   check_test_hooks
   check_fault_symbols
   echo "Running release packaging script..."
-  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" --name "$RELEASE_NAME" \
+  python3 "$TOP_DIR/scripts/release/create_release.py" --build-dir "$BUILD_DIR" --name "$RELEASE_NAME" \
     || { echo "Release packaging failed!"; exit 1; }
 else
   idf.py -B "$BUILD_DIR" -D BOARD="$BOARD" build \
@@ -220,7 +220,7 @@ else
   check_test_hooks
   check_fault_symbols
   echo "Running development packaging script..."
-  python3 "$TOP_DIR/scripts/create_release.py" --build-dir "$BUILD_DIR" \
+  python3 "$TOP_DIR/scripts/release/create_release.py" --build-dir "$BUILD_DIR" \
     ${RELEASE_NAME:+--name "$RELEASE_NAME"} || { echo "Development packaging failed!"; exit 1; }
 fi
 

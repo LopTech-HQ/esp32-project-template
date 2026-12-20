@@ -1,4 +1,5 @@
-"""Tests for scripts/strip_template_examples.py (removes the template's example code from a new project).
+"""Tests for scripts/setup/strip_template_examples.py (removes the template's example code from a new
+project).
 
 Each test builds a small git repository with its own manifest, runs the strip on it and checks the files and
 the git index. The last test dry-runs the strip on this template itself.
@@ -16,11 +17,11 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "setup"))
 
 import strip_template_examples as strip  # noqa: E402
 
-MANIFEST = "scripts/template_examples.txt"
+MANIFEST = "scripts/setup/template_examples.txt"
 
 
 def git(repo, *args):

@@ -14,7 +14,7 @@ answer prints as <path>:<line>: <source line>, the path relative to the checkout
 it is in, a clone or a git worktree: run that checkout's own copy. File arguments are relative to the current
 folder.
 
-clangd runs in the dev image, the image scripts/dev_image.py finds for this checkout, with the checkout
+clangd runs in the dev image, the image scripts/dev/dev_image.py finds for this checkout, with the checkout
 mounted where the dev container has it and a worktree's git folder at its own path. The mount path, clangd
 and its arguments come from .devcontainer/devcontainer.json (workspaceFolder, and clangd.path and
 clangd.arguments under the editor settings); the compile list's folder from .clangd. The image's entrypoint
@@ -56,8 +56,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))  # dev_image: the image to run clangd in
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "dev"))  # dev_image: the image to run clangd in
 import dev_image  # noqa: E402
 
 DEVCONTAINER = ".devcontainer/devcontainer.json"
@@ -200,7 +200,7 @@ def find_image(checkout, engine, *, pull, local_has=None, registry_has=None, pul
         if error.kind == "not_published" and not pull:
             raise CodeNavError(
                 "The dev image is not on this machine yet. Use grep for now: "
-                "./scripts/code_nav.py setup pulls it once (several GB, can take a long "
+                "./scripts/dev/code_nav.py setup pulls it once (several GB, can take a long "
                 "time)."
             ) from None
         raise CodeNavError(str(error)) from None
@@ -252,7 +252,7 @@ def write_clangd_config(checkout):
     19 builds one in every new process, for seconds after the answer and without saving it, and a lookup
     would wait for it on exit. The project's index holds the standard library symbols its files use."""
     path = checkout.root / CACHE / "config" / "clangd" / "config.yaml"
-    text = "# Written by scripts/code_nav.py on every run.\nIndex:\n  StandardLibrary: No\n"
+    text = "# Written by scripts/dev/code_nav.py on every run.\nIndex:\n  StandardLibrary: No\n"
     if not path.is_file() or path.read_text() != text:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -823,7 +823,7 @@ def run(args):
         if not ready:
             info(
                 f"the index is still being built ({clangd.progress}); the answer may be incomplete. "
-                "./scripts/code_nav.py setup finishes it."
+                "./scripts/dev/code_nav.py setup finishes it."
             )
         if args.command == "symbol":
             code = answer_symbol(clangd, checkout, config, args.name)

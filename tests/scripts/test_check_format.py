@@ -1,4 +1,4 @@
-"""Tests for scripts/check_format.sh: the format check of C, C++ and Python files, and its --fix.
+"""Tests for scripts/checks/check_format.sh: the format check of C, C++ and Python files, and its --fix.
 
 Each test builds a small git repository with a copy of the script, the repo's ruff.toml and the given files,
 runs the script there the way CI does, and reads its exit code, its report and the files afterwards.
@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "check_format.sh"
+SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_format.sh"
 
 # REQUIRE_RUFF=1, set by the Script tests PR check, turns a missing ruff into failures, never skips.
 needs_ruff = unittest.skipIf(
@@ -43,8 +43,8 @@ class CheckFormatTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         repo = Path(tmp.name)
-        (repo / "scripts").mkdir()
-        shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
+        (repo / "scripts" / "checks").mkdir(parents=True, exist_ok=True)
+        shutil.copy(SCRIPT, repo / "scripts" / "checks" / SCRIPT.name)
         for config in ("ruff.toml", ".clang-format"):
             shutil.copy(REPO_ROOT / config, repo / config)
         for rel, text in files.items():
@@ -57,7 +57,7 @@ class CheckFormatTests(unittest.TestCase):
 
     def run_check(self, repo, *args, env=None):
         return subprocess.run(
-            ["bash", str(repo / "scripts" / SCRIPT.name), *args],
+            ["bash", str(repo / "scripts" / "checks" / SCRIPT.name), *args],
             cwd=repo,
             capture_output=True,
             text=True,
