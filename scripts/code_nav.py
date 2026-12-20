@@ -34,7 +34,8 @@ from a copy of the main checkout's index. The index lives in .cache/ in the chec
 
 Docker runs the container as this account, so what it writes into the checkout stays this account's. When
 the docker command is Podman (podman-docker), it runs as container root, which rootless Podman maps to this
-account. CODE_NAV_DEBUG=1 shows clangd's log.
+account. On a host with no docker command but a podman command, the containers run through `podman`, the
+same way: as container root. CODE_NAV_DEBUG=1 shows clangd's log.
 
 Exit code: 0 answered, 1 no answer (no result, check found errors, or clangd failed or did not answer in
 time), 2 usage error, 3 not set up here (use grep), 4 no answer yet because the index is still being built.
@@ -61,10 +62,8 @@ import dev_image  # noqa: E402
 
 DEVCONTAINER = ".devcontainer/devcontainer.json"
 # The committed files a firmware configure reads: when one is newer than the compile list, it is made again.
-BUILD_INPUT = re.compile(
-    r"(^|/)(CMakeLists\.txt|[^/]*\.cmake|Kconfig[^/]*|sdkconfig[^/]*|idf_component\.yml"
-    r"|dependencies\.lock)$|^boards/"
-)
+BUILD_INPUT = re.compile(r"(^|/)(CMakeLists\.txt|[^/]*\.cmake|Kconfig[^/]*|sdkconfig[^/]*|idf_component\.yml"
+                         r"|dependencies\.lock)$|^boards/")
 # CMake projects of their own, not part of the firmware build.
 OTHER_PROJECTS = ("tests/host/", "tests/esp32/")
 # code_nav's folder, git-ignored: code_nav's clangd config (XDG_CONFIG_HOME), and clangd's index of the
@@ -87,22 +86,11 @@ CLOSE_WAIT_S = 2
 # The commands that take <file>:<line>[:<col>] [symbol].
 POSITION_COMMANDS = ("def", "refs", "callers", "type")
 # LSP symbol kinds, as printed by `symbol`.
-SYMBOL_KINDS = {
-    5: "class",
-    6: "method",
-    8: "field",
-    9: "constructor",
-    10: "enum",
-    11: "interface",
-    12: "function",
-    13: "variable",
-    14: "constant",
-    22: "enum-member",
-    23: "struct",
-    26: "type-parameter",
-}
+SYMBOL_KINDS = {5: "class", 6: "method", 8: "field", 9: "constructor", 10: "enum", 11: "interface",
+                12: "function", 13: "variable", 14: "constant", 22: "enum-member", 23: "struct",
+                26: "type-parameter"}
 
-NO_DOCKER = "Docker is not installed, so clangd cannot run in the dev image. Use grep."
+NO_DOCKER = "Neither docker nor podman is installed, so clangd cannot run in the dev image. Use grep."
 # Exit codes besides 0 (answered) and 1 (no answer): a usage error, a machine or checkout not set up for
 # lookups (use grep), and an index not built yet.
 USAGE = 2
@@ -131,13 +119,16 @@ class Config:
 
 @dataclass(frozen=True)
 class Engine:
-    """The container engine behind the docker command: Docker, or Podman's Docker-compatible command."""
+    """The container engine and the command that runs it: Docker, Podman behind the docker command
+    (podman-docker), or the podman command itself on a host that has no docker command."""
 
     podman: bool
+    command: str = "docker"
 
 
 DOCKER = Engine(podman=False)
 PODMAN = Engine(podman=True)
+PODMAN_COMMAND = Engine(podman=True, command="podman")
 
 
 @dataclass(frozen=True)
@@ -153,51 +144,48 @@ def engine_from_version(version):
 
 
 def find_engine():
-    """The engine behind the docker command. Raises CodeNavError when there is none this account can use."""
-    try:
-        version = subprocess.run(["docker", "--version"], capture_output=True, text=True, check=False)
-        usable = subprocess.run(["docker", "info"], capture_output=True, check=False).returncode == 0
-    except FileNotFoundError:
-        raise CodeNavError(NO_DOCKER) from None
-    if not usable:
-        raise CodeNavError(
-            "docker info failed: this account cannot use Docker (is it in the docker group, "
-            "is the daemon running?). Use grep."
-        )
+    """The engine to run the dev image with: the docker command (Docker, or Podman behind it), and only when
+    there is none the podman command. Raises CodeNavError when there is none this account can use."""
+    if shutil.which("docker") is None:
+        if shutil.which("podman") is None:
+            raise CodeNavError(NO_DOCKER)
+        if subprocess.run(["podman", "info"], capture_output=True, check=False).returncode != 0:
+            raise CodeNavError("podman info failed: this account cannot use Podman (is rootless Podman set "
+                               "up for it?). Use grep.")
+        return PODMAN_COMMAND
+    version = subprocess.run(["docker", "--version"], capture_output=True, text=True, check=False)
+    if subprocess.run(["docker", "info"], capture_output=True, check=False).returncode != 0:
+        raise CodeNavError("docker info failed: this account cannot use Docker (is it in the docker group, "
+                           "is the daemon running?). Use grep.")
     return engine_from_version(version.stdout)
 
 
-def find_image(checkout, *, pull, local_has=None, registry_has=None, pull_image=None):
-    """<image>:<tag>, the dev image of the checkout, through dev_image's lookup. With pull=False (a lookup)
-    only an image already on this machine counts; with pull=True (setup) the published one is pulled when it
-    is not. Raises CodeNavError with what to do."""
+def find_image(checkout, engine, *, pull, local_has=None, registry_has=None, pull_image=None):
+    """<image>:<tag>, the dev image of the checkout, through dev_image's lookup with the engine's command.
+    With pull=False (a lookup) only an image already on this machine counts; with pull=True (setup) the
+    published one is pulled when it is not. Raises CodeNavError with what to do."""
     if not pull:
         registry_has = lambda reference: False  # noqa: E731 - nothing is asked of the registry
     try:
-        return dev_image.find_or_pull(
-            checkout.root, local_has=local_has, registry_has=registry_has, pull=pull_image, announce=info
-        )
+        return dev_image.find_or_pull(checkout.root, engine=engine.command, local_has=local_has,
+                                      registry_has=registry_has, pull=pull_image, announce=info)
     except dev_image.SetupError as error:
         raise CodeNavError(str(error)) from None
     except dev_image.ImageError as error:
         if error.kind == "docker_missing":
-            raise CodeNavError(NO_DOCKER) from None
+            raise CodeNavError(f"{error} Use grep.") from None
         if error.kind == "not_published" and not pull:
-            raise CodeNavError(
-                "The dev image is not on this machine yet. Use grep for now: "
-                "./scripts/code_nav.py setup pulls it once (several GB, can take a long "
-                "time)."
-            ) from None
+            raise CodeNavError("The dev image is not on this machine yet. Use grep for now: "
+                               "./scripts/code_nav.py setup pulls it once (several GB, can take a long "
+                               "time).") from None
         raise CodeNavError(str(error)) from None
 
 
 def find_checkout(folder):
     """The git checkout holding the folder. Raises CodeNavError outside one."""
-
     def git(*args):
-        result = subprocess.run(
-            ["git", "-C", str(folder), *args], capture_output=True, text=True, check=False
-        )
+        result = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True,
+                                check=False)
         if result.returncode != 0:
             raise CodeNavError(f"{folder} is not in a git checkout: run code_nav inside the repository.")
         return result.stdout.strip()
@@ -212,7 +200,7 @@ def container_command(engine, image, checkout, config, command, *, workdir=None,
     container's path. The image's entrypoint loads the ESP-IDF environment first."""
     # Rootless Podman: container root is this account. Any other user maps to a borrowed ID.
     user = "0:0" if engine.podman else f"{os.getuid()}:{os.getgid()}"
-    argv = ["docker", "run", "--rm"]
+    argv = [engine.command, "run", "--rm"]
     if interactive:
         argv += ["-i", "--init"]
     argv += ["--user", user, "-e", "HOME=/tmp"]
@@ -245,21 +233,14 @@ def write_clangd_config(checkout):
 
 def run_captured(argv):
     """Runs a command with its output collected (stdout and stderr together)."""
-    return subprocess.run(
-        argv,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        check=False,
-    )
+    return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, check=False)
 
 
 def newer_build_inputs(checkout, since):
     """The committed build inputs of the firmware changed after `since` (a modification time)."""
-    listed = subprocess.run(
-        ["git", "-C", str(checkout.root), "ls-files", "-z"], capture_output=True, text=True, check=True
-    ).stdout.split("\0")
+    listed = subprocess.run(["git", "-C", str(checkout.root), "ls-files", "-z"], capture_output=True,
+                            text=True, check=True).stdout.split("\0")
     newer = []
     for name in listed:
         if not name or not BUILD_INPUT.search(name) or name.startswith(OTHER_PROJECTS):
@@ -288,33 +269,24 @@ def ensure_compile_list(engine, image, checkout, config, run=run_captured):
         except (json.JSONDecodeError, IndexError, TypeError, AttributeError):
             first = ""
         if first and not first.startswith(config.inside + "/"):
-            raise CodeNavError(
-                f"{config.compile_dir}/ was configured outside the dev image (its paths "
-                f"start with {first.rsplit('/', 2)[0]}, not {config.inside}). code_nav needs "
-                f"the one the dev image makes: move {config.compile_dir}/ away and run "
-                "again, or use grep."
-            )
+            raise CodeNavError(f"{config.compile_dir}/ was configured outside the dev image (its paths "
+                               f"start with {first.rsplit('/', 2)[0]}, not {config.inside}). code_nav needs "
+                               f"the one the dev image makes: move {config.compile_dir}/ away and run "
+                               "again, or use grep.")
         newer = newer_build_inputs(checkout, compile_list.stat().st_mtime)
         if not newer:
             return
         more = f" and {len(newer) - 1} more" if len(newer) > 1 else ""
-        info(
-            f"{newer[0]}{more} changed since the compile list was made: making it again (configure only, "
-            "about a minute)"
-        )
+        info(f"{newer[0]}{more} changed since the compile list was made: making it again (configure only, "
+             "about a minute)")
     else:
         info(f"making the compile list in {config.compile_dir}/ (configure only, about a minute)")
-    result = run(
-        container_command(
-            engine, image, checkout, config, ["idf.py", "-B", config.compile_dir, "reconfigure"]
-        )
-    )
+    result = run(container_command(engine, image, checkout, config,
+                                   ["idf.py", "-B", config.compile_dir, "reconfigure"]))
     if result.returncode != 0:
         tail = "\n".join((result.stdout or "").strip().splitlines()[-15:])
-        raise CodeNavError(
-            f"The configure in the dev image failed (idf.py -B {config.compile_dir} "
-            f"reconfigure):\n{tail}\nFix the build, or use grep."
-        )
+        raise CodeNavError(f"The configure in the dev image failed (idf.py -B {config.compile_dir} "
+                           f"reconfigure):\n{tail}\nFix the build, or use grep.")
     # CMake may leave the file alone when nothing in it changed. Stamp it, so it counts as fresh.
     compile_list.touch()
 
@@ -407,22 +379,16 @@ def read_config(root):
     target = re.search(r"target=([^,]+)", devcontainer.get("workspaceMount", ""))
     inside = devcontainer.get("workspaceFolder") or (target.group(1) if target else None)
     if not inside:
-        raise CodeNavError(
-            f"{DEVCONTAINER} has no workspaceFolder or workspaceMount target: the checkout's "
-            "path in the container."
-        )
+        raise CodeNavError(f"{DEVCONTAINER} has no workspaceFolder or workspaceMount target: the checkout's "
+                           "path in the container.")
     settings = devcontainer.get("customizations", {}).get("vscode", {}).get("settings", {})
     args = [arg.replace("${workspaceFolder}", inside) for arg in settings.get("clangd.arguments", [])]
     log = "--log=info" if os.environ.get("CODE_NAV_DEBUG") else "--log=error"
     for prefix, default in (*DEFAULT_ARGS, ("--log", log)):
         if not any(arg.startswith(prefix) for arg in args):
             args.append(default)
-    return Config(
-        inside=inside,
-        clangd=settings.get("clangd.path", "clangd"),
-        clangd_args=tuple(args),
-        compile_dir=compile_dir(root, inside, args),
-    )
+    return Config(inside=inside, clangd=settings.get("clangd.path", "clangd"), clangd_args=tuple(args),
+                  compile_dir=compile_dir(root, inside, args))
 
 
 def compile_dir(root, inside, args):
@@ -453,9 +419,8 @@ class Clangd:
 
     def __init__(self, argv):
         debug = bool(os.environ.get("CODE_NAV_DEBUG"))
-        self.proc = subprocess.Popen(
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=None if debug else subprocess.DEVNULL
-        )
+        self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=None if debug else subprocess.DEVNULL)
         self.messages, self.changed, self.next_id = [], threading.Condition(), 0
         self.indexing = None  # None: not started yet, True: running, False: idle
         self.progress = ""
@@ -528,32 +493,17 @@ class Clangd:
         self._send({"jsonrpc": "2.0", "method": method, "params": params})
 
     def start(self, root):
-        self.request(
-            "initialize",
-            {
-                "processId": os.getpid(),
-                "rootUri": file_uri(root),
-                "capabilities": {
-                    "window": {"workDoneProgress": True},
-                    "textDocument": {"hover": {"contentFormat": ["plaintext"]}},
-                },
-            },
-        )
+        self.request("initialize", {
+            "processId": os.getpid(), "rootUri": file_uri(root),
+            "capabilities": {"window": {"workDoneProgress": True},
+                             "textDocument": {"hover": {"contentFormat": ["plaintext"]}}}})
         self.notify("initialized", {})
 
     def open(self, path):
         """Opens a file. The first one makes clangd load the compile list and start the background index."""
-        self.notify(
-            "textDocument/didOpen",
-            {
-                "textDocument": {
-                    "uri": file_uri(path),
-                    "languageId": "cpp",
-                    "version": 1,
-                    "text": path.read_text(encoding="utf-8", errors="replace"),
-                }
-            },
-        )
+        self.notify("textDocument/didOpen", {"textDocument": {
+            "uri": file_uri(path), "languageId": "cpp", "version": 1,
+            "text": path.read_text(encoding="utf-8", errors="replace")}})
 
     def wait_index(self, *, complete, limit_s=LOOKUP_INDEX_WAIT_S):
         """Waits for the background index to go idle. A lookup waits at most limit_s; complete=True (setup)
@@ -594,9 +544,8 @@ class Clangd:
         with self.changed:
             while time.monotonic() < end:
                 for message in reversed(self.messages):
-                    if message.get("method") == "textDocument/publishDiagnostics" and message["params"][
-                        "uri"
-                    ] == file_uri(path):
+                    if (message.get("method") == "textDocument/publishDiagnostics"
+                            and message["params"]["uri"] == file_uri(path)):
                         return message["params"]["diagnostics"]
                 if self.proc.poll() is not None:
                     raise self._stopped()
@@ -681,9 +630,8 @@ def answer_position(clangd, checkout, config, command, path, line, column):
         found = found if isinstance(found, list) else [found]
         print_locations(checkout, config, found)
     elif command == "refs":
-        found = clangd.request(
-            "textDocument/references", {**position, "context": {"includeDeclaration": False}}
-        )
+        found = clangd.request("textDocument/references",
+                               {**position, "context": {"includeDeclaration": False}})
         found = sorted(found or [], key=lambda f: (f["uri"], f["range"]["start"]["line"]))
         print_locations(checkout, config, found)
     else:
@@ -706,7 +654,6 @@ def answer_symbol(clangd, checkout, config, query):
     """symbol: where a name is declared and defined, by name. `Class::member` narrows it to a scope."""
     scope, _, name = query.rpartition("::")
     found = clangd.request("workspace/symbol", {"query": name}) or []
-
     def in_scope(container):
         return not scope or container == scope or container.endswith(f"::{scope}")
 
@@ -733,10 +680,8 @@ def answer_check(clangd, checkout, path):
         return 0
     for diagnostic in diagnostics:
         severity = {1: "error", 2: "warning", 3: "info", 4: "hint"}.get(diagnostic.get("severity"), "note")
-        print(
-            f"{path.relative_to(checkout.root)}:{diagnostic['range']['start']['line'] + 1}: {severity}: "
-            f"{diagnostic['message'].splitlines()[0]}"
-        )
+        print(f"{path.relative_to(checkout.root)}:{diagnostic['range']['start']['line'] + 1}: {severity}: "
+              f"{diagnostic['message'].splitlines()[0]}")
     return 1 if any(d.get("severity") == 1 for d in diagnostics) else 0
 
 
@@ -747,24 +692,19 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="code_nav.py",
         description="Symbol answers from clangd in the dev image, for the firmware build.",
-        epilog="Full description: the comment at the top of this file.",
-    )
+        epilog="Full description: the comment at the top of this file.")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
-    for name, text in (
-        ("def", "where the symbol at the position is defined"),
-        ("refs", "every use of it in the firmware build"),
-        ("callers", "the functions that call it, with each call"),
-        ("type", "its type and declaration"),
-    ):
+    for name, text in (("def", "where the symbol at the position is defined"),
+                       ("refs", "every use of it in the firmware build"),
+                       ("callers", "the functions that call it, with each call"),
+                       ("type", "its type and declaration")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("position", metavar="<file>:<line>[:<col>]")
         sub.add_argument("symbol", nargs="?", help="the name on that line that is meant (default: the first)")
     commands.add_parser("symbol", help="where a name is declared and defined").add_argument(
-        "name", metavar="<name>", help="a name, or Class::member"
-    )
+        "name", metavar="<name>", help="a name, or Class::member")
     commands.add_parser("check", help="clangd's errors and warnings for a file").add_argument(
-        "file", metavar="<file>"
-    )
+        "file", metavar="<file>")
     commands.add_parser("setup", help="once per machine: pull the dev image, make the compile list, index it")
     try:
         args = parser.parse_args(argv)
@@ -790,7 +730,7 @@ def run(args):
     if path is not None and not path.is_relative_to(checkout.root):
         raise CodeNavError(f"{path} is not in this checkout ({checkout.root}).", USAGE)
     engine = find_engine()
-    image = find_image(checkout, pull=args.command == "setup")
+    image = find_image(checkout, engine, pull=args.command == "setup")
     ensure_compile_list(engine, image, checkout, config)
     seed_index(checkout, config)
     write_clangd_config(checkout)
@@ -806,10 +746,8 @@ def run(args):
             return answer_check(clangd, checkout, path)
         ready = clangd.wait_index(complete=False)
         if not ready:
-            info(
-                f"the index is still being built ({clangd.progress}); the answer may be incomplete. "
-                "./scripts/code_nav.py setup finishes it."
-            )
+            info(f"the index is still being built ({clangd.progress}); the answer may be incomplete. "
+                 "./scripts/code_nav.py setup finishes it.")
         if args.command == "symbol":
             code = answer_symbol(clangd, checkout, config, args.name)
         else:

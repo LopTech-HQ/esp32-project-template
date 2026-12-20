@@ -201,6 +201,11 @@ jobs:
                     # because an unrelated Ubuntu package pulls it in.
                     - name: Skill frontmatter
                       command: ./scripts/check_skill_frontmatter.py
+                    # Every part skill in .agents/skills/ whose pinned PDF is committed under its source/ is
+                    # proved against it with scripts/datasheet.py. One whose PDF is not committed is listed as
+                    # not checked: CI downloads nothing. No part skill: nothing to check, the job passes.
+                    - name: Part skills
+                      command: ./scripts/check_part_skills.py
                     - name: Build variants
                       command: ./scripts/check_variants.sh
                     # Builds a release ZIP with a throwaway key, writes it with esptool and boots it in the

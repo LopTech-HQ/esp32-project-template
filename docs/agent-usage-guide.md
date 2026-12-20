@@ -123,6 +123,7 @@ Driver work on a part (a sensor, a radio, a memory) starts from its datasheet, r
    step when the part has a part skill already.
 2. **`./scripts/datasheet.py check .agents/skills/part-<name>`** proves each quote against the pinned PDF and
    lists the facts read from figures, for you to confirm, and the open questions, which go to the tracker.
+   The `Part skills` pull request check runs it on every part skill whose PDFs are committed.
 3. **The Change flow** for the driver itself: the issue names the part skill, and the agent reads it before
    writing code. A fact the driver needs that the part skill lacks goes into the part skill first, cited the
    same way.

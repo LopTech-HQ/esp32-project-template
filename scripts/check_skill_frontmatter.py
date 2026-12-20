@@ -10,7 +10,8 @@ It fails, naming the file and the problem, when a skill folder:
 
 - has no SKILL.md, or a SKILL.md that is not UTF-8 text or starts with a byte order mark;
 - has no frontmatter block, or one with no closing --- line;
-- has frontmatter that PyYAML cannot parse, or that is not a mapping of keys to values;
+- has frontmatter that PyYAML cannot parse, or that is not a mapping of keys to values; a tag whose value
+  PyYAML cannot convert, such as `name: !!int abc`, is one that it cannot parse, and names its line;
 - gives a key twice or more in one mapping, at any level, which PyYAML's safe_load accepts and resolves by
   keeping the last value; the check names the key and every line it is on, for each key repeated;
 - has no name or no description, or either is not a non-empty string;
@@ -33,11 +34,9 @@ from pathlib import Path
 try:
     import yaml
 except ImportError:
-    print(
-        "Error: PyYAML is missing. Run this check in ESP-IDF's Python environment: the dev container, or "
-        'the dev image (docs/standards/definition-of-done.md, "Where the Commands Run").',
-        file=sys.stderr,
-    )
+    print("Error: PyYAML is missing. Run this check in ESP-IDF's Python environment: the dev container, or "
+          "the dev image (docs/standards/definition-of-done.md, \"Where the Commands Run\").",
+          file=sys.stderr)
     sys.exit(2)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,8 +48,9 @@ FENCE = "---"
 BYTE_ORDER_MARK = "\ufeff"
 # The line of SKILL.md where the YAML starts, below the opening fence; PyYAML's marks count from 0 within it.
 FIRST_FRONTMATTER_LINE = 2
-MAP_TAG = "tag:yaml.org,2002:map"
-MERGE_TAG = "tag:yaml.org,2002:merge"
+YAML_TAG_PREFIX = "tag:yaml.org,2002:"
+MAP_TAG = YAML_TAG_PREFIX + "map"
+MERGE_TAG = YAML_TAG_PREFIX + "merge"
 REQUIRED_KEYS = ("name", "description")
 
 
@@ -60,10 +60,8 @@ def frontmatter_text(text):
         return None, "starts with a byte order mark; save it as UTF-8 without one"
     lines = text.split("\n")
     if lines[0].rstrip() != FENCE:
-        return None, (
-            f"no frontmatter; start the file with a {FENCE} line, then name and description, "
-            f"then a {FENCE} line"
-        )
+        return None, (f"no frontmatter; start the file with a {FENCE} line, then name and description, "
+                      f"then a {FENCE} line")
     for end, line in enumerate(lines[1:], start=1):
         if line.rstrip() == FENCE:
             return "\n".join(lines[1:end]), None
@@ -96,6 +94,9 @@ class UniqueKeyLoader(yaml.SafeLoader):
     PyYAML has no switch for this: safe_load keeps the last value of a repeated key without a word. The
     loader notes every repeat while it builds, so one run reports them all, and load_frontmatter refuses the
     block when it is built.
+
+    It also turns a value that a constructor cannot convert into a YAMLError: PyYAML lets the ValueError of
+    `!!int abc`, the AttributeError of `!!timestamp abc` or the KeyError of `!!bool maybe` out as it is.
     """
 
     def __init__(self, stream):
@@ -111,9 +112,22 @@ class UniqueKeyLoader(yaml.SafeLoader):
         self.written_pairs[node] = list(node.value)
         return node
 
+    def construct_object(self, node, deep=False):
+        try:
+            return super().construct_object(node, deep=deep)
+        except yaml.YAMLError:
+            raise
+        except Exception as error:
+            # A constructor lets the error of its conversion out as it is (ValueError, AttributeError,
+            # KeyError): it is the value's problem, which the line of its node shows. Only a scalar gets here,
+            # as PyYAML refuses a tag on a node of another kind with a ConstructorError of its own.
+            tag = node.tag.replace(YAML_TAG_PREFIX, "!!")
+            raise yaml.constructor.ConstructorError(
+                None, None, f"cannot convert {node.value!r} with the tag {tag}", node.start_mark) from error
+
     def construct_mapping(self, node, deep=False):
         # A !!set is built here too; a member given twice is not a repeated key, and it passed before.
-        if node.tag == MAP_TAG:
+        if node.tag == MAP_TAG and isinstance(node, yaml.MappingNode):
             self.note_repeats(self.written_pairs[node])
         return super().construct_mapping(node, deep=deep)
 
