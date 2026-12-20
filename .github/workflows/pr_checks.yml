@@ -74,6 +74,53 @@ jobs:
             - name: Lint shell and Python
               run: ./scripts/lint.sh
 
+    secrets:
+        name: Secrets
+        runs-on: ubuntu-latest
+        steps:
+            # The full history, so the scan finds the base commit of the range it reads.
+            - name: Checkout repository
+              uses: actions/checkout@v6
+              with:
+                  fetch-depth: 0
+
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
+
+            # gitleaks pinned, the version .githooks/pre-commit and the README name: the release archive,
+            # checked against the SHA-256 pinned here (the release's checksums file and GitHub's asset digest
+            # agree on it). Not the gitleaks action, which needs a licence key for an organisation's repos.
+            - name: Install gitleaks
+              env:
+                  GITLEAKS_VERSION: 8.30.1
+                  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+              run: |
+                  archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+                  curl -sSfL --retry 3 -o "$RUNNER_TEMP/$archive" \
+                      "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+                  echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+                  mkdir -p "$RUNNER_TEMP/gitleaks"
+                  tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks" gitleaks
+                  echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
+
+            # The commits this change adds: from the pull request's base, or from where main was before the
+            # push. History already on main is not scanned again.
+            - name: Scan the new commits for keys and tokens
+              env:
+                  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+              run: ./scripts/check_secrets.sh "$BASE"
+
+            # The scan and the commit hook, each on a temporary repo with a key the tests generate, so this
+            # check proves it fails on one. REQUIRE_GITLEAKS=1: a missing gitleaks fails them, never skips.
+            - name: Test the scan on a generated key
+              env:
+                  REQUIRE_GITLEAKS: "1"
+              run: python3 -m unittest discover -v -s tests/scripts -p test_check_secrets.py
+
     agent-docs:
         name: Agent docs
         runs-on: ubuntu-latest
@@ -108,6 +155,25 @@ jobs:
             # Each skill in .agents/skills/ needs its relative link in .claude/skills/ (ADR 0004).
             - name: Check skill links
               run: ./scripts/check_skill_links.py
+
+    interface-includes:
+        name: Interface includes
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v6
+
+            # Only when another workflow calls this one with a setup command: run it first.
+            - name: Run the caller's setup command
+              if: inputs.setup
+              env:
+                  SETUP: ${{ inputs.setup }}
+              run: bash -c "$SETUP"
+
+            # A module or a test includes another module's interface, never its concrete header
+            # (docs/standards/coding-standards.md, "File Organization").
+            - name: Check interface includes
+              run: ./scripts/check_interface_includes.py
 
     esp-idf:
         name: ${{ matrix.check.name }}

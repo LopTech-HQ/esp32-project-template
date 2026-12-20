@@ -40,6 +40,17 @@ Test each behaviour in the cheapest tier that can see it:
 
 ---
 
+## A New Test Fails First
+
+Run every new test before the code that makes it pass, and read the failure. It must fail because the
+behaviour is missing: an assertion that says what was expected and what came back. A failure from a compile
+error, a typo or a mock set up wrong is the wrong reason, and the test has shown nothing yet. A run in which
+the new test does not appear is no failure at all: it is not registered ("Adding a New Test Target"). For a
+bug fix, the test fails because of the bug, then passes with the fix. Reason: a test that has never
+failed has not shown it can fail, so it may check nothing at all.
+
+---
+
 ## Tier 1: Host Unit Tests
 
 **Location**: `tests/host/`
@@ -155,6 +166,13 @@ add_host_test(my_component SRCS ${APP_CORE_DIR}/my_component/my_component.cpp)
 It links Unity, the shared test utilities and the logger mock, and registers the test with CTest as
 `<name>_tests`. A `*_tests.cpp` file with no helper call fails the host test run: a test that is not
 registered passes by not existing.
+
+A test function must be in its file's `RUN_TEST` list too, or it never runs. Then check the count, because
+`run_tests.sh` shows only part of it. For a new test file, the configure line `Host tests registered: N` and
+CTest's `out of N` rise by one. For a new test case in an existing file, run the file's binary
+(`tests/host/build/<name>_tests`, or `ctest -V` run from the same folder): Unity's `N Tests` line rises by one.
+`ctest --output-on-failure`, as `run_tests.sh` runs it, prints Unity's summary only when a test fails. A count
+that did not move means the new test did not run.
 
 ### Running Host Tests
 
@@ -425,6 +443,25 @@ test checks that `App` warns and still reaches "Application running.". It runs i
 **Example**: the template this project started from has a worked example of both patterns, with its e2e
 suite: https://github.com/LopTech-HQ/esp32-project-template
 TEMPLATE-EXAMPLE-END faults -->
+
+---
+
+## Working with a Board
+
+- **A boot loop after flashing: check the chip first.** Run
+  `./scripts/board.py info --build-dir <the folder you flashed from>` before reading any log: it compares the
+  board's chip, flash size and PSRAM with that build, and exits 1 on a mismatch (`docs/board_tools.md`).
+  Reason: a build made for another flash size or PSRAM than the board has fails at boot, and the symptom is a
+  reset loop that looks like a firmware bug.
+- **One reader per serial port.** Before you open a port, check who holds it (`lsof <port>`). A second reader
+  (an open monitor, a test run, a flash) takes bytes from the first or fails with a busy port, so a run's log
+  comes back partial or a flash stops half way. Stop only a process you started, by its PID; never kill by
+  name (`pkill python`). Reason: on a shared machine the process may be someone else's run, and killing it
+  wrecks their result and can leave their board half written.
+- **Every wait has a deadline.** A test, a script or a command that waits for the board, a log line or an
+  answer gets a time limit: the `timeout` of `expect_in_order()` and `dut.expect()`,
+  `ON_TARGET_TEST_TIMEOUT` for an on-target run, the shell's `timeout` for any other command that could
+  block. Reason: a wait with no limit hangs the whole run, and a hang looks like a slow pass.
 
 ---
 

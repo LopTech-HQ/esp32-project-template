@@ -218,6 +218,38 @@ class ZipContentsTest(Fixture):
         self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
         self.assertNotIn("the same flash in one file", readme)
 
+    def test_the_readme_installs_esptool_on_each_os_without_pip_into_the_system_python(self):
+        """The person flashing may have only the ZIP. Ubuntu 23.04 and later refuse a system pip install
+        (PEP 668), so Linux gets pipx; macOS and Windows get the pip line of the project README."""
+        for kind in ("dev", "release"):
+            with self.subTest(kind=kind):
+                _, readme = self.check_contents(kind)
+                esptool = " ".join(readme_section(readme, "### esptool").split())
+                self.assertIn("Needs Python 3 and esptool", esptool)
+                self.assertIn(f"Linux: `pipx install esptool=={ESPTOOL_VERSION}`", esptool)
+                self.assertIn(f"macOS: `python3 -m pip install esptool=={ESPTOOL_VERSION}`", esptool)
+                self.assertIn('"Add python.exe to PATH"', esptool)
+                self.assertIn(f"`py -m pip install esptool=={ESPTOOL_VERSION}`", esptool)
+                self.assertIn('section "Host Tools"', esptool)
+                self.assertNotIn("\npip install", readme)
+                self.assertNotIn("```\npip install", readme)
+
+    def test_the_install_lines_are_pinned_to_the_esptool_the_build_used(self):
+        """esptool 4 and 5 differ, so the flashing esptool is the one that built the images."""
+        with mock.patch.object(create_release, "esptool_version", lambda: "5.1.0"):
+            _, readme = self.check_contents("dev")
+        esptool = " ".join(readme_section(readme, "### esptool").split())
+        self.assertEqual(esptool.count("esptool==5.1.0"), 3)
+        self.assertNotIn(f"esptool=={ESPTOOL_VERSION}", esptool)
+        self.assertNotRegex(esptool, r"install esptool[^=]")
+
+    def test_the_readme_says_how_to_run_the_commands_when_esptool_came_from_pipx(self):
+        """pipx puts esptool in a venv of its own, where python -m esptool does not find it. Every esptool
+        version installs the esptool.py command there; only esptool 5 installs esptool too."""
+        _, readme = self.check_contents("dev")
+        esptool = " ".join(readme_section(readme, "### esptool").split())
+        self.assertIn("With pipx, run `esptool.py` where the commands below say `python -m esptool`", esptool)
+
     def test_a_dev_readme_says_the_flash_download_tool_erases_nvs(self):
         _, readme = self.check_contents("dev")
         tool = readme_section(readme, "### Flash Download Tool")

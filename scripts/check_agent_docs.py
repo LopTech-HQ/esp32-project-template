@@ -2,7 +2,8 @@
 """Check the agent docs: the paths and slash commands they reference exist, and they name the same skills.
 
 Agent docs: AGENTS.md, CLAUDE.md, the skill files (.agents/skills/**/*.md), docs/standards/*.md,
-docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and markdown link target is read:
+docs/agents/*.md, docs/agent-usage-guide.md, and the README for its paths (below). In each, every inline code
+span and markdown link target is read:
 
 - A repo path (starts with a top-level folder of the repo, such as scripts/ or docs/) must exist, as a tracked
   file or folder, or be git-ignored (a generated path such as build/sdkconfig).
@@ -10,14 +11,19 @@ docs/agents/*.md, docs/agent-usage-guide.md. In each, every inline code span and
   plugin (EXTERNAL_COMMANDS). A file in .claude/commands/ does not count: only Claude Code reads it. A plugin
   skill named in full (`/plugin:name`) must be in EXTERNAL_COMMANDS as written.
 
+The README is read for repo paths and, below, for skill names. Only a relative path is a repo path there: one
+that starts with / is a host path (/dev/ttyUSB0, /run/udev) and is not checked. Its slash commands are not
+checked either, because it names Claude Code's own commands (/reload-plugins) that are no skills of the repo,
+and it holds no import lines.
+
 A Claude Code import line (`@AGENTS.md` alone on a line, as in CLAUDE.md) must name a tracked file, relative
 to the doc's folder: a dead import would drop every rule in it without a word.
 
 The README, AGENTS.md and docs/agent-usage-guide.md (SKILL_DOCS) must name the same skills, the repo's own
 and the plugin's. The README's and AGENTS.md's skill tables (headed | Skill | Purpose |) must match row for
 row and word for word, header and order included; padding does not count. Only known skills count as named, so
-a host path such as /dev in the README is not read as one. The README is read for skill names only. This part
-runs when the repo has the README or the usage guide.
+a host path such as /dev in the README is not read as one. This part runs when the repo has the README or the
+usage guide.
 
 Skipped: placeholders and patterns (<name>, *, {}, $VAR, ...), the example module `foo`, and paths outside the
 repo. Usage: ./scripts/check_agent_docs.py. Exit code: 0 when every reference resolves and the
@@ -33,6 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 DOC_GLOBS = [
+    "README.md",
     "AGENTS.md",
     "CLAUDE.md",
     ".agents/skills/**/*.md",
@@ -127,6 +134,11 @@ def unfenced_lines(text):
             yield number, line
 
 
+def is_readme(doc):
+    """True for the repo's README, which is read for repo paths and skill names only."""
+    return doc == ROOT / README
+
+
 def repo_path(doc, path):
     """Return path, relative to the doc's folder, as a repo path, or None when it points outside the repo."""
     resolved = (doc.parent / path).resolve()
@@ -165,13 +177,17 @@ def check_import(path, doc, files):
 
 
 def check_reference(ref, is_link, doc, files, dirs, top_level):
-    """Return an error message, or None when the reference resolves or is not a checkable reference."""
+    """Return an error message, or None when the reference resolves or is not a checkable reference.
+
+    The README's slash commands are not checked (see the module docstring)."""
     if PLACEHOLDER.search(ref):
         return None
     word = ref.split()[0]
 
     command = COMMAND.fullmatch(word)
     if command:
+        if is_readme(doc):
+            return None
         name = command.group(1)
         if name in EXAMPLE_COMMANDS or known_skill(name, files):
             return None
@@ -329,10 +345,11 @@ def main():
             problem = check_reference(ref, is_link, doc, files, dirs, top_level)
             if problem:
                 errors.append(f"{rel}:{number}: {problem}")
-        for number, path in imports(text):
-            problem = check_import(path, doc, files)
-            if problem:
-                errors.append(f"{rel}:{number}: {problem}")
+        if not is_readme(doc):
+            for number, path in imports(text):
+                problem = check_import(path, doc, files)
+                if problem:
+                    errors.append(f"{rel}:{number}: {problem}")
     errors.extend(check_skill_names(files))
     for error in errors:
         print(error)

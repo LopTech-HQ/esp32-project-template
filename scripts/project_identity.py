@@ -4,7 +4,8 @@
 The template ships placeholders, and a project made from it sets them once, here. /new-project asks for the
 values and passes them to this script, which asks nothing.
 
-  show         Print each field's value, marking the ones that still hold the template's placeholder.
+  show         Print each field's value, marking the ones that still hold the template's placeholder. The
+               version's 0.0.0 is marked "(nothing released yet)": it is right for a project with no release.
   set <name>   Set the identity:
                  CMakeLists.txt         project(Project)        becomes project(<name>)
                  README.md              # Project (first line)  becomes # <name>
@@ -84,6 +85,7 @@ class Field:
     placeholder = ""
     argument = "name"  # the key of cmd_set's answers that gives the value: a `set` argument, or the day
     optional = False  # True: a missing file reads as the placeholder, not as a setup error
+    mark = "placeholder"  # what `show` appends, in brackets, when the value is the placeholder
 
     def read(self, text):
         """The value the file's text holds."""
@@ -362,6 +364,7 @@ class VersionFile(Field):
     path = "version.txt"
     placeholder = "0.0.0"
     argument = "start_version"
+    mark = "nothing released yet"  # 0.0.0 stays on purpose until the first release: no step is left to do
 
     def read(self, text):
         return text.strip()
@@ -374,7 +377,10 @@ class VersionFile(Field):
 
 
 class CodeOwners(Field):
-    """The owners of the `*` rule, as a sorted tuple of lower-case handles. GitHub ignores the case."""
+    """The owners of the `*` rule, as a tuple of handles in the case and order the file holds them.
+
+    GitHub ignores the case of a handle, so `holds` compares the handles in lower case, in any order.
+    """
 
     path = ".github/CODEOWNERS"
     placeholder = ()  # no file
@@ -386,7 +392,7 @@ class CodeOwners(Field):
         rules = [line.split() for line in text.splitlines() if line.strip() and not line.startswith("#")]
         everything = [rule[1:] for rule in rules if rule[0] == "*"]
         # The last rule that matches a path wins.
-        return tuple(sorted(owner.lower() for owner in everything[-1])) if everything else self.NO_RULE
+        return tuple(everything[-1]) if everything else self.NO_RULE
 
     def write(self, text, wanted):
         return ("# Code owners: GitHub asks them to review every pull request.\n"
@@ -395,7 +401,12 @@ class CodeOwners(Field):
                 f"* {' '.join(wanted)}\n")
 
     def expected(self, wanted):
-        return tuple(sorted(owner.lower() for owner in wanted))
+        return tuple(wanted)
+
+    def holds(self, now, target):
+        if isinstance(now, str) or isinstance(target, str):
+            return now == target
+        return sorted(owner.lower() for owner in now) == sorted(owner.lower() for owner in target)
 
     def describe(self, value):
         if value == self.placeholder:
@@ -473,7 +484,7 @@ def current(field, text):
 def cmd_show(root, args):
     for field in FIELDS:
         value = current(field, read_file(root, field))
-        mark = " (placeholder)" if value == field.placeholder else ""
+        mark = f" ({field.mark})" if value == field.placeholder else ""
         print(f"{field.path}: {field.describe(value)}{mark}")
     return 0
 

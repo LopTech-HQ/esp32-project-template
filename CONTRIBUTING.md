@@ -97,13 +97,15 @@ protection (Settings, Branches, "Require status checks to pass"):
 |---|---|---|
 | `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
 | `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding, a Python line over 110 characters included |
-| `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
+| `Secrets` | `./scripts/check_secrets.sh <base>` with gitleaks 8.30.1, then the scan's own tests on a generated key | a commit the change adds holds a key, a token or a certificate's private key, or the scan no longer finds a generated one |
+| `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README names a path that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
 | `Skill links` | `./scripts/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
+| `Interface includes` | `./scripts/check_interface_includes.py` | a file includes another module's concrete header (`foo/foo.hpp`) where the module has an interface (`foo/foo_if.hpp`); `main/main.cpp` and a module's own test are exempt |
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
 | `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
-| `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, no `name` or `description`, or a `name` that is not its folder's |
+| `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
 | `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
 | `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
@@ -114,9 +116,11 @@ The ESP-IDF jobs run in the dev image: the dev container's image, pulled from th
 locally in the dev container.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
-In the template itself every check also runs with the examples stripped (`scripts/strip_template_examples.py`):
-`.github/workflows/template_checks.yml` calls these checks with the strip as their setup command, and its jobs
-are named `Examples stripped / <check>`. Require them too. The strip removes this paragraph and that workflow.
+In the template itself every check also runs on the tree a new project is in after `/new-project`: the
+examples stripped (`scripts/strip_template_examples.py`), then the identity set with made-up values that say
+they are a CI probe (`scripts/project_identity.py set`). `.github/workflows/template_checks.yml` calls these
+checks with those two commands as their setup, and its jobs are named `Examples stripped / <check>`. Require
+them too. The strip removes this paragraph and that workflow.
 <!-- TEMPLATE-EXAMPLE-END strip -->
 
 ### Dev Image
@@ -174,13 +178,16 @@ the check and your editor disagree, install the same version with `pipx install 
 
 ### Commit Hook
 
-`.githooks/pre-commit` checks the staged C, C++, shell and Python files with the same tools as the `Format`
-and `Lint` checks, and refuses the commit with the fix command on a finding. The devcontainer turns it on when
-it is created. In a clone used outside the devcontainer, turn it on once:
+`.githooks/pre-commit` scans every staged file for keys and tokens with the `Secrets` check's gitleaks
+(`./scripts/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same tools
+as the `Format` and `Lint` checks, and refuses the commit with the fix command on a finding. A secrets finding
+names the file and the line, never the secret. The devcontainer turns it on when it is created. In a clone
+used outside the devcontainer, turn it on once:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has all
-three (clang-format, shellcheck, ruff). Skip the hook once with `git commit --no-verify`.
+A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has
+clang-format, shellcheck and ruff, but not gitleaks: install gitleaks on the host ([README](README.md), "Host
+Tools") to have the hook scan there. Skip the hook once with `git commit --no-verify`.
