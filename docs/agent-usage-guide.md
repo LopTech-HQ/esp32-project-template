@@ -45,7 +45,8 @@ before each change:
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 - **Template examples**: strips them when the Template cleanup workflow did not.
 <!-- TEMPLATE-EXAMPLE-END strip -->
-- **Project identity**: the project name, the starting version and the code owners.
+- **Project identity**: the project name, a short description for the README, the starting version and the
+  code owners. The requirements' history starts at 1.0 on that day.
 - **Secure Boot**: on or off; when on, where the signing key's master copy is kept (a password manager by
   default, AWS S3 as an opt-in, `docs/cloud-key-storage-aws.md`), then the key and its GitHub secret.
 - **First build and the pull request checks**, then the branch protection steps for you to apply.
@@ -54,6 +55,7 @@ Example answers:
 
 ```
 Project name: TemperatureMonitor
+Description: Firmware for a room temperature monitor that reports over Wi-Fi.
 Code owners: @alice, @bob
 Secure Boot: on
 Signing key master copy: team password manager

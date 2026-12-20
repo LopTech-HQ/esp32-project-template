@@ -1,6 +1,6 @@
 ---
 name: new-project
-description: "Set up a copy of this template as a new project: host check, template examples, project name, version and code owners, Secure Boot and the signing key, then the first build and the pull request checks. Use when asked to set up this project, start a new project from the template, or finish its setup."
+description: "Set up a copy of this template as a new project: host check, template examples, project name, description, version and code owners, Secure Boot and the signing key, then the first build and the pull request checks. Use when asked to set up this project, start a new project from the template, or finish its setup."
 ---
 
 # New Project
@@ -55,14 +55,20 @@ Ask for:
 
 -   the project name, 1 to 31 letters, digits, `_` and `-`: it names the CMake project, the firmware binary
     and the release ZIPs;
+-   a short description, one line on what the project is: it replaces the template's line under the README's
+    title. It is only a start: tell the user they can refine it in the README as the project takes shape.
+    When `show` lists the line without the `(placeholder)` mark, it is set already: leave `--description` out,
+    so a line the user refined stays;
 -   a starting version, only when the project has released firmware already: `version.txt` holds the newest
     release, and the template's `0.0.0` means none yet, so the default leaves it;
 -   the code owners' GitHub handles (`@user` or `@org/team`), or none for a project with one developer, which
     writes no `.github/CODEOWNERS`.
 
-Show what `./scripts/project_identity.py set <name> --dry-run` would change, with `--start-version <version>`
-and one `--owner <handle>` per owner as answered. Then run it without `--dry-run`, show `git diff`, and commit
-as `chore: Set the project identity`. Exit 1 means a field holds another value already: show the fields it
+Show what `./scripts/project_identity.py set <name> --dry-run` would change, with
+`--description "<description>"`, `--start-version <version>` and one `--owner <handle>` per owner as answered.
+Setting the name also starts the requirements' history at 1.0 on that day: the template's own changelog rows
+in `docs/requirements.md` go. Then run it without `--dry-run`, show `git diff`, and commit as
+`chore: Set the project identity`. Exit 1 means a field holds another value already: show the fields it
 names and ask the user what to do. Exit 2: report its message and stop.
 
 Done when the script printed "Set:" or "Already set:" for every field asked for, and the change is committed.
