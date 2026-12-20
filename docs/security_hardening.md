@@ -178,7 +178,8 @@ The chip secures itself, so the images are written plain, with no eFuse burned f
 is in Espressif's standard format ([release_process.md](release_process.md), "Release ZIP Contents"), and the
 `README.md` in it has every step. Three standard ways, each one on an erased flash:
 
-1. **esptool, on any OS.** `pip install esptool`, then in the unpacked ZIP:
+1. **esptool, on any OS.** Install it as the README's "Host Tools" section says ("esptool"), then in the
+   unpacked ZIP:
 
    ```bash
    python -m esptool --chip esp32s3 -p <port> erase_flash

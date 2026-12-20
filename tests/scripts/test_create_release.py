@@ -217,6 +217,16 @@ class ZipContentsTest(Fixture):
         self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
         self.assertNotIn("the same flash in one file", readme)
 
+    def test_the_readme_points_to_the_host_tools_section_for_esptool(self):
+        """pip is refused by a Python the system manages (PEP 668), so the ZIP says where to read."""
+        for kind in ("dev", "release"):
+            with self.subTest(kind=kind):
+                _, readme = self.check_contents(kind)
+                esptool = readme_section(readme, "### esptool")
+                self.assertIn("Needs Python 3 and esptool", esptool)
+                self.assertIn("in the project's README.md,\nsection \"Host Tools\"", esptool)
+                self.assertNotIn("pip install", readme)
+
     def test_a_dev_readme_says_the_flash_download_tool_erases_nvs(self):
         _, readme = self.check_contents("dev")
         tool = readme_section(readme, "### Flash Download Tool")
