@@ -167,9 +167,12 @@ It links Unity, the shared test utilities and the logger mock, and registers the
 `<name>_tests`. A `*_tests.cpp` file with no helper call fails the host test run: a test that is not
 registered passes by not existing.
 
-A test function must be in its file's `RUN_TEST` list too, or it never runs. Then check the count: CTest's
-`out of N` rises by one for each new `add_host_test()`, and Unity's `N Tests` line by one for each new test
-case. A count that did not move means the new test did not run.
+A test function must be in its file's `RUN_TEST` list too, or it never runs. Then check the count, because
+`run_tests.sh` shows only part of it. For a new test file, the configure line `Host tests registered: N` and
+CTest's `out of N` rise by one. For a new test case in an existing file, run the file's binary
+(`tests/host/build/<name>_tests`, or `ctest -V` in `tests/host/build`): Unity's `N Tests` line rises by one.
+`ctest --output-on-failure`, as `run_tests.sh` runs it, prints Unity's summary only when a test fails. A count
+that did not move means the new test did not run.
 
 ### Running Host Tests
 
@@ -445,10 +448,11 @@ TEMPLATE-EXAMPLE-END faults -->
 
 ## Working with a Board
 
-- **A boot loop after flashing: check the chip first.** Run `./scripts/board.py info` before reading any log:
-  it compares the board's chip, flash size and PSRAM with the build, and exits 1 on a mismatch
-  (`docs/board_tools.md`). Reason: a build made for another flash size or PSRAM than the board has fails at
-  boot, and the symptom is a reset loop that looks like a firmware bug.
+- **A boot loop after flashing: check the chip first.** Run
+  `./scripts/board.py info --build-dir <the folder you flashed from>` before reading any log: it compares the
+  board's chip, flash size and PSRAM with that build, and exits 1 on a mismatch (`docs/board_tools.md`).
+  Reason: a build made for another flash size or PSRAM than the board has fails at boot, and the symptom is a
+  reset loop that looks like a firmware bug.
 - **One reader per serial port.** Before you open a port, check who holds it (`lsof <port>`). A second reader
   (an open monitor, a test run, a flash) takes bytes from the first or fails with a busy port, so a run's log
   comes back partial or a flash stops half way. Stop only a process you started, by its PID; never kill by

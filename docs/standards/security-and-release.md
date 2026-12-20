@@ -127,13 +127,13 @@ and never touches `build/`.
 
 ## Test the Image You Sign
 
-The image that is tested is the image that is signed and shipped: the release build, made by
-`build_release.sh --type release`, never a dev or test build of the same code. Reason: the release
-configuration turns on secure boot and flash encryption and turns off the serial output, so a dev build that
-passes says nothing about it, and a rebuild or a repack after the test is an untested image. Before each
-release ships, the exact release ZIP goes to a spare board: `docs/security_hardening.md`, "Test the image you
-sign: the spare-board checklist". `scripts/check_release_boot_qemu.py` rehearses it without a board, with a
-throwaway key.
+The release configuration is tested on the release image, made by `build_release.sh --type release`, not
+on a dev or test build of the same code, and the image that is tested is the one that is signed and shipped.
+Reason: the release configuration turns on secure boot and flash encryption and turns off the serial output,
+so a dev build that passes says nothing about it, and a rebuild or a repack after the test is an untested
+image. Before each release ships, the exact release ZIP goes to a spare board: `docs/security_hardening.md`,
+"Test the image you sign: the spare-board checklist". `scripts/check_release_boot_qemu.py` rehearses it
+without a board, with a throwaway key.
 
 ---
 
