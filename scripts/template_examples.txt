@@ -25,7 +25,7 @@
 #
 # Workflow files may only be listed here, never marked: a new repository strips itself in CI
 # (.github/workflows/template_cleanup.yml), and GitHub refuses a workflow edit pushed with the default token.
-# .github/workflows/template_checks.yml runs every PR check on a stripped copy too.
+# .github/workflows/template_checks.yml runs every PR check on a stripped copy with its identity set too.
 
 [remove]
 # The boot counter: App's example dependency, which the faults replace or break.

@@ -96,7 +96,8 @@ def find_panic(text):
 
 
 def coredump_from_partition(data):
-    """Returns the core dump bytes at the start of a coredump partition's contents, or None when it holds none.
+    """Returns the core dump bytes at the start of a coredump partition's contents, or None when it
+    holds none.
 
     The partition starts with the dump's total length (a little-endian uint32), as ESP-IDF writes it.
     """

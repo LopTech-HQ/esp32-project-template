@@ -80,8 +80,11 @@ ESP-IDF and the other toolchains live in the dev container, so the host needs on
 | pyserial | for `python3` | not needed | not needed |
 | esptool | not needed | for `python3` | in Windows |
 | USB serial driver | built in | built in | in Windows |
+| gitleaks 8.30.1, optional | release archive | release archive | in WSL |
 
 On Windows, run the check in WSL. It asks Windows about esptool and the driver through `powershell.exe`.
+gitleaks is optional, so the check leaves it out: without it the commit hook skips its secrets scan with a
+warning, and the `Secrets` PR check still runs it.
 
 ### Docker
 
@@ -153,6 +156,29 @@ is plugged into. Linux has both. A board plugged in on the ESP32-S3's own USB po
   board in, wait for its COM port in Device Manager, then run the check again. Otherwise install the chip
   maker's driver: [CP210x](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers) from Silicon
   Labs, or from [WCH](https://www.wch-ic.com/) CH341SER for CH340 and CH341, CH343SER for CH343 and CH9102.
+
+### gitleaks
+
+The commit hook's secrets scan (`scripts/check_secrets.sh`): it refuses a commit that stages a private key
+or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
+container does not have it, so install it on the host, where you commit. Take the release archive and check
+it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
+`sha256sum --check --ignore-missing` reads:
+
+- **Linux and WSL**: `gitleaks_8.30.1_linux_x64.tar.gz` (`linux_arm64` on ARM), from the
+  [v8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1).
+- **macOS**: `gitleaks_8.30.1_darwin_arm64.tar.gz` (`darwin_x64` on Intel), from the same release.
+  `brew install gitleaks` installs Homebrew's current version, which may not be 8.30.1.
+
+```bash
+gh release download v8.30.1 -R gitleaks/gitleaks -p 'gitleaks_8.30.1_linux_x64.tar.gz' \
+    -p 'gitleaks_8.30.1_checksums.txt'
+sha256sum --check --ignore-missing gitleaks_8.30.1_checksums.txt
+tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks && sudo install gitleaks /usr/local/bin/
+```
+
+On macOS, `shasum -a 256 --check --ignore-missing` does the check. The hook and the scan take `GITLEAKS`, a
+path to gitleaks, before the one on PATH.
 
 ## Preferred Development Environment: Linux Host
 
@@ -383,9 +409,9 @@ and `docs/standards/testing-strategy.md`, which any agent follows when asked.
 
 Claude Code runs on your computer, not in the dev container: install it there if you want it
 ([setup](https://code.claude.com/docs/en/setup)). ESP-IDF commands such as `idf.py` exist only in the dev
-container. The format hook for agents and the commit hook use the clang-format, ruff and shellcheck of the
-machine they run on. Where one is missing, the format hook does nothing and the commit hook skips that check
-with a warning; CI still runs every check.
+container. The format hook for agents and the commit hook use the clang-format, ruff, shellcheck and gitleaks
+of the machine they run on. Where one is missing, the format hook does nothing and the commit hook skips that
+check with a warning; CI still runs every check.
 
 1. Open the repository root in a terminal
 2. Install Matt Pocock's skills, once per clone:

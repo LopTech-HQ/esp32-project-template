@@ -48,7 +48,8 @@ APP_START_RE = re.compile(r"main_task: Calling app_main\(\)")
 # Lines that open a panic report. A bare "Backtrace:" is left out: the task watchdog prints one too
 # without panicking.
 PANIC_RE = re.compile(
-    r"Guru Meditation Error|abort\(\) was called|\*\*\*ERROR\*\*\*|assert failed:|Stack smashing protect failure"
+    r"Guru Meditation Error|abort\(\) was called|\*\*\*ERROR\*\*\*|assert failed:"
+    r"|Stack smashing protect failure"
 )
 PANIC_END_RE = re.compile(r"^Rebooting\.\.\.")
 SUMMARY_RE = re.compile(r"^(\d+) Tests (\d+) Failures (\d+) Ignored")
@@ -300,7 +301,9 @@ def cmd_run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("select-port", help="print the port of the one ESP device connected")
     run = commands.add_parser("run", help="reset the board and read one test run")

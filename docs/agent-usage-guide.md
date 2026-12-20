@@ -147,6 +147,14 @@ To check a board against the build, read its core dump, watch its serial log or 
 input, such as `erase` without `--yes`, gets no answer from an agent and stops. The table of commands:
 `docs/board_tools.md`.
 
+### Finding Symbols
+
+For where a function or type is defined, who calls it and what type something has, agents run
+`scripts/code_nav.py` (`symbol`, `def`, `refs`, `callers`, `type`, `check`) rather than chains of grep. It
+asks clangd in the dev image, with the firmware build's compile list, so it tells a declaration from a call
+and skips code an `#ifdef` switches off. It runs from the host, in a worktree too, and makes the compile list
+on its first run. `AGENTS.md`, "Code Navigation", says when grep is still the tool.
+
 ### Keeping the Standards Current
 
 If your team adopts a new convention or changes a standard, update the relevant file in `docs/standards/`.

@@ -94,7 +94,9 @@ class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_plugin_review_skill_named_in_full_passes(self):
-        result = self.run_checker({"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:code-review`.\n"})
+        result = self.run_checker(
+            {"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:code-review`.\n"}
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_review_skill_by_its_short_name_is_reported(self):
@@ -105,7 +107,9 @@ class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
                       result.stdout)
 
     def test_unknown_plugin_skill_named_in_full_is_reported(self):
-        result = self.run_checker({"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:no-such-skill`.\n"})
+        result = self.run_checker(
+            {"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:no-such-skill`.\n"}
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("AGENTS.md:3: slash command /mattpocock-skills:no-such-skill: not a known plugin skill",
                       result.stdout)
@@ -199,6 +203,35 @@ class SkillNamesTests(CheckerRun, unittest.TestCase):
         result = self.run_checker(skill_docs(readme_extra=host))
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Agent doc check PASSED", result.stdout)
+
+    def test_dead_path_in_the_readme_is_reported(self):
+        # README.md is the first line after the skill table: line 5 header, 6 rule, 7-9 rows, 10 blank.
+        result = self.run_checker(skill_docs(readme_extra="\nRun `scripts/gone.sh` first.\n"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md:11: path scripts/gone.sh: not in the repo", result.stdout)
+
+    def test_dead_path_in_a_readme_link_is_reported(self):
+        result = self.run_checker(skill_docs(readme_extra="\nSee [the rules](docs/standards/gone.md).\n"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("README.md:11: path docs/standards/gone.md: not in the repo", result.stdout)
+
+    def test_existing_paths_in_the_readme_pass(self):
+        extra = "\nRun `scripts/lint.sh`; the rules are in `docs/standards/`.\n"
+        result = self.run_checker(skill_docs(readme_extra=extra))
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_host_paths_and_claude_commands_in_the_readme_pass(self):
+        # Only a relative path is a repo path in the README, and Claude Code's own commands are not skills.
+        host = ("\nThe board is `/dev/ttyUSB0`; the container binds `/dev`, `/run/udev`, `/tmp/.X11-unix`.\n"
+                "A host path that starts like a repo folder is still a host path: `/scripts/gone.sh`.\n"
+                "Reload the plugins with `/reload-plugins`.\n")
+        result = self.run_checker(skill_docs(readme_extra=host))
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Agent doc check PASSED", result.stdout)
+
+    def test_readme_line_that_looks_like_an_import_is_not_one(self):
+        result = self.run_checker(skill_docs(readme_extra="\n@gone.md\n"))
+        self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_readme_without_a_skill_table_is_reported(self):
         docs = skill_docs()

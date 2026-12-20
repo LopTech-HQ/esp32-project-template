@@ -76,7 +76,9 @@ class CheckSkillLinksTests(unittest.TestCase):
 
     def test_an_absolute_link_fails(self):
         # It resolves on the machine that made it, and is broken in every other clone.
-        result = self.run_check({**skill("build")}, {".claude/skills/build": "/home/dev/repo/.agents/skills/build"})
+        result = self.run_check(
+            {**skill("build")}, {".claude/skills/build": "/home/dev/repo/.agents/skills/build"}
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(".claude/skills/build: absolute link /home/dev/repo/.agents/skills/build, use "
                       "../../.agents/skills/build", result.stdout)

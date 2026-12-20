@@ -298,7 +298,8 @@ def parse_efuse_table(text):
         if name is None:
             continue
         current = name
-        fields.setdefault(name, []).append((int(columns[1][len("EFUSE_BLK"):]), int(columns[2]), int(columns[3])))
+        block = int(columns[1][len("EFUSE_BLK"):])
+        fields.setdefault(name, []).append((block, int(columns[2]), int(columns[3])))
     return fields
 
 
@@ -448,7 +449,8 @@ class Qemu:
         return self._log.read().decode("utf-8", errors="replace")
 
     def owns_listener(self):
-        """True when the TCP port's listener is this QEMU. Raises when QEMU died or the listener is foreign."""
+        """True when the TCP port's listener is this QEMU. Raises when QEMU died or the listener is
+        foreign."""
         if self.process.poll() is not None:
             raise RunError(f"QEMU exited with code {self.process.returncode}.\n{self.output()}")
         return listener_is_ours(self.process.pid, self.tcp_port)
@@ -582,7 +584,9 @@ def check_secure_download(folder, tcp_port=DEFAULT_TCP_PORT, out=print):
         raise RunError(f"esptool.py get_security_info failed (exit {code}):\n{output}")
     names = security_flag_names(flags)
     if "SECURE_DOWNLOAD_ENABLE" not in names:
-        raise RunError(f"get_security_info does not report secure download mode (Flags {flags:#x}):\n{output}")
+        raise RunError(
+            f"get_security_info does not report secure download mode (Flags {flags:#x}):\n{output}"
+        )
     out(f"[5/5] esptool.py --no-stub get_security_info: works, Flags {flags:#x} ({', '.join(names)}).")
     out(indent(output[output.index("Security Information"):] if "Security Information" in output else output))
     out("check-secure-download: PASSED")
@@ -616,7 +620,9 @@ def cmd_burn(args):
 def passed_on(args):
     rest = args.args[1:] if args.args[:1] == ["--"] else args.args
     if not rest:
-        raise SetupError(f"{args.command} needs a command to pass on: {args.command} --efuse <file> -- <args>")
+        raise SetupError(
+            f"{args.command} needs a command to pass on: {args.command} --efuse <file> -- <args>"
+        )
     return rest
 
 

@@ -97,6 +97,16 @@ chmod 600 keys/secure_boot_signing_key.pem
 
 ---
 
+## A Leaked Secret
+
+A leaked secret (a signing key, a GitHub or cloud token, a password) gets revoked, not just deleted from git.
+Reason: history, forks, caches and CI logs keep a copy, so anyone who has it can still use it. Revoke it where
+it works: deactivate the access key in the cloud console, remove the GitHub token, and make a new one. For the
+signing key, what revoking can do on shipped units depends on the spare keys they carry:
+`docs/security_hardening.md`, "Signing keys", "After a leak".
+
+---
+
 ## Local Build
 
 ```bash
@@ -112,6 +122,18 @@ chmod 600 keys/secure_boot_signing_key.pem
 
 Output ZIP is placed in `release/`. The script builds in `build_release/` (release) or `build_dev/` (dev)
 and never touches `build/`.
+
+---
+
+## Test the Image You Sign
+
+The release configuration is tested on the release image, made by `build_release.sh --type release`, not
+on a dev or test build of the same code, and the image that is tested is the one that is signed and shipped.
+Reason: the release configuration turns on secure boot and flash encryption and turns off the serial output,
+so a dev build that passes says nothing about it, and a rebuild or a repack after the test is an untested
+image. Before each release ships, the exact release ZIP goes to a spare board: `docs/security_hardening.md`,
+"Test the image you sign: the spare-board checklist". `scripts/check_release_boot_qemu.py` rehearses it
+without a board, with a throwaway key.
 
 ---
 

@@ -77,6 +77,33 @@ as `FW-42` in Linear or Plane. There is no separate change-request number.
    `./scripts/check_format.sh --fix` formats them, and the Format check in CI fails on one that is not
 8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
+## Code Navigation
+
+For symbol questions about the firmware (where is it defined, who calls or uses it, what type it has), use
+`scripts/code_nav.py` instead of chains of grep. It runs clangd in the dev image with the firmware build's
+compile list, so it tells a declaration from a call, and overloads, macros and `#ifdef` branches apart. Run
+the checkout's own copy from the host, in a clone or a worktree; file paths are relative to where you are:
+
+```bash
+./scripts/code_nav.py symbol logger::info            # where a name (or Class::member) is defined
+./scripts/code_nav.py def     <file>:<line> <name>    # the definition of the name used on that line
+./scripts/code_nav.py callers <file>:<line> <name>    # the functions that call it
+./scripts/code_nav.py refs    <file>:<line> <name>    # every use of it
+./scripts/code_nav.py type    <file>:<line> <name>    # its type
+./scripts/code_nav.py check   <file>                  # clangd's errors and warnings
+```
+
+Answers name each place as `<file>:<line>`, the position the other commands take.
+
+- Grep stays the tool for host tests, code switched off by the sdkconfig or an `#ifdef`, the on-target test
+  app, and text in docs: the compile list does not cover them.
+- In a fresh clone or a new worktree the first lookup makes the compile list (configure only, about a
+  minute). It is made again when a committed build input is newer: a `CMakeLists.txt`, a `.cmake` file,
+  Kconfig, an sdkconfig or board file, `idf_component.yml` or `dependencies.lock`.
+- If it says it is not set up on this machine (exit 3), use grep. Do not run `./scripts/code_nav.py setup`
+  unless asked: it pulls the dev image (several GB) and indexes the build. After setup a lookup takes a
+  few seconds.
+
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 ## Template Examples
 
@@ -91,8 +118,8 @@ The repo's own skills live in `.agents/skills/`, where Codex and most other agen
 each one through its link in `.claude/skills/` (ADR 0004). A new skill is a folder with a `SKILL.md`, plus
 its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
 `./scripts/check_skill_links.py` checks the links. `./scripts/check_skill_frontmatter.py`, run in ESP-IDF's
-environment, checks that each `SKILL.md` starts with frontmatter that parses, holding a `description` and a
-`name` that is its folder's.
+environment, checks that each `SKILL.md` starts with frontmatter that parses and repeats no key, holding a
+`description` and a `name` that is its folder's.
 
 The skills below `/datasheet-to-part-skill` come from Matt Pocock's skills plugin ("Agent skills" below).
 

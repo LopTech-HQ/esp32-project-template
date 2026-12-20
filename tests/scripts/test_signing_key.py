@@ -144,7 +144,9 @@ class SigningKeyTest(unittest.TestCase):
         self.state_file = self.tmp / "state.json"
         self.state = {
             "gh": {"logged_in": True, "list_error": "", "secrets": [], "set_fails": False},
-            "docker": {"local": True, "published": False, "run_fails": False, "pull_fails": False, "key": FAKE_KEY},
+            "docker": {
+                "local": True, "published": False, "run_fails": False, "pull_fails": False, "key": FAKE_KEY,
+            },
         }
 
     def git(self, *args):

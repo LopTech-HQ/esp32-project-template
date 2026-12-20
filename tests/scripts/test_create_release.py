@@ -169,8 +169,8 @@ class ZipContentsTest(Fixture):
         info, readme = self.check_contents("dev")
         self.assertEqual(info, {
             "project": "Project", "version": "1.2.3-dev+abc1234", "idf_version": "v5.5.2",
-            "esptool_version": ESPTOOL_VERSION, "chip": "esp32s3", "board": "esp32s3-qemu", "build_type": "dev",
-            "erase_first": False, "merged_image": "merged-binary.bin"})
+            "esptool_version": ESPTOOL_VERSION, "chip": "esp32s3", "board": "esp32s3-qemu",
+            "build_type": "dev", "erase_first": False, "merged_image": "merged-binary.bin"})
         self.assertNotIn("erase_flash", readme)
         self.assertNotIn("locks the chip", readme)
 
@@ -195,8 +195,8 @@ class ZipContentsTest(Fixture):
 
     def test_the_contents_table_says_the_merged_image_fills_the_gaps(self):
         _, readme = self.check_contents("dev")
-        self.assertIn("| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the gaps "
-                      "between them too, NVS included. |", readme)
+        self.assertIn("| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the "
+                      "gaps between them too, NVS included. |", readme)
         self.assertNotIn("The whole flash", readme)
 
     def test_a_dev_readme_says_which_ways_keep_nvs_before_the_ways(self):
@@ -204,18 +204,51 @@ class ZipContentsTest(Fixture):
         intro = " ".join(readme_section(readme, "## Flash it").split())
         self.assertIn("To keep the data the firmware has stored in the NVS partition, use the first esptool "
                       "command or the LopTech flasher: they write the separate images. The second esptool "
-                      "command and the Flash Download Tool write the merged image, which erases that data.", intro)
+                      "command and the Flash Download Tool write the merged image, which erases that "
+                      "data.", intro)
 
     def test_a_dev_readme_says_which_esptool_command_keeps_nvs(self):
         _, readme = self.check_contents("dev")
         esptool = readme_section(readme, "### esptool")
         keeps = esptool.index("This writes the separate images and keeps the data in NVS.")
-        erases = esptool.index("Or write the merged image instead. It fills the gaps between the images too, so it "
-                               "erases the data in NVS:")
+        erases = esptool.index("Or write the merged image instead. It fills the gaps between the images too, "
+                               "so it erases the data in NVS:")
         self.assertLess(esptool.index('write_flash "@flash_args"'), keeps)
         self.assertLess(keeps, erases)
         self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
         self.assertNotIn("the same flash in one file", readme)
+
+    def test_the_readme_installs_esptool_on_each_os_without_pip_into_the_system_python(self):
+        """The person flashing may have only the ZIP. Ubuntu 23.04 and later refuse a system pip install
+        (PEP 668), so Linux gets pipx; macOS and Windows get the pip line of the project README."""
+        for kind in ("dev", "release"):
+            with self.subTest(kind=kind):
+                _, readme = self.check_contents(kind)
+                esptool = " ".join(readme_section(readme, "### esptool").split())
+                self.assertIn("Needs Python 3 and esptool", esptool)
+                self.assertIn(f"Linux: `pipx install esptool=={ESPTOOL_VERSION}`", esptool)
+                self.assertIn(f"macOS: `python3 -m pip install esptool=={ESPTOOL_VERSION}`", esptool)
+                self.assertIn('"Add python.exe to PATH"', esptool)
+                self.assertIn(f"`py -m pip install esptool=={ESPTOOL_VERSION}`", esptool)
+                self.assertIn('section "Host Tools"', esptool)
+                self.assertNotIn("\npip install", readme)
+                self.assertNotIn("```\npip install", readme)
+
+    def test_the_install_lines_are_pinned_to_the_esptool_the_build_used(self):
+        """esptool 4 and 5 differ, so the flashing esptool is the one that built the images."""
+        with mock.patch.object(create_release, "esptool_version", lambda: "5.1.0"):
+            _, readme = self.check_contents("dev")
+        esptool = " ".join(readme_section(readme, "### esptool").split())
+        self.assertEqual(esptool.count("esptool==5.1.0"), 3)
+        self.assertNotIn(f"esptool=={ESPTOOL_VERSION}", esptool)
+        self.assertNotRegex(esptool, r"install esptool[^=]")
+
+    def test_the_readme_says_how_to_run_the_commands_when_esptool_came_from_pipx(self):
+        """pipx puts esptool in a venv of its own, where python -m esptool does not find it. Every esptool
+        version installs the esptool.py command there; only esptool 5 installs esptool too."""
+        _, readme = self.check_contents("dev")
+        esptool = " ".join(readme_section(readme, "### esptool").split())
+        self.assertIn("With pipx, run `esptool.py` where the commands below say `python -m esptool`", esptool)
 
     def test_a_dev_readme_says_the_flash_download_tool_erases_nvs(self):
         _, readme = self.check_contents("dev")
@@ -228,7 +261,8 @@ class ZipContentsTest(Fixture):
         self.assertIn("It writes the separate images, so it keeps the data in NVS.", flasher)
 
     def test_a_release_readme_says_nothing_of_keeping_nvs(self):
-        # Every way erases the whole flash first, and after the erase both esptool commands write the same flash.
+        # Every way erases the whole flash first, and after the erase both esptool commands write the same
+        # flash.
         _, readme = self.check_contents("release")
         self.assertNotIn("the data in NVS", readme)
         self.assertIn("Or write the merged image instead, the same flash in one file:", readme)
@@ -549,7 +583,8 @@ class NvsTest(unittest.TestCase):
 
 class MainTest(Fixture):
     def run_main(self, *argv):
-        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
             code = create_release.main(list(argv))
         return code, out.getvalue() + err.getvalue()
 

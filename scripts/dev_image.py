@@ -158,7 +158,8 @@ def image_on_machine(reference):
 
 def pull_image(reference):
     """Pulls the image, with Docker's output on the terminal. True when it worked."""
-    return subprocess.run(["docker", "pull", reference], stdin=subprocess.DEVNULL, check=False).returncode == 0
+    result = subprocess.run(["docker", "pull", reference], stdin=subprocess.DEVNULL, check=False)
+    return result.returncode == 0
 
 
 def _say(message):

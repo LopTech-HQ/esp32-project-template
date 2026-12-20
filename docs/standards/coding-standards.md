@@ -67,6 +67,15 @@ Rules:
 - **Shared contracts** that several modules implement or pass around go in `common/`, never in a module folder
 - **One class per file** — no exceptions
 - Includes name the module folder: `#include "foo/foo_if.hpp"`, `#include "common/queue.hpp"`
+- **Include another module's interface, never its concrete header.** Everything in `components/app_core` is on
+  one include path, so the build cannot stop `#include "foo/foo.hpp"` where `foo/foo_if.hpp` is meant;
+  `./scripts/check_interface_includes.py` does, and the `Interface includes` PR check runs it. A file may
+  include:
+  - any `<module>/*_if.hpp`, and anything in `common/`;
+  - any header of its own module: the files in its folder, and its host or on-target test, named
+    `<module>_tests.cpp`;
+  - any header of a module with no interface, a free-function API such as `logger/logger.hpp`;
+  - anything, when it is `main/main.cpp`, the composition root.
 - Header and source file names mirror each other exactly
 
 ---
@@ -93,6 +102,10 @@ The guard name reflects the full path from the repo root, with `/` replaced by `
 `.clang-format` decides layout and include order; nobody formats by hand. A Claude Code hook formats each C
 and C++ file an agent edits, and the pre-commit hook and the `Format` PR check refuse unformatted files. To
 format everything: `./scripts/check_format.sh --fix`.
+
+C and C++ are formatted automatically. Python is not: its lines are at most 110 characters, the
+`line-length` in `ruff.toml`, and the `Lint` check (`./scripts/lint.sh`, rule `E501`) fails a longer one.
+Wrap such a line by hand; ruff does not reformat it.
 
 ### No Emojis
 

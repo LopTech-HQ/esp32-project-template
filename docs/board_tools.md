@@ -40,9 +40,11 @@ container work as they are. On Linux the container runs as your user, so the mon
 
 | Host | Needs | How the board reaches the container |
 |---|---|---|
-| Linux | Docker, Python 3, pyserial (`pip install esptool` brings it; with `--port` it is not needed) | The port is passed in (`docker run --device`). |
-| macOS | Docker Desktop, Python 3, `pip install esptool` | RFC 2217 bridge |
-| Windows | Docker Desktop, Python 3, `pip install esptool`, the USB serial driver of the board (CP210x, CH34x) | RFC 2217 bridge |
+| Linux | Docker, Python 3, pyserial (with `--port` it is not needed) | The port is passed in (`docker run --device`). |
+| macOS | Docker Desktop, Python 3, esptool | RFC 2217 bridge |
+| Windows | Docker Desktop, Python 3, esptool, the USB serial driver of the board (CP210x, CH34x) | RFC 2217 bridge |
+
+The README's "Host Tools" section says how to install each of them on your system.
 
 Tested on a Linux host, in the dev image and with `--bridge` on Linux. Not tested on macOS or Windows. The
 dev image is x86-64 only, so on an Apple Silicon Mac it runs under Docker Desktop's emulation, more slowly.
