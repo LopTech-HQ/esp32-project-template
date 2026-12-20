@@ -210,6 +210,69 @@ class CheckSkillFrontmatterTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
 
     @NEEDS_YAML
+    def test_a_tag_with_a_value_it_cannot_convert_fails_as_invalid_yaml(self):
+        # PyYAML's constructors raise ValueError, AttributeError or KeyError, not YAMLError, for these: each
+        # must end in a problem line with the line of SKILL.md, never in a traceback.
+        for tag, value in (("int", "abc"), ("float", "abc"), ("timestamp", "abc"),
+                           ("timestamp", "2024-13-45"), ("bool", "maybe")):
+            with self.subTest(tag=tag, value=value):
+                text = f"---\nname: !!{tag} {value}\ndescription: Does build.\n---\n"
+                result = self.run_check(skill_md("build", text))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML: cannot convert "
+                              f"'{value}' with the tag !!{tag} (line 2)", result.stdout)
+                self.assertIn("Skill frontmatter check FAILED: 1 problem(s).", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_tag_with_a_bad_value_in_a_key_or_a_nested_value_fails_as_invalid_yaml(self):
+        key = "---\nname: build\ndescription: Does build.\n!!int abc: x\n---\n"
+        nested = "---\nname: build\ndescription: Does build.\nowners:\n  - !!float abc\n---\n"
+        for folder, text, line in (("key", key, 4), ("nested", nested, 5)):
+            with self.subTest(folder=folder):
+                result = self.run_check(skill_md(folder, text.replace("name: build", f"name: {folder}")))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(f".agents/skills/{folder}/SKILL.md: frontmatter is not valid YAML: cannot "
+                              f"convert 'abc' with the tag", result.stdout)
+                self.assertIn(f"(line {line})", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_map_tag_on_a_value_that_is_not_a_mapping_fails_as_invalid_yaml(self):
+        # PyYAML builds a !!map in a generator: the loader must not take any !!map for a mapping node.
+        for value in ("abc", "[a]"):
+            with self.subTest(value=value):
+                text = f"---\nname: !!map {value}\ndescription: Does build.\n---\n"
+                result = self.run_check(skill_md("build", text))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML: expected a "
+                              "mapping node", result.stdout)
+
+    @NEEDS_YAML
+    def test_the_check_goes_on_to_the_other_skills_after_a_bad_tag_value(self):
+        result = self.run_check({**skill_md("build", "---\nname: !!int abc\ndescription: Does build.\n---\n"),
+                                 **skill("deploy"),
+                                 **skill_md("flash", "---\nname: flash\ndescription: !!float x\n---\n"),
+                                 **skill_md("test", "---\nname: other\ndescription: Does test.\n---\n")})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML: cannot convert 'abc' "
+                      "with the tag !!int (line 2)", result.stdout)
+        self.assertIn(".agents/skills/flash/SKILL.md: frontmatter is not valid YAML: cannot convert 'x' "
+                      "with the tag !!float (line 3)", result.stdout)
+        self.assertIn(".agents/skills/test/SKILL.md: name other is not the folder's name, test",
+                      result.stdout)
+        self.assertIn("Skill frontmatter check FAILED: 3 problem(s).", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_tag_with_a_value_it_can_convert_still_passes(self):
+        # #117 reports what PyYAML cannot convert; it does not refuse tags in general.
+        text = "---\nname: build\ndescription: !!str 42\nweight: !!int 7\nwhen: !!timestamp 2026-12-20\n---\n"
+        result = self.run_check(skill_md("build", text))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @NEEDS_YAML
     def test_a_missing_name_or_description_fails_with_its_own_message(self):
         result = self.run_check({**skill_md("build", "---\ndescription: Does build.\n---\n"),
                                  **skill_md("deploy", "---\nname: deploy\n---\n")})
