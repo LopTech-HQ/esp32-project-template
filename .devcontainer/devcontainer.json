@@ -94,9 +94,9 @@
         "[markdown]": {
           "editor.defaultFormatter": "esbenp.prettier-vscode"
         },
-        // Python is formatted on save by the ruff extension, with ruff.toml, as ./scripts/checks/check_format.sh
-        // --fix does. Setting names: the extension's README, "Configuring VS Code", and
-        // docs.astral.sh/ruff/editors/settings/.
+        // Python is formatted on save by the ruff extension, with ruff.toml, as
+        // ./scripts/checks/check_format.sh --fix does. Setting names: the extension's README, "Configuring VS
+        // Code", and docs.astral.sh/ruff/editors/settings/.
         "[python]": {
           "editor.defaultFormatter": "charliermarsh.ruff"
         },

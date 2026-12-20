@@ -35,8 +35,8 @@ instructions, follow the same rules and use the same skills.
 
 ## Consequences
 
--   The agent doc checker (`scripts/checks/check_agent_docs.py`) reads `AGENTS.md` and `docs/standards/`, and reports
-    a dead import line in `CLAUDE.md`, which would otherwise drop every rule without a word.
+-   The agent doc checker (`scripts/checks/check_agent_docs.py`) reads `AGENTS.md` and `docs/standards/`, and
+    reports a dead import line in `CLAUDE.md`, which would otherwise drop every rule without a word.
 -   The changelog in `docs/requirements.md` has an Issue column; its two earlier rows now carry #7 and #11.
 -   `docs/standards/change-management.md` keeps the minimal-change rule, read before writing, the
     interface-change table, the behaviour patterns and the regression checklist, and nothing about the

@@ -9,7 +9,8 @@ cmake_minimum_required(VERSION 3.16)
 #   tests/e2e/suites/<name>/sdkconfig.<image>     -D SUITE_IMAGE=<image>: one of the suite's extra images
 #   sdkconfig.release                             -D PROJECT_RELEASE_BUILD=ON, never with TEST or SUITE
 # Build folders: build/ (dev), build_test/ (test), build_release/ (release), build_dev/ (dev package from
-# scripts/release/build_release.sh), plus _<board> for a board other than the default. Each keeps its own sdkconfig.
+# scripts/release/build_release.sh), plus _<board> for a board other than the default. Each keeps its own
+# sdkconfig.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/sdkconfig_layers.cmake")
 sdkconfig_layers_begin()
 
@@ -107,9 +108,9 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 # Firmware version. version.txt is the one version source (docs/release_process.md, "Versions and changelog").
 # A plain build reports <version>-dev+<git sha>, so a dev image never looks like a release. Only
-# scripts/release/build_release.sh --type release sets PROJECT_VER (with PROJECT_RELEASE_BUILD), in its own build
-# directory, after the release check. Any other PROJECT_VER, such as one an older release script cached in
-# build/, stays in the CMake cache and would label every later build, so it is dropped here.
+# scripts/release/build_release.sh --type release sets PROJECT_VER (with PROJECT_RELEASE_BUILD), in its own
+# build directory, after the release check. Any other PROJECT_VER, such as one an older release script cached
+# in build/, stays in the CMake cache and would label every later build, so it is dropped here.
 if(DEFINED CACHE{PROJECT_VER} AND NOT PROJECT_RELEASE_BUILD)
     message(WARNING "Ignoring PROJECT_VER=${PROJECT_VER} from the CMake cache: only "
                     "scripts/release/build_release.sh --type release sets the version.")

@@ -17,12 +17,12 @@ so, so the skill also finishes a setup that stopped halfway.
 
 ## Host check
 
-Run `./scripts/setup/check_host.py`. It changes nothing. Exit 0: go on. Exit 1: take its `missing:` lines one at a
-time. Each ends with the README section that installs the item: offer that section's commands, run them only
-on a yes, and run the check again. Commands that need `sudo`, a password or an installer window are the user's
-to run: hand them over and wait. The USB serial driver line may not apply (the check says when): the user
-decides. On Windows without WSL the check points to the README's WSL route: the setup goes on from a WSL 2
-shell, so stop until the user is in one. Exit 2: report its message and stop.
+Run `./scripts/setup/check_host.py`. It changes nothing. Exit 0: go on. Exit 1: take its `missing:` lines one
+at a time. Each ends with the README section that installs the item: offer that section's commands, run them
+only on a yes, and run the check again. Commands that need `sudo`, a password or an installer window are the
+user's to run: hand them over and wait. The USB serial driver line may not apply (the check says when): the
+user decides. On Windows without WSL the check points to the README's WSL route: the setup goes on from a WSL
+2 shell, so stop until the user is in one. Exit 2: report its message and stop.
 
 The host gets only what the check names. ESP-IDF, the compilers, clang-format and QEMU come with the dev
 image.
@@ -40,8 +40,9 @@ Template cleanup workflow pushes the stripped result to `main` on the first push
 1. When `origin` is on GitHub, look at the workflow first: `gh run list --workflow template_cleanup.yml`.
    While its run is queued or in progress, wait for it (`gh run watch <id>`). Then fetch: if `origin/main` no
    longer has `scripts/setup/template_examples.txt`, the workflow ran, so pull it.
-2. Otherwise the workflow did not run. Show the dry run, `./scripts/setup/strip_template_examples.py --dry-run`,
-   then run `./scripts/setup/strip_template_examples.py` and commit the staged result as
+2. Otherwise the workflow did not run. Show the dry run,
+   `./scripts/setup/strip_template_examples.py --dry-run`, then run
+   `./scripts/setup/strip_template_examples.py` and commit the staged result as
    `chore: Strip the template examples`. The strip refuses a tree with uncommitted changes.
 
 Done when `scripts/setup/template_examples.txt` is gone. The strip removes this section with it.
@@ -50,8 +51,8 @@ Done when `scripts/setup/template_examples.txt` is gone. The strip removes this 
 
 ## Project identity
 
-`./scripts/setup/project_identity.py show` prints each field and marks the ones still on the template's placeholder.
-Ask for:
+`./scripts/setup/project_identity.py show` prints each field and marks the ones still on the template's
+placeholder. Ask for:
 
 -   the project name, 1 to 31 letters, digits, `_` and `-`: it names the CMake project, the firmware binary
     and the release ZIPs;
@@ -75,9 +76,10 @@ Done when the script printed "Set:" or "Already set:" for every field asked for,
 
 ## Secure Boot and the signing key
 
-A release build (`./scripts/release/build_release.sh --type release`, or the release workflow) signs the firmware with
-the project's signing key, and its first boot turns on Secure Boot and flash encryption and locks the unit for
-good (`docs/standards/security-and-release.md`). Dev builds and every pull request check run without the key.
+A release build (`./scripts/release/build_release.sh --type release`, or the release workflow) signs the
+firmware with the project's signing key, and its first boot turns on Secure Boot and flash encryption and
+locks the unit for good (`docs/standards/security-and-release.md`). Dev builds and every pull request check
+run without the key.
 
 Ask, in order:
 

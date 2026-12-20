@@ -1,7 +1,8 @@
 # Board Tools
 
-`scripts/dev/board.py` runs the everyday ESP-IDF debug steps with the right tool and flags, so nobody has to look
-them up again. Run it from the repository root. Each command finds the board and reads the build on its own.
+`scripts/dev/board.py` runs the everyday ESP-IDF debug steps with the right tool and flags, so nobody has to
+look them up again. Run it from the repository root. Each command finds the board and reads the build on its
+own.
 
 | Command | What it does | When to use it |
 |---|---|---|

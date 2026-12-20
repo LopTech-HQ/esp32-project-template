@@ -120,10 +120,10 @@ container.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 In the template itself every check also runs on the tree a new project is in after `/new-project`: the
-examples stripped (`scripts/setup/strip_template_examples.py`), then the identity set with made-up values that say
-they are a CI probe (`scripts/setup/project_identity.py set`). `.github/workflows/template_checks.yml` calls these
-checks with those two commands as their setup, and its jobs are named `Examples stripped / <check>`. Require
-them too. The strip removes this paragraph and that workflow.
+examples stripped (`scripts/setup/strip_template_examples.py`), then the identity set with made-up values that
+say they are a CI probe (`scripts/setup/project_identity.py set`). `.github/workflows/template_checks.yml`
+calls these checks with those two commands as their setup, and its jobs are named
+`Examples stripped / <check>`. Require them too. The strip removes this paragraph and that workflow.
 <!-- TEMPLATE-EXAMPLE-END strip -->
 
 ### Dev Image
@@ -185,10 +185,10 @@ differently; when the check and your editor disagree, install the same versions 
 ### Commit Hook
 
 `.githooks/pre-commit` scans every staged file for keys and tokens with the `Secrets` check's gitleaks
-(`./scripts/checks/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same tools
-as the `Format` and `Lint` checks (clang-format and `ruff format` for the layout), and refuses the commit with the fix command on a finding. A secrets finding
-names the file and the line, never the secret. The devcontainer turns it on when it is created. In a clone
-used outside the devcontainer, turn it on once:
+(`./scripts/checks/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same
+tools as the `Format` and `Lint` checks (clang-format and `ruff format` for the layout), and refuses the
+commit with the fix command on a finding. A secrets finding names the file and the line, never the secret. The
+devcontainer turns it on when it is created. In a clone used outside the devcontainer, turn it on once:
 
 ```bash
 git config core.hooksPath .githooks

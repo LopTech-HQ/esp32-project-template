@@ -74,8 +74,8 @@ as `FW-42` in Linear or Plane. There is no separate change-request number.
 5. All interface methods: pure virtual (`= 0`), virtual destructor `= default`
 6. Use `logger::info(TAG, msg)` — never `ESP_LOGI` in business logic
 7. Every C, C++ and Python file you change is formatted, C and C++ with clang-format and the repo's
-   `.clang-format`, Python with `ruff format` and the repo's `ruff.toml`: `./scripts/checks/check_format.sh --fix`
-   formats them, and the Format check in CI fails on one that is not
+   `.clang-format`, Python with `ruff format` and the repo's `ruff.toml`:
+   `./scripts/checks/check_format.sh --fix` formats them, and the Format check in CI fails on one that is not
 8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
 ## Code Navigation
@@ -108,9 +108,9 @@ Answers name each place as `<file>:<line>`, the position the other commands take
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 ## Template Examples
 
-`scripts/setup/template_examples.txt` lists the template's example code, and `scripts/setup/strip_template_examples.py`
-removes it from a new project. A new example goes in files of its own, listed there; mark lines in a shared
-file only where it must change (the manifest's header shows how).
+`scripts/setup/template_examples.txt` lists the template's example code, and
+`scripts/setup/strip_template_examples.py` removes it from a new project. A new example goes in files of its
+own, listed there; mark lines in a shared file only where it must change (the manifest's header shows how).
 
 <!-- TEMPLATE-EXAMPLE-END strip -->
 ## Skills
@@ -118,9 +118,9 @@ file only where it must change (the manifest's header shows how).
 The repo's own skills live in `.agents/skills/`, where Codex and most other agents look. Claude Code finds
 each one through its link in `.claude/skills/` (ADR 0004). A new skill is a folder with a `SKILL.md`, plus
 its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/skills/<name>`.
-`./scripts/checks/check_skill_links.py` checks the links. `./scripts/checks/check_skill_frontmatter.py`, run in ESP-IDF's
-environment, checks that each `SKILL.md` starts with frontmatter that parses and repeats no key, holding a
-`description` and a `name` that is its folder's.
+`./scripts/checks/check_skill_links.py` checks the links. `./scripts/checks/check_skill_frontmatter.py`, run
+in ESP-IDF's environment, checks that each `SKILL.md` starts with frontmatter that parses and repeats no key,
+holding a `description` and a `name` that is its folder's.
 
 The skills below `/datasheet-to-part-skill` come from Matt Pocock's skills plugin ("Agent skills" below).
 

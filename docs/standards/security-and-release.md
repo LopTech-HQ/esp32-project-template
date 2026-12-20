@@ -83,8 +83,8 @@ in the dev container and covers the bucket, access rights and every command.
 
 ### Generating a New Key
 
-Once per project, when it turns Secure Boot on: `./scripts/release/signing_key.py new` makes the key and sets the
-`SECURE_BOOT_SIGNING_KEY` secret, without printing it. Then store the master copy. What it checks, and the
+Once per project, when it turns Secure Boot on: `./scripts/release/signing_key.py new` makes the key and sets
+the `SECURE_BOOT_SIGNING_KEY` secret, without printing it. Then store the master copy. What it checks, and the
 route by hand: `docs/release_process.md`, "Generating a New Key".
 
 ### Getting the Key for a Local Release Build
@@ -144,8 +144,8 @@ Workflow: `.github/workflows/esp32_release.yml` — triggered manually from the 
 Steps:
 1. Checkout repository
 2. Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
-3. Release boot in QEMU (`scripts/checks/check_release_boot_qemu.py`, release builds only, throwaway key, the ZIP
-   written with plain esptool)
+3. Release boot in QEMU (`scripts/checks/check_release_boot_qemu.py`, release builds only, throwaway key, the
+   ZIP written with plain esptool)
 4. Restore signing key from GitHub Secret (release builds only)
 5. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
 6. Build and package firmware (`build_release.sh`; a release build runs the release check first)

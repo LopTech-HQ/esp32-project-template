@@ -1,8 +1,8 @@
 name: Template cleanup
 
 # Runs in a new repository made from this template ("Use this template"), on its first push to main. It strips
-# the template's example code (scripts/setup/strip_template_examples.py) and pushes the result to main as one commit.
-# The strip deletes this workflow in that same commit, so it runs once.
+# the template's example code (scripts/setup/strip_template_examples.py) and pushes the result to main as one
+# commit. The strip deletes this workflow in that same commit, so it runs once.
 #
 # It never runs in the template itself (its name, and GitHub's template flag) or in a fork. The push only
 # deletes workflow files and never edits one: GitHub refuses a workflow edit pushed with the default token.

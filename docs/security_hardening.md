@@ -129,9 +129,9 @@ blocks and the unused key slots are protected (`esp_secure_boot_init_checks()`,
 `esp_flash_encryption_init_checks()`).
 
 The two bootloader tables, and the app's table where the app starts, are what QEMU's eFuse file holds after
-a first boot of the release image, and `scripts/checks/check_release_boot_qemu.py` fails when they differ (QEMU). On
-a blank chip the digest goes to `KEY0` and the flash key to `KEY1`; a chip with a key block already in use
-gets the next free blocks.
+a first boot of the release image, and `scripts/checks/check_release_boot_qemu.py` fails when they differ
+(QEMU). On a blank chip the digest goes to `KEY0` and the flash key to `KEY1`; a chip with a key block already
+in use gets the next free blocks.
 
 One point where the docs and the code differ: [FE, "Release Mode"] says the bootloader write-protects
 `SPI_BOOT_CRYPT_CNT`. The v5.5.2 code sets all three bits and leaves the write-protect bit (`WR_DIS` bit 4)
@@ -153,8 +153,8 @@ In this order. Steps 1 to 4 can be repeated as often as needed. From step 6 on, 
    Management".
 3. **Build the release.** [release_process.md](release_process.md), "Versions and changelog" and "Release
    Build". The build checks the tag, the version and the changelog, and that no test hook is on.
-4. **Rehearse in QEMU.** `./scripts/checks/check_release_boot_qemu.py` builds a release image with a throwaway key
-   and checks what its first boot burns. It needs no board. See [QEMU](#qemu).
+4. **Rehearse in QEMU.** `./scripts/checks/check_release_boot_qemu.py` builds a release image with a throwaway
+   key and checks what its first boot burns. It needs no board. See [QEMU](#qemu).
 5. **Test on a spare board first.** Flash the release ZIP you are about to ship to one spare board and go
    through [Test the image you sign](#test-the-image-you-sign-the-spare-board-checklist), every line. The
    spare board is locked for good by this, which is what it is for. Do not go on while a line fails: fix,
@@ -220,9 +220,10 @@ is on in the chip's eFuses (`esptool: cmds.py`, `write_flash()`; QEMU). On a uni
 release image it is the one option that lets a plain write through and bricks the unit (see
 [Serial after release](#serial-after-release)).
 
-`scripts/release/create_release.py` checks every ZIP it writes. On every pull request the `Release boot in QEMU`
-check writes a release ZIP to a blank emulated chip with plain esptool, both from `flash_args` and as the
-merged image, checks that every image lands byte for byte, and boots it (see [QEMU](#qemu)).
+`scripts/release/create_release.py` checks every ZIP it writes. On every pull request the
+`Release boot in QEMU` check writes a release ZIP to a blank emulated chip with plain esptool, both from
+`flash_args` and as the merged image, checks that every image lands byte for byte, and boots it (see
+[QEMU](#qemu)).
 
 ---
 
@@ -639,8 +640,8 @@ still works:
 ```
 
 It copies the project to a temp folder (without `keys/`), makes a throwaway signing key there, builds the
-release image for the QEMU board, packs the release ZIP with `scripts/release/create_release.py`, writes the ZIP's
-merged image to a blank chip with plain esptool, boots it, and checks that the eFuses are exactly the
+release image for the QEMU board, packs the release ZIP with `scripts/release/create_release.py`, writes the
+ZIP's merged image to a blank chip with plain esptool, boots it, and checks that the eFuses are exactly the
 bootloader tables in [What the first boot burns](#what-the-first-boot-burns), that `KEY0` is the digest of
 the key it signed with, that `get_security_info` reports the state in
 [Serial after release](#serial-after-release), that the flash is encrypted (the bootloader, the app and

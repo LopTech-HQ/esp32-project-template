@@ -227,9 +227,9 @@ holds any `fault_injection::` symbol, whatever the configuration says.
 
 ESP-IDF loads the overlay files first and then lets an existing `sdkconfig` override them. A value changed
 with menuconfig, by hand or by an IDE therefore stays in `<build dir>/sdkconfig`, and so does an old value
-after an overlay file changes. To catch that, CMake runs `scripts/checks/check_sdkconfig.py` on every configure. It
-regenerates a clean configuration from the same chain with ESP-IDF's own generator, in a temp folder, and
-compares:
+after an overlay file changes. To catch that, CMake runs `scripts/checks/check_sdkconfig.py` on every
+configure. It regenerates a clean configuration from the same chain with ESP-IDF's own generator, in a temp
+folder, and compares:
 
 - **Drift**: a key whose value in `<build dir>/sdkconfig` differs from the clean configuration, with the value
   found and the value the chain gives.
@@ -268,8 +268,8 @@ from someone's menuconfig session must never reach a signed image. `build_releas
 an empty folder, so a release only drifts when something edits the configuration during the build. There is
 no committed snapshot of the generated `sdkconfig`: every ESP-IDF update would turn it into a noisy diff.
 
-`scripts/checks/check_variants.sh` configures dev, test and release one after another, then each alone in a fresh
-folder, and fails unless each variant comes out the same both ways (it runs with `CI=1`, so any drift or
+`scripts/checks/check_variants.sh` configures dev, test and release one after another, then each alone in a
+fresh folder, and fails unless each variant comes out the same both ways (it runs with `CI=1`, so any drift or
 UNRESOLVED key also fails it).
 
 ---

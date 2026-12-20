@@ -1,7 +1,7 @@
 name: Template checks
 
-# Template only: the strip deletes this workflow (scripts/setup/template_examples.txt). It runs every PR check again
-# on the template with its examples stripped and its identity set, the state a new project is in after
+# Template only: the strip deletes this workflow (scripts/setup/template_examples.txt). It runs every PR check
+# again on the template with its examples stripped and its identity set, the state a new project is in after
 # /new-project, so an example added without markers, or a test that passes only while the identity holds the
 # template's placeholders (#105), fails here. The checks themselves live in pr_checks.yml; this only passes
 # the setup command. Its jobs show up as "Examples stripped / <check>".

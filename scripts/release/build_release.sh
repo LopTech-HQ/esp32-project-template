@@ -11,8 +11,8 @@
 # Version (docs/release_process.md, "Versions and changelog"):
 #   - version.txt is the one version source.
 #   - Release builds embed <version> and are named v<version>. They refuse to build unless
-#     scripts/release/check_release_version.py passes: tag v<version> on HEAD, newest CHANGELOG.md entry is <version>,
-#     [Unreleased] is empty.
+#     scripts/release/check_release_version.py passes: tag v<version> on HEAD, newest CHANGELOG.md entry is
+#     <version>, [Unreleased] is empty.
 #   - Dev builds embed <version>-dev+<git sha>, set by the top-level CMakeLists.txt. --name only names the
 #     ZIP.
 #
@@ -30,8 +30,9 @@
 # other than the default, each with its own sdkconfig inside it. The directory is deleted and configured fresh
 # on every run. This script never touches build/, so nothing from it leaks into later plain dev builds.
 #
-# Packaging: scripts/release/create_release.py packs the build into release/<project>_<name>.zip in Espressif's
-# standard format (ESP-IDF's flashing files, a merged image, release.json, README.md) and checks the ZIP.
+# Packaging: scripts/release/create_release.py packs the build into release/<project>_<name>.zip in
+# Espressif's standard format (ESP-IDF's flashing files, a merged image, release.json, README.md) and checks
+# the ZIP.
 #
 # Requirements:
 #   - ESP-IDF environment must be sourced (IDF_PATH set)

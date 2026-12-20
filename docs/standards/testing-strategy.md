@@ -449,8 +449,8 @@ TEMPLATE-EXAMPLE-END faults -->
 ## Working with a Board
 
 - **A boot loop after flashing: check the chip first.** Run
-  `./scripts/dev/board.py info --build-dir <the folder you flashed from>` before reading any log: it compares the
-  board's chip, flash size and PSRAM with that build, and exits 1 on a mismatch (`docs/board_tools.md`).
+  `./scripts/dev/board.py info --build-dir <the folder you flashed from>` before reading any log: it compares
+  the board's chip, flash size and PSRAM with that build, and exits 1 on a mismatch (`docs/board_tools.md`).
   Reason: a build made for another flash size or PSRAM than the board has fails at boot, and the symptom is a
   reset loop that looks like a firmware bug.
 - **One reader per serial port.** Before you open a port, check who holds it (`lsof <port>`). A second reader

@@ -53,9 +53,9 @@ docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspac
     --user "$(id -u):$(id -g)" -e HOME=/tmp "$image:$tag" ./tests/host/run_tests.sh
 ```
 
-The part skill check, `./scripts/dev/datasheet.py`, reads PDFs with pdftotext, from the poppler-utils package that
-the dev image installs, so it runs in the dev image, the same way. On a host without pdftotext, the script
-tests that read a PDF skip; CI runs them in the dev image.
+The part skill check, `./scripts/dev/datasheet.py`, reads PDFs with pdftotext, from the poppler-utils package
+that the dev image installs, so it runs in the dev image, the same way. On a host without pdftotext, the
+script tests that read a PDF skip; CI runs them in the dev image.
 
 ### The Steps in Detail
 
@@ -76,10 +76,10 @@ tests that read a PDF skip; CI runs them in the dev image.
   and the commit, never the secret. A key that reached a pushed commit is public: revoke it, then remove it.
 - **Part skill check.** `./scripts/dev/datasheet.py check` proves a part skill's facts against its pinned PDFs
   (`.agents/skills/datasheet-to-part-skill/SKILL.md`). The `Part skills` pull request check
-  (`./scripts/checks/check_part_skills.py`) runs it on every part skill whose PDFs are committed under its `source/`,
-  as a private repo does. CI downloads nothing, so a part skill whose PDF is not committed, in a public repo,
-  is listed in that job's output as not checked and passes it: its proof is the local run, with `--pdf
-  <source>=<file>` for each PDF. The job passes when there is no part skill.
+  (`./scripts/checks/check_part_skills.py`) runs it on every part skill whose PDFs are committed under its
+  `source/`, as a private repo does. CI downloads nothing, so a part skill whose PDF is not committed, in a
+  public repo, is listed in that job's output as not checked and passes it: its proof is the local run, with
+  `--pdf <source>=<file>` for each PDF. The job passes when there is no part skill.
 - **Pull request checks.** Every job in `.github/workflows/pr_checks.yml` (`CONTRIBUTING.md`, "Pull Request
   Checks"). Those the table does not name, such as the build variants and the release boot in QEMU, also run
   before the PR when the change touches what they check: sdkconfig files, board files, the release scripts.

@@ -53,7 +53,8 @@ The release build runs `scripts/release/check_release_version.py` first and refu
     headings,
 - the version is higher than every older entry, and at most 31 characters (the length the image keeps).
 
-Run the check on its own to see what is missing before tagging: `python3 scripts/release/check_release_version.py`.
+Run the check on its own to see what is missing before tagging:
+`python3 scripts/release/check_release_version.py`.
 
 A release that must not be used is yanked, never replaced: mark its heading `## [1.2.0] - 2026-12-01 [YANKED]`
 and release a higher version. The check rejects any version that is not higher than every older entry, so a
@@ -164,14 +165,14 @@ git push origin --delete v1.0.0
 
 1. **Checkout** - Fetches repo at selected ref with full history
 2. **Determine release name** - Release: `v<version.txt>`. Dev: user input → commit SHA fallback
-3. **Release boot in QEMU** - (release builds only) Runs `./scripts/checks/check_release_boot_qemu.py`: builds a
-   release ZIP with a throwaway key, writes it to an emulated chip with plain esptool, boots it in QEMU and
+3. **Release boot in QEMU** - (release builds only) Runs `./scripts/checks/check_release_boot_qemu.py`: builds
+   a release ZIP with a throwaway key, writes it to an emulated chip with plain esptool, boots it in QEMU and
    fails when its first boot burns other eFuses than [security_hardening.md](security_hardening.md) lists. It
    runs before the signing key is restored
 4. **Restore signing key** - (release builds only) Decodes `SECURE_BOOT_SIGNING_KEY` GitHub Secret
 5. **Run host tests** - Runs the host unit tests and the script tests inside the dev image
-6. **Build and package** - Runs `./scripts/release/build_release.sh --type <dev|release>` inside the dev image. A
-   release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
+6. **Build and package** - Runs `./scripts/release/build_release.sh --type <dev|release>` inside the dev
+   image. A release build fails here if the tag, `version.txt` and `CHANGELOG.md` disagree
 7. **Upload artifact** - ZIP always available as a workflow artifact (downloadable from Actions tab)
 8. **Upload to GitHub Releases** - (if checkbox checked) Creates a GitHub Release with ZIP attached
 
@@ -276,8 +277,8 @@ Packs a build into a release ZIP in Espressif's standard format, so any Espressi
    `release.json` field, `--force` or `--encrypt` in the flash arguments, or a merged image that does not hold
    each image at its offset
 
-`./scripts/release/create_release.py --check <zip>` runs the check alone. It edits nothing: there is no flash script,
-no `--force` and no eFuse data in the ZIP, because a release unit secures itself at its first boot
+`./scripts/release/create_release.py --check <zip>` runs the check alone. It edits nothing: there is no flash
+script, no `--force` and no eFuse data in the ZIP, because a release unit secures itself at its first boot
 ([security_hardening.md](security_hardening.md), "Flashing a blank unit").
 
 ### Release ZIP Contents

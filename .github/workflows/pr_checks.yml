@@ -42,8 +42,8 @@ jobs:
                   SETUP: ${{ inputs.setup }}
               run: bash -c "$SETUP"
 
-            # The versions scripts/checks/check_format.sh names. Other versions format some code differently. ruff is
-            # the version the Lint job and .githooks/pre-commit name too.
+            # The versions scripts/checks/check_format.sh names. Other versions format some code differently.
+            # ruff is the version the Lint job and .githooks/pre-commit name too.
             - name: Install clang-format and ruff
               run: pipx install clang-format==18.1.3 && pipx install ruff==0.17.6
 
@@ -202,8 +202,9 @@ jobs:
                     - name: Skill frontmatter
                       command: ./scripts/checks/check_skill_frontmatter.py
                     # Every part skill in .agents/skills/ whose pinned PDF is committed under its source/ is
-                    # proved against it with scripts/dev/datasheet.py. One whose PDF is not committed is listed as
-                    # not checked: CI downloads nothing. No part skill: nothing to check, the job passes.
+                    # proved against it with scripts/dev/datasheet.py. One whose PDF is not committed is
+                    # listed as not checked: CI downloads nothing. No part skill: nothing to check, the job
+                    # passes.
                     - name: Part skills
                       command: ./scripts/checks/check_part_skills.py
                     - name: Build variants
@@ -231,10 +232,10 @@ jobs:
               run: bash -c "$SETUP"
 
             # The image the check runs in: the dev image published for this checkout's Dockerfile, so the
-            # versions in its Dockerfile are the only ones (scripts/dev/dev_image.py; CONTRIBUTING.md, "Dev Image").
-            # The login is for a private package; a public one is pulled without it. Docker warns that it
-            # stores the login unencrypted: it is this job's own token, which ends with the job, on a runner
-            # that is thrown away.
+            # versions in its Dockerfile are the only ones (scripts/dev/dev_image.py; CONTRIBUTING.md, "Dev
+            # Image"). The login is for a private package; a public one is pulled without it. Docker warns
+            # that it stores the login unencrypted: it is this job's own token, which ends with the job, on a
+            # runner that is thrown away.
             - name: Find the dev image
               id: image
               env:

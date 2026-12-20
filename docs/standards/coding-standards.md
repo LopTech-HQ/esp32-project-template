@@ -69,8 +69,8 @@ Rules:
 - Includes name the module folder: `#include "foo/foo_if.hpp"`, `#include "common/queue.hpp"`
 - **Include another module's interface, never its concrete header.** Everything in `components/app_core` is on
   one include path, so the build cannot stop `#include "foo/foo.hpp"` where `foo/foo_if.hpp` is meant;
-  `./scripts/checks/check_interface_includes.py` does, and the `Interface includes` PR check runs it. A file may
-  include:
+  `./scripts/checks/check_interface_includes.py` does, and the `Interface includes` PR check runs it. A file
+  may include:
   - any `<module>/*_if.hpp`, and anything in `common/`;
   - any header of its own module: the files in its folder, and its host or on-target test, named
     `<module>_tests.cpp`;
@@ -122,8 +122,8 @@ hook formats each C, C++ and Python file an agent edits, and the pre-commit hook
 refuse unformatted files. To format everything: `./scripts/checks/check_format.sh --fix`.
 
 The formatter does not wrap a string or a comment that is too long. A Python line over 110 characters that it
-leaves is still refused: the `Lint` check (`./scripts/checks/lint.sh`, rule `E501`) fails it. Shorten such a line by
-hand.
+leaves is still refused: the `Lint` check (`./scripts/checks/lint.sh`, rule `E501`) fails it. Shorten such a
+line by hand.
 
 ### No Emojis
 

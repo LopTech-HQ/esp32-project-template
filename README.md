@@ -35,7 +35,8 @@ for testing BLE provisioning with Python script.
 
     - Docker, git, the GitHub CLI and Python 3; on Linux also pyserial; on macOS and Windows also esptool and
       the board's USB serial driver. "Host Tools" below says how for each.
-    - `./scripts/setup/check_host.py` lists the ones missing, each with its section there. It installs nothing.
+    - `./scripts/setup/check_host.py` lists the ones missing, each with its section there. It installs
+      nothing.
 
 2. **Install VS Code**:
 
@@ -69,7 +70,8 @@ for testing BLE provisioning with Python script.
 ## Host Tools
 
 ESP-IDF and the other toolchains live in the dev container, so the host needs only the tools below.
-`./scripts/setup/check_host.py` checks them: it names each missing one with its section here and installs nothing.
+`./scripts/setup/check_host.py` checks them: it names each missing one with its section here and installs
+nothing.
 
 | Tool | Linux | macOS | Windows |
 |---|---|---|---|
@@ -159,8 +161,8 @@ is plugged into. Linux has both. A board plugged in on the ESP32-S3's own USB po
 
 ### gitleaks
 
-The commit hook's secrets scan (`scripts/checks/check_secrets.sh`): it refuses a commit that stages a private key
-or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
+The commit hook's secrets scan (`scripts/checks/check_secrets.sh`): it refuses a commit that stages a private
+key or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
 container has it, so a commit made there is scanned. For a commit made on the host, install it there. Take
 the release archive and check it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
 `sha256sum --check --ignore-missing` reads:
@@ -334,9 +336,9 @@ macOS and Windows they start the RFC 2217 bridge themselves. Details and the set
 
 ### Release ZIPs
 
-A ZIP from `./scripts/release/build_release.sh` or the release workflow is flashed with any Espressif tool; the
-`README.md` inside it says how. A release ZIP locks the unit at its first boot, for good: never flash one to a
-dev board, and read [docs/security_hardening.md](docs/security_hardening.md) before flashing a real unit.
+A ZIP from `./scripts/release/build_release.sh` or the release workflow is flashed with any Espressif tool;
+the `README.md` inside it says how. A release ZIP locks the unit at its first boot, for good: never flash one
+to a dev board, and read [docs/security_hardening.md](docs/security_hardening.md) before flashing a real unit.
 
 ## Host Support
 
