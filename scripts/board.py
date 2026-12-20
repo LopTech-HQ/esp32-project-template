@@ -84,8 +84,9 @@ PARTITION_ENTRY = struct.Struct("<2sBBII16sI")
 PARTITION_TYPE_DATA = 0x01
 PARTITION_SUBTYPE_COREDUMP = 0x03
 
-LOCKED = ("Locked release unit: it is in secure download mode, so its flash cannot be read or erased over "
-          "serial.")
+LOCKED = (
+    "Locked release unit: it is in secure download mode, so its flash cannot be read or erased over serial."
+)
 LOCKED_COREDUMP = f"{LOCKED} Get the core dump through the app."
 
 # esptool's RFC 2217 server binds to every network interface and has no option to change that. This runs it
@@ -199,8 +200,9 @@ def coredump_partition(build):
     """(offset, size) of the build's coredump partition, from the partition table it built."""
     table = build.folder / "partition_table" / "partition-table.bin"
     if not table.is_file():
-        raise SetupError(f"{display_path(build.folder)} has no partition_table/partition-table.bin. "
-                         "Build again.")
+        raise SetupError(
+            f"{display_path(build.folder)} has no partition_table/partition-table.bin. Build again."
+        )
     found = find_partition(table.read_bytes(), PARTITION_TYPE_DATA, PARTITION_SUBTYPE_COREDUMP)
     if found is None:
         raise SetupError("The build's partition table has no coredump partition.")
@@ -239,10 +241,18 @@ def compare(chip, sdkconfig):
     psram_on = sdkconfig.get("CONFIG_SPIRAM") == "y"
     return [
         ("Chip", chip.name, target or "(not set)", target_of(chip.name) == target),
-        ("Flash", chip.flash or "unknown", flash or "(not set)",
-         chip.flash is not None and chip.flash == flash),
-        ("PSRAM", f"{chip.psram} in package" if chip.psram else "none in package",
-         "on" if psram_on else "off", (chip.psram is not None) == psram_on),
+        (
+            "Flash",
+            chip.flash or "unknown",
+            flash or "(not set)",
+            chip.flash is not None and chip.flash == flash,
+        ),
+        (
+            "PSRAM",
+            f"{chip.psram} in package" if chip.psram else "none in package",
+            "on" if psram_on else "off",
+            (chip.psram is not None) == psram_on,
+        ),
     ]
 
 
@@ -265,9 +275,11 @@ def choose_port(given, environ, list_ports=None, interactive=False, ask=input):
     try:
         import serial_runner
     except ImportError:
-        raise SetupError("pyserial is not installed, so the board cannot be found. Pass --port, or install "
-                         "pyserial. See README.md > Host Tools > pyserial; on macOS and Windows it comes "
-                         "with esptool: README.md > Host Tools > esptool") from None
+        raise SetupError(
+            "pyserial is not installed, so the board cannot be found. Pass --port, or install "
+            "pyserial. See README.md > Host Tools > pyserial; on macOS and Windows it comes "
+            "with esptool: README.md > Host Tools > esptool"
+        ) from None
     if list_ports is None:
         import serial.tools.list_ports
 
@@ -315,19 +327,26 @@ def find_image(root):
 
     try:
         if dev_image.inputs_are_dirty(root):
-            print("WARNING: .devcontainer/ has uncommitted changes. The dev image is the one for the "
-                  "committed files.", file=sys.stderr)
+            print(
+                "WARNING: .devcontainer/ has uncommitted changes. The dev image is the one for the "
+                "committed files.",
+                file=sys.stderr,
+            )
         return dev_image.find_or_pull(root)
     except dev_image.SetupError as error:
         raise SetupError(str(error)) from None
     except dev_image.ImageError as error:
         if error.kind == "docker_missing":
-            raise SetupError("idf.py is not on PATH and Docker is not installed. Run the board tools in the "
-                             "dev container, source ESP-IDF's export.sh, or install Docker.") from None
+            raise SetupError(
+                "idf.py is not on PATH and Docker is not installed. Run the board tools in the "
+                "dev container, source ESP-IDF's export.sh, or install Docker."
+            ) from None
         if error.kind == "not_published":
-            raise SetupError(f"{error}\nRun the board tools inside the dev container, or publish the image "
-                             "for this commit: ./scripts/dev_image.py publish (CONTRIBUTING.md, "
-                             "\"Dev Image\").") from None
+            raise SetupError(
+                f"{error}\nRun the board tools inside the dev container, or publish the image "
+                "for this commit: ./scripts/dev_image.py publish (CONTRIBUTING.md, "
+                '"Dev Image").'
+            ) from None
         raise SetupError(str(error)) from None
 
 
@@ -357,8 +376,9 @@ def local_timezone():
     return f"LOCAL{'-' if offset >= 0 else '+'}{hours:02d}:{minutes:02d}"
 
 
-def docker_command(image, inner_args, mode, *, root, system, tty, port=None, user=None, device_gid=None,
-                   mounts=(), tz=None):
+def docker_command(
+    image, inner_args, mode, *, root, system, tty, port=None, user=None, device_gid=None, mounts=(), tz=None
+):
     """The docker run command that runs this script again inside the dev image.
 
     user is (uid, gid) on Linux, so files the tools write (monitor logs) belong to whoever ran the script.
@@ -381,8 +401,11 @@ def docker_command(image, inner_args, mode, *, root, system, tty, port=None, use
             if device_gid is not None:
                 command += ["--group-add", str(device_gid)]
     elif mode == "bridge":
-        command += ["--network", "host"] if system == "Linux" else [
-            "--add-host", "host.docker.internal:host-gateway"]
+        command += (
+            ["--network", "host"]
+            if system == "Linux"
+            else ["--add-host", "host.docker.internal:host-gateway"]
+        )
         command += ["-e", f"{PORT_NAME_ENV}={port}"]
     for source, target in mounts:
         command += ["-v", f"{source}:{target}:ro"]
@@ -414,14 +437,17 @@ class Bridge:
             message = f"The bridge needs esptool for this Python ({sys.executable}). "
             if platform.system() == "Linux":
                 # Linux needs no esptool: the README's esptool section is for macOS and Windows only.
-                raise SetupError(message + "On Linux the port is passed into the container, so leave out "
-                                 "--bridge; it only tests the macOS and Windows route here.")
+                raise SetupError(
+                    message + "On Linux the port is passed into the container, so leave out "
+                    "--bridge; it only tests the macOS and Windows route here."
+                )
             raise SetupError(message + "See README.md > Host Tools > esptool")
         self.tcp_port = free_tcp_port()
         command = [sys.executable, "-c", BRIDGE_SHIM, BRIDGE_HOST, "-p", str(self.tcp_port), self.port]
         # esptool 4 reports on stderr, esptool 5 on stdout: read both as one stream.
-        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True)
+        self.process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        )
         ready = threading.Event()
 
         def read():
@@ -437,8 +463,11 @@ class Bridge:
                 self.stop()
                 said = "\n".join(f"  {line}" for line in self.lines) or "  (nothing)"
                 raise SetupError(f"The RFC 2217 server for {self.port} did not start. It said:\n{said}")
-        print(f"Serving {self.port} on rfc2217://{BRIDGE_HOST}:{self.tcp_port} (esp_rfc2217_server).",
-              file=sys.stderr, flush=True)
+        print(
+            f"Serving {self.port} on rfc2217://{BRIDGE_HOST}:{self.tcp_port} (esp_rfc2217_server).",
+            file=sys.stderr,
+            flush=True,
+        )
         return self
 
     def stop(self):
@@ -460,8 +489,10 @@ def run_in_image(args, mode):
     if args.command in NEEDS_BUILD:
         build_rel = inside_project(args.build_dir, ROOT)
         if build_rel is None:
-            raise SetupError(f"The build folder {args.build_dir} is outside the project, so the dev image "
-                             "cannot see it. Use a build folder inside the project.")
+            raise SetupError(
+                f"The build folder {args.build_dir} is outside the project, so the dev image "
+                "cannot see it. Use a build folder inside the project."
+            )
         load_build(args.build_dir)  # fails here, before any container starts, when the build is missing
         inner += ["--build-dir", build_rel.as_posix() or "."]
     mounts = []
@@ -479,8 +510,9 @@ def run_in_image(args, mode):
     port = None
     device_gid = None
     if mode in ("device", "bridge"):
-        port = choose_port(args.port, os.environ, interactive=sys.stdin.isatty() and sys.stderr.isatty(),
-                           ask=ask_on_stderr)
+        port = choose_port(
+            args.port, os.environ, interactive=sys.stdin.isatty() and sys.stderr.isatty(), ask=ask_on_stderr
+        )
         if mode == "device" and not is_url(port):
             port = os.path.realpath(port)
             if not os.path.exists(port):
@@ -491,9 +523,19 @@ def run_in_image(args, mode):
     user = (os.getuid(), os.getgid()) if system == "Linux" else None
 
     def run(container_port_):
-        command = docker_command(image, inner + (["--port", container_port_] if container_port_ else []),
-                                 mode, root=ROOT, system=system, tty=sys.stdin.isatty(), port=port, user=user,
-                                 device_gid=device_gid, mounts=mounts, tz=local_timezone())
+        command = docker_command(
+            image,
+            inner + (["--port", container_port_] if container_port_ else []),
+            mode,
+            root=ROOT,
+            system=system,
+            tty=sys.stdin.isatty(),
+            port=port,
+            user=user,
+            device_gid=device_gid,
+            mounts=mounts,
+            tz=local_timezone(),
+        )
         # Ctrl-C belongs to the tools in the container: docker passes it on, and this process waits until
         # they have stopped (and saved the monitor log) instead of killing the docker client.
         previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -539,8 +581,12 @@ def read_chip(esp):
     from esptool.cmds import detect_flash_size
 
     esp.flash_spi_attach(0)  # the ROM reads the flash ID only with the SPI flash attached, as esptool does
-    return Chip(esp.CHIP_NAME, esp.get_chip_description(), detect_flash_size(esp),
-                psram_in_package(esp.get_chip_features()))
+    return Chip(
+        esp.CHIP_NAME,
+        esp.get_chip_description(),
+        detect_flash_size(esp),
+        psram_in_package(esp.get_chip_features()),
+    )
 
 
 def cmd_info(args, build):
@@ -558,8 +604,10 @@ def cmd_info(args, build):
     print(f"Build {display_path(build.folder)}: {build.elf.name}")
     print(format_rows(rows))
     if not all(ok for *_rest, ok in rows):
-        raise StopError("The board does not match the build. Pick the build for this board (--build-dir), or "
-                        "the board file for it (boards/, -D BOARD=<name>).")
+        raise StopError(
+            "The board does not match the build. Pick the build for this board (--build-dir), or "
+            "the board file for it (boards/, -D BOARD=<name>)."
+        )
     print("The board matches the build.")
     return 0
 
@@ -586,8 +634,10 @@ def dump_from_partition(data, where):
     finally:
         os.remove(handle.name)
     if dump is None:
-        raise StopError(f"No core dump in {where}: the coredump partition is empty. The app has not crashed "
-                        "since the partition was last erased.")
+        raise StopError(
+            f"No core dump in {where}: the coredump partition is empty. The app has not crashed "
+            "since the partition was last erased."
+        )
     return dump
 
 
@@ -596,7 +646,7 @@ def read_dump_file(path, build):
     data = Path(path).read_bytes()
     offset, size = coredump_partition(build)
     if len(data) >= offset + size:  # a whole flash image: QEMU's, or a read_flash of the chip
-        return dump_from_partition(data[offset:offset + size], f"{path} (offset {offset:#x})"), "raw"
+        return dump_from_partition(data[offset : offset + size], f"{path} (offset {offset:#x})"), "raw"
     return data, "elf" if data.startswith(b"\x7fELF") else "raw"
 
 
@@ -605,12 +655,26 @@ def read_board_partition(port, offset, size):
     before = "no_reset" if port.startswith("socket://") else "default_reset"
     with tempfile.TemporaryDirectory() as folder:
         out = Path(folder) / "coredump.bin"
-        command = [sys.executable, "-m", "esptool", "--port", port, "--before", before,
-                   "--after", "hard_reset", "read_flash", hex(offset), hex(size), str(out)]
+        command = [
+            sys.executable,
+            "-m",
+            "esptool",
+            "--port",
+            port,
+            "--before",
+            before,
+            "--after",
+            "hard_reset",
+            "read_flash",
+            hex(offset),
+            hex(size),
+            str(out),
+        ]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         if result.returncode != 0 or not out.is_file():
-            raise StopError(f"esptool read_flash failed (exit {result.returncode}):\n"
-                            f"{result.stdout}{result.stderr}")
+            raise StopError(
+                f"esptool read_flash failed (exit {result.returncode}):\n{result.stdout}{result.stderr}"
+            )
         return out.read_bytes()
 
 
@@ -682,8 +746,11 @@ def cmd_monitor(args, build):
     try:
         import pty
     except ImportError:  # Windows with ESP-IDF installed there: no pseudo-terminal to copy the session from
-        print("This session is not saved: saving needs a pseudo-terminal, which Windows lacks. Run the board "
-              "tools in Docker to save it.", file=sys.stderr)
+        print(
+            "This session is not saved: saving needs a pseudo-terminal, which Windows lacks. Run the board "
+            "tools in Docker to save it.",
+            file=sys.stderr,
+        )
         return subprocess.run(command, check=False).returncode
 
     log_path = monitor_log_path(build.folder, datetime.now())
@@ -718,8 +785,10 @@ def cmd_erase(args, _build):
     try:
         description = esp.get_chip_description()
         if esp.get_flash_encryption_enabled() or esp.get_secure_boot_enabled():
-            raise StopError("Flash encryption or Secure Boot is on in this chip: erasing it leaves a unit "
-                            "that only takes images signed and encrypted for it. Not erased.")
+            raise StopError(
+                "Flash encryption or Secure Boot is on in this chip: erasing it leaves a unit "
+                "that only takes images signed and encrypted for it. Not erased."
+            )
         print(f"\nPort: {port_name(port)}\nChip: {description}")
         if not args.yes:
             try:
@@ -727,8 +796,10 @@ def cmd_erase(args, _build):
             except EOFError:
                 answer = None
             if not confirmed(answer):
-                raise StopError("Not erased." + (" No answer: pass --yes to erase without asking."
-                                                 if answer is None else ""))
+                raise StopError(
+                    "Not erased."
+                    + (" No answer: pass --yes to erase without asking." if answer is None else "")
+                )
         esp = esp.run_stub()
         print("Erasing the whole flash (this takes a while) ...", flush=True)
         esp.erase_flash()
@@ -743,21 +814,29 @@ NEEDS_BUILD = ("info", "coredump", "monitor")
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Board tools: info, coredump, monitor and erase.",
-                                     epilog="Full description: the comment at the top of this file.")
+    parser = argparse.ArgumentParser(
+        description="Board tools: info, coredump, monitor and erase.",
+        epilog="Full description: the comment at the top of this file.",
+    )
     board = argparse.ArgumentParser(add_help=False)
     board.add_argument("--port", help="serial port or pyserial URL (default: $ESPPORT, else the only board)")
-    board.add_argument("--bridge", action="store_true",
-                       help="serve the port to the dev image over RFC 2217, also on Linux")
+    board.add_argument(
+        "--bridge", action="store_true", help="serve the port to the dev image over RFC 2217, also on Linux"
+    )
     build = argparse.ArgumentParser(add_help=False)
-    build.add_argument("--build-dir", default=str(ROOT / "build"), metavar="<folder>",
-                       help="the build to compare with and decode against (default: build/)")
+    build.add_argument(
+        "--build-dir",
+        default=str(ROOT / "build"),
+        metavar="<folder>",
+        help="the build to compare with and decode against (default: build/)",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", parents=[board, build], help="chip, flash size and PSRAM against the build")
     coredump = commands.add_parser("coredump", parents=[board, build], help="decode the core dump")
     coredump.add_argument("--file", metavar="<file>", help="a saved core dump or a QEMU flash image")
-    commands.add_parser("monitor", parents=[board, build],
-                        help="serial monitor, saved to <build dir>/monitor/")
+    commands.add_parser(
+        "monitor", parents=[board, build], help="serial monitor, saved to <build dir>/monitor/"
+    )
     erase = commands.add_parser("erase", parents=[board], help="erase the whole flash")
     erase.add_argument("--yes", action="store_true", help="do not ask")
     return parser
@@ -768,8 +847,10 @@ def main(argv=None):
     try:
         direct = tools_here()
         if direct and args.bridge and os.environ.get(DIRECT_ENV) != "1":
-            raise SetupError("--bridge is for the Docker route. idf.py is on PATH here, so the tools run "
-                             "here and use the port directly.")
+            raise SetupError(
+                "--bridge is for the Docker route. idf.py is on PATH here, so the tools run "
+                "here and use the port directly."
+            )
         needs_port = not getattr(args, "file", None)
         mode = run_mode(direct, platform.system(), args.bridge, needs_port)
         if mode != "direct":

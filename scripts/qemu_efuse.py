@@ -219,7 +219,7 @@ def process_socket_inodes(pid, proc_root="/proc"):
         except OSError:
             continue
         if target.startswith("socket:[") and target.endswith("]"):
-            inodes.add(target[len("socket:["):-1])
+            inodes.add(target[len("socket:[") : -1])
     return inodes
 
 
@@ -298,7 +298,7 @@ def parse_efuse_table(text):
         if name is None:
             continue
         current = name
-        block = int(columns[1][len("EFUSE_BLK"):])
+        block = int(columns[1][len("EFUSE_BLK") :])
         fields.setdefault(name, []).append((block, int(columns[2]), int(columns[3])))
     return fields
 
@@ -310,7 +310,7 @@ def read_field(image, parts):
     for block, first_bit, count in parts:
         offset = 4 * sum(_BLOCK_WORDS[:block])
         size = 4 * _BLOCK_WORDS[block]
-        block_value = int.from_bytes(image[offset:offset + size], "little")
+        block_value = int.from_bytes(image[offset : offset + size], "little")
         value |= ((block_value >> first_bit) & ((1 << count) - 1)) << shift
         shift += count
     return value
@@ -347,8 +347,10 @@ def read_efuse_file(path):
     except OSError as error:
         raise SetupError(f"Cannot read the eFuse file {path}: {error}") from None
     if len(image) != expected:
-        raise SetupError(f"{path} is {len(image)} bytes; an {CHIP} eFuse file is {expected}. "
-                         "Create one with: qemu_efuse.py create-efuse <file>")
+        raise SetupError(
+            f"{path} is {len(image)} bytes; an {CHIP} eFuse file is {expected}. "
+            "Create one with: qemu_efuse.py create-efuse <file>"
+        )
     return image
 
 
@@ -382,9 +384,12 @@ def qemu_command(target, efuse, flash, serial, download):
     if flash is not None:
         command += ["-drive", f"file={flash},if=mtd,format=raw"]
     command += [
-        "-drive", f"file={efuse},if=none,format=raw,id=efuse",
-        "-global", f"driver=nvram.{CHIP}.efuse,property=drive,value=efuse",
-        "-global", f"driver=timer.{CHIP}.timg,property=wdt_disable,value=true",
+        "-drive",
+        f"file={efuse},if=none,format=raw,id=efuse",
+        "-global",
+        f"driver=nvram.{CHIP}.efuse,property=drive,value=efuse",
+        "-global",
+        f"driver=timer.{CHIP}.timg,property=wdt_disable,value=true",
     ]
     if download:
         command += target.boot_mode_arg.split()
@@ -410,19 +415,25 @@ class Qemu:
         find_tool(target.qemu_prog)
         # A listener already there would make QEMU fail a moment later; say it now and plainly.
         if listening_inodes(self.tcp_port):
-            raise RunError(f"TCP port {self.tcp_port} is in use. Stop the program that holds it (an older "
-                           "QEMU?) or pick another port with --tcp-port.")
-        command = qemu_command(target, self.efuse, self.flash,
-                               f"tcp:{HOST}:{self.tcp_port},server,nowait", download=True)
+            raise RunError(
+                f"TCP port {self.tcp_port} is in use. Stop the program that holds it (an older "
+                "QEMU?) or pick another port with --tcp-port."
+            )
+        command = qemu_command(
+            target, self.efuse, self.flash, f"tcp:{HOST}:{self.tcp_port},server,nowait", download=True
+        )
         self._log = tempfile.TemporaryFile()
-        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=self._log,
-                                        stderr=subprocess.STDOUT)
+        self.process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=self._log, stderr=subprocess.STDOUT
+        )
         try:
             deadline = time.monotonic() + QEMU_START_TIMEOUT
             while not self.owns_listener():
                 if time.monotonic() > deadline:
-                    raise RunError(f"QEMU did not open TCP port {self.tcp_port} in "
-                                   f"{QEMU_START_TIMEOUT:g} s.\n{self.output()}")
+                    raise RunError(
+                        f"QEMU did not open TCP port {self.tcp_port} in "
+                        f"{QEMU_START_TIMEOUT:g} s.\n{self.output()}"
+                    )
                 time.sleep(0.05)
         except BaseException:
             self.__exit__(None, None, None)
@@ -462,10 +473,15 @@ class Qemu:
         if not self.owns_listener():
             raise RunError(f"QEMU no longer listens on TCP port {self.tcp_port}.")
         try:
-            result = subprocess.run(command, env=tool_environment(), stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE if capture else None,
-                                    stderr=subprocess.STDOUT if capture else None,
-                                    text=True, timeout=TOOL_TIMEOUT)
+            result = subprocess.run(
+                command,
+                env=tool_environment(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE if capture else None,
+                stderr=subprocess.STDOUT if capture else None,
+                text=True,
+                timeout=TOOL_TIMEOUT,
+            )
         except subprocess.TimeoutExpired:
             raise RunError(f"{tool} did not finish in {TOOL_TIMEOUT:g} s.") from None
         return result.returncode, result.stdout
@@ -497,8 +513,9 @@ def boot(efuse, flash, seconds=10.0, until=None, echo=True, done=None):
         # UART0 goes to a file: with stdin closed, QEMU's stdio serial port prints nothing.
         uart_log = os.path.join(folder, "uart0.log")
         command = qemu_command(target, efuse, flash, f"file:{uart_log}", download=False)
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL)
+        process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
 
         def collect():
             nonlocal output
@@ -562,8 +579,9 @@ def check_secure_download(folder, tcp_port=DEFAULT_TCP_PORT, out=print):
     out("[2/5] espefuse.py summary on the blank chip: works.")
     out(indent(line))
 
-    code, output = run_tool("espefuse.py", ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"], efuse,
-                            tcp_port=tcp_port, capture=True)
+    code, output = run_tool(
+        "espefuse.py", ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"], efuse, tcp_port=tcp_port, capture=True
+    )
     if code != 0:
         raise RunError(f"Burning ENABLE_SECURITY_DOWNLOAD failed (exit {code}):\n{output}")
     value = decode_efuses(read_efuse_file(efuse), efuse_fields(), ["ENABLE_SECURITY_DOWNLOAD"])
@@ -573,8 +591,9 @@ def check_secure_download(folder, tcp_port=DEFAULT_TCP_PORT, out=print):
 
     code, output = run_tool("espefuse.py", ["summary"], efuse, tcp_port=tcp_port, capture=True)
     if code == 0 or SECURE_DOWNLOAD_REFUSAL not in output:
-        raise RunError("espefuse.py summary should be refused in secure download mode, but got "
-                       f"exit {code}:\n{output}")
+        raise RunError(
+            f"espefuse.py summary should be refused in secure download mode, but got exit {code}:\n{output}"
+        )
     out(f"[4/5] espefuse.py summary after a restart: refused, exit {code}.")
     out(indent(next(line for line in output.splitlines() if SECURE_DOWNLOAD_REFUSAL in line)))
 
@@ -588,7 +607,9 @@ def check_secure_download(folder, tcp_port=DEFAULT_TCP_PORT, out=print):
             f"get_security_info does not report secure download mode (Flags {flags:#x}):\n{output}"
         )
     out(f"[5/5] esptool.py --no-stub get_security_info: works, Flags {flags:#x} ({', '.join(names)}).")
-    out(indent(output[output.index("Security Information"):] if "Security Information" in output else output))
+    out(
+        indent(output[output.index("Security Information") :] if "Security Information" in output else output)
+    )
     out("check-secure-download: PASSED")
 
 
@@ -685,10 +706,19 @@ def build_parser():
     def chip_command(name, handler, help_text, flash_required=False):
         sub = commands.add_parser(name, help=help_text)
         sub.add_argument("--efuse", required=True, metavar="<file>", help="eFuse file (see create-efuse)")
-        sub.add_argument("--flash", required=flash_required, metavar="<file>",
-                         help="flash image, 2, 4, 8 or 16 MB (see create-flash)")
-        sub.add_argument("--tcp-port", type=int, default=DEFAULT_TCP_PORT, metavar="<n>",
-                         help=f"TCP port on {HOST} for QEMU's serial port (default {DEFAULT_TCP_PORT})")
+        sub.add_argument(
+            "--flash",
+            required=flash_required,
+            metavar="<file>",
+            help="flash image, 2, 4, 8 or 16 MB (see create-flash)",
+        )
+        sub.add_argument(
+            "--tcp-port",
+            type=int,
+            default=DEFAULT_TCP_PORT,
+            metavar="<n>",
+            help=f"TCP port on {HOST} for QEMU's serial port (default {DEFAULT_TCP_PORT})",
+        )
         sub.set_defaults(handler=handler)
         return sub
 
@@ -722,8 +752,9 @@ def build_parser():
 
     chip_command("start", cmd_start, "run QEMU in download mode until Ctrl-C")
 
-    sub = commands.add_parser("check-secure-download",
-                              help="create an eFuse file, burn ENABLE_SECURITY_DOWNLOAD, check what works")
+    sub = commands.add_parser(
+        "check-secure-download", help="create an eFuse file, burn ENABLE_SECURITY_DOWNLOAD, check what works"
+    )
     sub.add_argument("--keep", metavar="<folder>", help="keep the eFuse file in this folder")
     sub.add_argument("--tcp-port", type=int, default=DEFAULT_TCP_PORT, metavar="<n>")
     sub.set_defaults(handler=cmd_check_secure_download)

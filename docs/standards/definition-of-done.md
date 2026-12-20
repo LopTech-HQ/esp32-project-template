@@ -28,7 +28,7 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 | E2E suites pass in QEMU                                   | `./tests/e2e/run_e2e.sh all --qemu`                             | A suite, or code it runs, changed |
 | Board run: the on-target and e2e tiers pass on a board    | `./tests/esp32/run_tests.sh`, then `./tests/e2e/run_e2e.sh all` | The change reaches the device     |
 | `docs/requirements.md` is updated                         | `git diff <base> -- docs/requirements.md`                       | Behaviour changed                 |
-| Format check passes                                       | `./scripts/check_format.sh`                                     | Always                            |
+| Format check passes (C, C++ and Python)                   | `./scripts/check_format.sh`                                     | Always                            |
 | Lint passes                                               | `./scripts/lint.sh`                                             | Always                            |
 | No key or token in the new commits (gitleaks 8.30.1)      | `./scripts/check_secrets.sh <base>`                             | Always                            |
 | Agent doc check passes                                    | `./scripts/check_agent_docs.py`                                 | Always                            |

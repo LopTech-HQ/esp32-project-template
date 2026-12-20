@@ -113,8 +113,11 @@ class IdentityTestCase(unittest.TestCase):
 
     def snapshot(self, root):
         """Every file under root and its content."""
-        return {str(path.relative_to(root)): path.read_text(encoding="utf-8")
-                for path in sorted(root.rglob("*")) if path.is_file()}
+        return {
+            str(path.relative_to(root)): path.read_text(encoding="utf-8")
+            for path in sorted(root.rglob("*"))
+            if path.is_file()
+        }
 
 
 class ShowTests(IdentityTestCase):
@@ -124,41 +127,63 @@ class ShowTests(IdentityTestCase):
         code, out, err = self.run_script(root, "show")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out.splitlines(), [
-            "CMakeLists.txt: project(Project) (placeholder)",
-            "README.md: # Project (placeholder)",
-            'README.md: "This is a template for ESP32 based projects." (placeholder)',
-            "docs/requirements.md: Project `<project name>` (placeholder)",
-            "docs/requirements.md: the template's changelog (placeholder)",
-            "CHANGELOG.md: an empty [Unreleased] (placeholder)",
-            "version.txt: 0.0.0 (nothing released yet)",
-            ".github/CODEOWNERS: no file (placeholder)",
-        ])
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "CMakeLists.txt: project(Project) (placeholder)",
+                "README.md: # Project (placeholder)",
+                'README.md: "This is a template for ESP32 based projects." (placeholder)',
+                "docs/requirements.md: Project `<project name>` (placeholder)",
+                "docs/requirements.md: the template's changelog (placeholder)",
+                "CHANGELOG.md: an empty [Unreleased] (placeholder)",
+                "version.txt: 0.0.0 (nothing released yet)",
+                ".github/CODEOWNERS: no file (placeholder)",
+            ],
+        )
 
     def test_shows_the_identity_once_set(self):
         root = self.make_project()
-        self.assertEqual(self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0",
-                                         "--owner", "alice", "--description", "A smart plug.")[0], 0)
+        self.assertEqual(
+            self.run_script(
+                root,
+                "set",
+                "smart_plug",
+                "--start-version",
+                "0.1.0",
+                "--owner",
+                "alice",
+                "--description",
+                "A smart plug.",
+            )[0],
+            0,
+        )
 
         code, out, err = self.run_script(root, "show")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out.splitlines(), [
-            "CMakeLists.txt: project(smart_plug)",
-            "README.md: # smart_plug",
-            'README.md: "A smart plug."',
-            "docs/requirements.md: Project `smart_plug`",
-            "docs/requirements.md: the changelog from 1.0 on 2030-05-17",
-            "CHANGELOG.md: the entry for `smart_plug`",
-            "version.txt: 0.1.0",
-            ".github/CODEOWNERS: * @alice",
-        ])
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "CMakeLists.txt: project(smart_plug)",
+                "README.md: # smart_plug",
+                'README.md: "A smart plug."',
+                "docs/requirements.md: Project `smart_plug`",
+                "docs/requirements.md: the changelog from 1.0 on 2030-05-17",
+                "CHANGELOG.md: the entry for `smart_plug`",
+                "version.txt: 0.1.0",
+                ".github/CODEOWNERS: * @alice",
+            ],
+        )
 
     def test_a_version_of_0_0_0_reads_as_nothing_released_after_a_full_setup(self):
         # The skill leaves 0.0.0 on purpose for a project with no release: that is no step still to do.
         root = self.make_project()
-        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "alice",
-                                         "--description", "A smart plug.")[0], 0)
+        self.assertEqual(
+            self.run_script(root, "set", "smart_plug", "--owner", "alice", "--description", "A smart plug.")[
+                0
+            ],
+            0,
+        )
 
         code, out, err = self.run_script(root, "show")
 
@@ -168,8 +193,12 @@ class ShowTests(IdentityTestCase):
 
     def test_the_owners_show_as_the_file_holds_them(self):
         root = self.make_project()
-        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "@MixedCase",
-                                         "--owner", "@Example-Org/Firmware-Team")[0], 0)
+        self.assertEqual(
+            self.run_script(
+                root, "set", "smart_plug", "--owner", "@MixedCase", "--owner", "@Example-Org/Firmware-Team"
+            )[0],
+            0,
+        )
 
         code, out, err = self.run_script(root, "show")
 
@@ -178,17 +207,38 @@ class ShowTests(IdentityTestCase):
 
     def test_reads_every_field_of_this_checkout(self):
         # The template's own files hold the placeholders, a project's hold its identity: both read cleanly.
-        paths = ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt",
-                 ".github/CODEOWNERS")
-        root = self.make_project({path: (REPO_ROOT / path).read_text(encoding="utf-8")
-                                  for path in paths if (REPO_ROOT / path).is_file()})
+        paths = (
+            "CMakeLists.txt",
+            "README.md",
+            "docs/requirements.md",
+            "CHANGELOG.md",
+            "version.txt",
+            ".github/CODEOWNERS",
+        )
+        root = self.make_project(
+            {
+                path: (REPO_ROOT / path).read_text(encoding="utf-8")
+                for path in paths
+                if (REPO_ROOT / path).is_file()
+            }
+        )
 
         code, out, err = self.run_script(root, "show")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual([line.split(":", 1)[0] for line in out.splitlines()], [
-            "CMakeLists.txt", "README.md", "README.md", "docs/requirements.md", "docs/requirements.md",
-            "CHANGELOG.md", "version.txt", ".github/CODEOWNERS"])
+        self.assertEqual(
+            [line.split(":", 1)[0] for line in out.splitlines()],
+            [
+                "CMakeLists.txt",
+                "README.md",
+                "README.md",
+                "docs/requirements.md",
+                "docs/requirements.md",
+                "CHANGELOG.md",
+                "version.txt",
+                ".github/CODEOWNERS",
+            ],
+        )
 
 
 class DryRunTests(IdentityTestCase):
@@ -196,28 +246,49 @@ class DryRunTests(IdentityTestCase):
         root = self.make_project()
         before = self.snapshot(root)
 
-        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0",
-                                         "--owner", "alice", "--description", "A smart plug.", "--dry-run")
+        code, out, err = self.run_script(
+            root,
+            "set",
+            "smart_plug",
+            "--start-version",
+            "0.1.0",
+            "--owner",
+            "alice",
+            "--description",
+            "A smart plug.",
+            "--dry-run",
+        )
 
         self.assertEqual(code, 0, err)
         self.assertEqual(self.snapshot(root), before)
-        self.assertEqual(out.splitlines(), [
-            "Would set: CMakeLists.txt: project(smart_plug)",
-            "Would set: README.md: # smart_plug",
-            'Would set: README.md: "A smart plug."',
-            "Would set: docs/requirements.md: Project `smart_plug`",
-            "Would set: docs/requirements.md: the changelog from 1.0 on 2030-05-17",
-            "Would set: CHANGELOG.md: the entry for `smart_plug`",
-            "Would set: version.txt: 0.1.0",
-            "Would set: .github/CODEOWNERS: * @alice",
-        ])
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "Would set: CMakeLists.txt: project(smart_plug)",
+                "Would set: README.md: # smart_plug",
+                'Would set: README.md: "A smart plug."',
+                "Would set: docs/requirements.md: Project `smart_plug`",
+                "Would set: docs/requirements.md: the changelog from 1.0 on 2030-05-17",
+                "Would set: CHANGELOG.md: the entry for `smart_plug`",
+                "Would set: version.txt: 0.1.0",
+                "Would set: .github/CODEOWNERS: * @alice",
+            ],
+        )
 
 
 class SecondRunTests(IdentityTestCase):
     def test_a_second_run_with_the_same_values_changes_nothing(self):
         root = self.make_project()
-        args = ["set", "smart_plug", "--start-version", "1.4.0", "--owner", "alice", "--description",
-                "A smart plug."]
+        args = [
+            "set",
+            "smart_plug",
+            "--start-version",
+            "1.4.0",
+            "--owner",
+            "alice",
+            "--description",
+            "A smart plug.",
+        ]
         self.assertEqual(self.run_script(root, *args)[0], 0)
         after_first = self.snapshot(root)
 
@@ -225,25 +296,39 @@ class SecondRunTests(IdentityTestCase):
 
         self.assertEqual(code, 0, err)
         self.assertEqual(self.snapshot(root), after_first)
-        for path in ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt",
-                     ".github/CODEOWNERS"):
+        for path in (
+            "CMakeLists.txt",
+            "README.md",
+            "docs/requirements.md",
+            "CHANGELOG.md",
+            "version.txt",
+            ".github/CODEOWNERS",
+        ):
             self.assertIn(f"Already set: {path}", out)
         self.assertIn('Already set: README.md: "A smart plug."', out)
         self.assertIn("Already set: docs/requirements.md: the changelog from 1.0 on 2030-05-17", out)
 
     def test_a_second_run_with_other_values_is_refused_and_changes_nothing(self):
         root = self.make_project()
-        self.assertEqual(self.run_script(root, "set", "smart_plug", "--start-version", "1.4.0",
-                                         "--owner", "alice")[0], 0)
+        self.assertEqual(
+            self.run_script(root, "set", "smart_plug", "--start-version", "1.4.0", "--owner", "alice")[0], 0
+        )
         after_first = self.snapshot(root)
 
-        code, out, err = self.run_script(root, "set", "smart_lamp", "--start-version", "0.1.0",
-                                         "--owner", "bob")
+        code, out, err = self.run_script(
+            root, "set", "smart_lamp", "--start-version", "0.1.0", "--owner", "bob"
+        )
 
         self.assertEqual(code, 1, out + err)
         self.assertEqual(self.snapshot(root), after_first)
-        for path in ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt",
-                     ".github/CODEOWNERS"):
+        for path in (
+            "CMakeLists.txt",
+            "README.md",
+            "docs/requirements.md",
+            "CHANGELOG.md",
+            "version.txt",
+            ".github/CODEOWNERS",
+        ):
             self.assertIn(path, err)
         self.assertIn("project(smart_plug)", err)
 
@@ -263,9 +348,15 @@ class SecondRunTests(IdentityTestCase):
         root = self.make_project()
         self.assertEqual(self.run_script(root, "set", "smart_plug")[0], 0)
         path = root / "docs/requirements.md"
-        path.write_text(path.read_text(encoding="utf-8").replace(
-            "| 1.0     | 2030-05-17 |", "| 1.1     | 2031-01-04 | #3    | Sleep after a minute idle     |\n"
-            "| 1.0     | 2030-05-17 |").replace("| Revision | 1.0 ", "| Revision | 1.1 "), encoding="utf-8")
+        path.write_text(
+            path.read_text(encoding="utf-8")
+            .replace(
+                "| 1.0     | 2030-05-17 |",
+                "| 1.1     | 2031-01-04 | #3    | Sleep after a minute idle     |\n| 1.0     | 2030-05-17 |",
+            )
+            .replace("| Revision | 1.0 ", "| Revision | 1.1 "),
+            encoding="utf-8",
+        )
         before = self.snapshot(root)
         self.set_today(datetime.date(2031, 1, 5))
 
@@ -283,8 +374,11 @@ class SecondRunTests(IdentityTestCase):
         code, out, err = self.run_script(root, "set", "smart_plug")
 
         self.assertEqual(code, 1, out + err)
-        self.assertIn("docs/requirements.md holds a 1.0 changelog row dated TBD, not the changelog from 1.0 "
-                      "on 2030-05-17", err)
+        self.assertIn(
+            "docs/requirements.md holds a 1.0 changelog row dated TBD, not the changelog from 1.0 "
+            "on 2030-05-17",
+            err,
+        )
         self.assertEqual(self.snapshot(root), before)
 
     def test_a_run_after_a_partial_one_sets_the_rest(self):
@@ -329,8 +423,12 @@ class SecondRunTests(IdentityTestCase):
         root = self.make_project()
         self.assertEqual(self.run_script(root, "set", "smart_plug", "--description", "A smart plug.")[0], 0)
         path = root / "README.md"
-        path.write_text(path.read_text(encoding="utf-8").replace(
-            "A smart plug.", "A smart plug that measures\nthe power it switches."), encoding="utf-8")
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "A smart plug.", "A smart plug that measures\nthe power it switches."
+            ),
+            encoding="utf-8",
+        )
         before = self.snapshot(root)
 
         code, out, err = self.run_script(root, "set", "smart_plug")
@@ -370,16 +468,21 @@ class SecondRunTests(IdentityTestCase):
         code, _, err = self.run_script(root, "set", "smart_plug")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.read(root, "CHANGELOG.md"), CHANGELOG_INTRO + (
-            "## [Unreleased]\n"
-            "\n"
-            "### Added\n"
-            "\n"
-            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
-            "\n"
-            "### Fixed\n"
-            "\n"
-            "## [0.1.0] - 2026-12-01\n"))
+        self.assertEqual(
+            self.read(root, "CHANGELOG.md"),
+            CHANGELOG_INTRO
+            + (
+                "## [Unreleased]\n"
+                "\n"
+                "### Added\n"
+                "\n"
+                "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+                "\n"
+                "### Fixed\n"
+                "\n"
+                "## [0.1.0] - 2026-12-01\n"
+            ),
+        )
 
     def test_an_empty_added_heading_takes_the_entry(self):
         changelog = TEMPLATE_FILES["CHANGELOG.md"] + "\n### Added\n\n### Fixed\n"
@@ -388,14 +491,19 @@ class SecondRunTests(IdentityTestCase):
         code, _, err = self.run_script(root, "set", "smart_plug")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.read(root, "CHANGELOG.md"), CHANGELOG_INTRO + (
-            "## [Unreleased]\n"
-            "\n"
-            "### Added\n"
-            "\n"
-            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
-            "\n"
-            "### Fixed\n"))
+        self.assertEqual(
+            self.read(root, "CHANGELOG.md"),
+            CHANGELOG_INTRO
+            + (
+                "## [Unreleased]\n"
+                "\n"
+                "### Added\n"
+                "\n"
+                "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+                "\n"
+                "### Fixed\n"
+            ),
+        )
 
     def test_an_unreleased_heading_spelled_another_way_takes_the_entry(self):
         # The release check reads "## [ unreleased ]" as [Unreleased] too.
@@ -405,9 +513,12 @@ class SecondRunTests(IdentityTestCase):
         code, out, err = self.run_script(root, "set", "smart_plug")
 
         self.assertEqual(code, 0, out + err)
-        self.assertTrue(self.read(root, "CHANGELOG.md").endswith(
-            "## [ unreleased ]\n\n### Added\n\n"
-            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"))
+        self.assertTrue(
+            self.read(root, "CHANGELOG.md").endswith(
+                "## [ unreleased ]\n\n### Added\n\n"
+                "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+            )
+        )
 
     def test_a_readme_that_is_only_its_title_takes_the_name(self):
         root = self.make_project(dict(TEMPLATE_FILES, **{"README.md": "# Project"}))
@@ -499,8 +610,9 @@ class NotATemplateCopyTests(IdentityTestCase):
         root = self.make_project(files)
         before = self.snapshot(root)
 
-        code, out, err = self.run_script(root, "set", "smart_plug", "--start-version", "0.1.0",
-                                         "--owner", "alice")
+        code, out, err = self.run_script(
+            root, "set", "smart_plug", "--start-version", "0.1.0", "--owner", "alice"
+        )
 
         self.assertEqual(code, 2, out + err)
         self.assertIn(message, err)
@@ -549,8 +661,19 @@ class RefusedInputTests(IdentityTestCase):
 
     def test_refuses_a_name_the_build_or_the_docs_cannot_take(self):
         too_long = "a" * 32  # ESP-IDF keeps 31 characters of the name in the image
-        for name in ("smart plug", "plug(2)", "plug.v2", "smärt", "`plug`", "[plug]", "-plug", "_plug", "",
-                     "plug\n", too_long):
+        for name in (
+            "smart plug",
+            "plug(2)",
+            "plug.v2",
+            "smärt",
+            "`plug`",
+            "[plug]",
+            "-plug",
+            "_plug",
+            "",
+            "plug\n",
+            too_long,
+        ):
             with self.subTest(name=name):
                 self.assert_refused(["set", "--", name], "project name")
 
@@ -569,17 +692,41 @@ class RefusedInputTests(IdentityTestCase):
 
     def test_refuses_a_description_that_is_not_one_line_of_text(self):
         # A heading or a comment would not read back as the description; the template's own says nothing new.
-        for description in ("", "  ", "Two\nlines", "# A heading", "<!-- a comment -->", "<div>A plug</div>",
-                            "```fenced", "~~~fenced", "> A quote", "- A list item", "* A list item",
-                            "+ A list item", "1. A list item", "---", "===", "| A | table |",
-                            "This is a template for ESP32 based projects."):
+        for description in (
+            "",
+            "  ",
+            "Two\nlines",
+            "# A heading",
+            "<!-- a comment -->",
+            "<div>A plug</div>",
+            "```fenced",
+            "~~~fenced",
+            "> A quote",
+            "- A list item",
+            "* A list item",
+            "+ A list item",
+            "1. A list item",
+            "---",
+            "===",
+            "| A | table |",
+            "This is a template for ESP32 based projects.",
+        ):
             with self.subTest(description=description):
                 self.assert_refused(["set", "smart_plug", f"--description={description}"], "description")
 
     def test_refuses_a_handle_that_is_no_github_user_or_team(self):
         too_long = "a" * 40  # GitHub user names have at most 39 characters
-        for handle in ("two words", "-alice", "alice-", "al--ice", "alice@example.com", "org/", "org/team/x",
-                       "@", too_long):
+        for handle in (
+            "two words",
+            "-alice",
+            "alice-",
+            "al--ice",
+            "alice@example.com",
+            "org/",
+            "org/team/x",
+            "@",
+            too_long,
+        ):
             with self.subTest(handle=handle):
                 self.assert_refused(["set", "smart_plug", "--owner", "bob", f"--owner={handle}"], "handle")
 
@@ -591,14 +738,26 @@ class SetTests(IdentityTestCase):
         # set. The project's name is what tells: the setup writes it to all three places at once, so the
         # test skips only when none of them holds a placeholder. A template whose one name line was
         # changed still runs, and fails.
-        names = [field for field in project_identity.FIELDS
-                 if isinstance(field, (project_identity.CmakeName, project_identity.ReadmeTitle,
-                                       project_identity.RequirementsProject))]
-        values = [project_identity.current(field, project_identity.read_file(REPO_ROOT, field))
-                  for field in names]
+        names = [
+            field
+            for field in project_identity.FIELDS
+            if isinstance(
+                field,
+                (
+                    project_identity.CmakeName,
+                    project_identity.ReadmeTitle,
+                    project_identity.RequirementsProject,
+                ),
+            )
+        ]
+        values = [
+            project_identity.current(field, project_identity.read_file(REPO_ROOT, field)) for field in names
+        ]
         if all(value != field.placeholder for field, value in zip(names, values)):
-            self.skipTest(f"this checkout is the project {values[0]}: its identity is already set, and "
-                          "only the template's files, which hold the placeholders, can be set")
+            self.skipTest(
+                f"this checkout is the project {values[0]}: its identity is already set, and "
+                "only the template's files, which hold the placeholders, can be set"
+            )
         paths = ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt")
         root = self.make_project({path: (REPO_ROOT / path).read_text(encoding="utf-8") for path in paths})
 
@@ -635,18 +794,23 @@ class SetTests(IdentityTestCase):
     def test_replaces_the_readme_description_with_the_one_given(self):
         root = self.make_project()
 
-        code, _, err = self.run_script(root, "set", "smart_plug", "--description",
-                                       "Firmware for a Wi-Fi smart plug.")
+        code, _, err = self.run_script(
+            root, "set", "smart_plug", "--description", "Firmware for a Wi-Fi smart plug."
+        )
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.read(root, "README.md"), (
-            "# smart_plug\n"
-            "\n"
-            "Firmware for a Wi-Fi smart plug.\n"
-            "\n"
-            "## Start a New Project\n"
-            "\n"
-            "# Development Environment Setup\n"))
+        self.assertEqual(
+            self.read(root, "README.md"),
+            (
+                "# smart_plug\n"
+                "\n"
+                "Firmware for a Wi-Fi smart plug.\n"
+                "\n"
+                "## Start a New Project\n"
+                "\n"
+                "# Development Environment Setup\n"
+            ),
+        )
 
     def test_takes_the_description_without_the_spaces_around_it(self):
         root = self.make_project()
@@ -663,12 +827,16 @@ class SetTests(IdentityTestCase):
         code, _, err = self.run_script(root, "set", "smart_plug")
 
         self.assertEqual(code, 0, err)
-        self.assertTrue(self.read(root, "docs/requirements.md").startswith(
-            "# Software Requirements\n"
-            "\n"
-            "| Field    | Value        |\n"
-            "| -------- | ------------ |\n"
-            "| Project  | `smart_plug` |\n"), self.read(root, "docs/requirements.md"))
+        self.assertTrue(
+            self.read(root, "docs/requirements.md").startswith(
+                "# Software Requirements\n"
+                "\n"
+                "| Field    | Value        |\n"
+                "| -------- | ------------ |\n"
+                "| Project  | `smart_plug` |\n"
+            ),
+            self.read(root, "docs/requirements.md"),
+        )
 
     def test_starts_the_requirements_at_1_0_on_the_day_of_the_run(self):
         # The template's rows describe its own changes and point at its issues: however many, they all go.
@@ -694,7 +862,8 @@ class SetTests(IdentityTestCase):
             "| ------- | ---------- | ----- | ----------------------------- |\n"
             "| 1.0     | 2030-05-17 | -     | Initial requirements baseline |\n"
             "\n"
-            "## 1. Purpose and Scope\n")
+            "## 1. Purpose and Scope\n",
+        )
 
     def test_opens_the_changelog_with_an_entry_that_names_the_project(self):
         root = self.make_project()
@@ -703,16 +872,23 @@ class SetTests(IdentityTestCase):
 
         self.assertEqual(code, 0, err)
         changelog = self.read(root, "CHANGELOG.md")
-        self.assertEqual(changelog, CHANGELOG_INTRO + (
-            "## [Unreleased]\n"
-            "\n"
-            "### Added\n"
-            "\n"
-            "- `smart_plug`, a firmware project made from the ESP32 project template.\n"))
+        self.assertEqual(
+            changelog,
+            CHANGELOG_INTRO
+            + (
+                "## [Unreleased]\n"
+                "\n"
+                "### Added\n"
+                "\n"
+                "- `smart_plug`, a firmware project made from the ESP32 project template.\n"
+            ),
+        )
         # The release gate reads it as one entry under [Unreleased], to move into the first release.
         unreleased, releases = check_release_version.parse_changelog(changelog)
-        self.assertEqual(check_release_version.unreleased_content(unreleased),
-                         ["- `smart_plug`, a firmware project made from the ESP32 project template."])
+        self.assertEqual(
+            check_release_version.unreleased_content(unreleased),
+            ["- `smart_plug`, a firmware project made from the ESP32 project template."],
+        )
         self.assertEqual(releases, [])
 
     def test_sets_the_starting_version(self):
@@ -734,8 +910,17 @@ class SetTests(IdentityTestCase):
     def test_writes_codeowners_with_every_handle_once_as_owner_of_everything(self):
         root = self.make_project()
 
-        code, _, err = self.run_script(root, "set", "smart_plug", "--owner", "alice",
-                                       "--owner", "@Example-Org/firmware-team", "--owner", "@alice")
+        code, _, err = self.run_script(
+            root,
+            "set",
+            "smart_plug",
+            "--owner",
+            "alice",
+            "--owner",
+            "@Example-Org/firmware-team",
+            "--owner",
+            "@alice",
+        )
 
         self.assertEqual(code, 0, err)
         codeowners = self.read(root, ".github/CODEOWNERS")
@@ -746,13 +931,26 @@ class SetTests(IdentityTestCase):
         # GitHub handles ignore case: @Alice and @alice are one user.
         root = self.make_project()
 
-        code, _, err = self.run_script(root, "set", "smart_plug", "--owner", "alice", "--owner", "Alice",
-                                       "--owner", "@example-org/Firmware-Team",
-                                       "--owner", "@Example-Org/firmware-team")
+        code, _, err = self.run_script(
+            root,
+            "set",
+            "smart_plug",
+            "--owner",
+            "alice",
+            "--owner",
+            "Alice",
+            "--owner",
+            "@example-org/Firmware-Team",
+            "--owner",
+            "@Example-Org/firmware-team",
+        )
 
         self.assertEqual(code, 0, err)
-        rules = [line for line in self.read(root, ".github/CODEOWNERS").splitlines()
-                 if line and not line.startswith("#")]
+        rules = [
+            line
+            for line in self.read(root, ".github/CODEOWNERS").splitlines()
+            if line and not line.startswith("#")
+        ]
         self.assertEqual(rules, ["* @alice @example-org/Firmware-Team"])
 
     def test_writes_no_codeowners_without_handles(self):

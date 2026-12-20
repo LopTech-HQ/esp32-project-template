@@ -42,37 +42,53 @@ class CheckSkillLinksTests(unittest.TestCase):
         shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-        return subprocess.run([sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo, capture_output=True, text=True
+        )
 
     def test_a_skill_without_a_link_fails(self):
-        result = self.run_check({**skill("build"), **skill("deploy")},
-                                {".claude/skills/build": "../../.agents/skills/build"})
+        result = self.run_check(
+            {**skill("build"), **skill("deploy")}, {".claude/skills/build": "../../.agents/skills/build"}
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(".agents/skills/deploy: no link in .claude/skills/", result.stdout)
         self.assertNotIn(".agents/skills/build:", result.stdout)
 
     def test_a_tree_with_a_relative_link_per_skill_passes(self):
-        result = self.run_check({**skill("build"), **skill("deploy")},
-                                {".claude/skills/build": "../../.agents/skills/build",
-                                 ".claude/skills/deploy": "../../.agents/skills/deploy"})
+        result = self.run_check(
+            {**skill("build"), **skill("deploy")},
+            {
+                ".claude/skills/build": "../../.agents/skills/build",
+                ".claude/skills/deploy": "../../.agents/skills/deploy",
+            },
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Skill link check PASSED: 2 skills.", result.stdout)
 
     def test_a_broken_link_fails(self):
-        result = self.run_check({**skill("build")},
-                                {".claude/skills/build": "../../.agents/skills/build",
-                                 ".claude/skills/gone": "../../.agents/skills/gone"})
+        result = self.run_check(
+            {**skill("build")},
+            {
+                ".claude/skills/build": "../../.agents/skills/build",
+                ".claude/skills/gone": "../../.agents/skills/gone",
+            },
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(".claude/skills/gone: broken link to ../../.agents/skills/gone", result.stdout)
 
     def test_a_link_to_another_skill_fails(self):
-        result = self.run_check({**skill("build"), **skill("deploy")},
-                                {".claude/skills/build": "../../.agents/skills/build",
-                                 ".claude/skills/deploy": "../../.agents/skills/build"})
+        result = self.run_check(
+            {**skill("build"), **skill("deploy")},
+            {
+                ".claude/skills/build": "../../.agents/skills/build",
+                ".claude/skills/deploy": "../../.agents/skills/build",
+            },
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(".claude/skills/deploy: links to .agents/skills/build, not to .agents/skills/deploy",
-                      result.stdout)
+        self.assertIn(
+            ".claude/skills/deploy: links to .agents/skills/build, not to .agents/skills/deploy",
+            result.stdout,
+        )
 
     def test_an_absolute_link_fails(self):
         # It resolves on the machine that made it, and is broken in every other clone.
@@ -80,8 +96,11 @@ class CheckSkillLinksTests(unittest.TestCase):
             {**skill("build")}, {".claude/skills/build": "/home/dev/repo/.agents/skills/build"}
         )
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(".claude/skills/build: absolute link /home/dev/repo/.agents/skills/build, use "
-                      "../../.agents/skills/build", result.stdout)
+        self.assertIn(
+            ".claude/skills/build: absolute link /home/dev/repo/.agents/skills/build, use "
+            "../../.agents/skills/build",
+            result.stdout,
+        )
 
     def test_a_skill_folder_in_claude_skills_fails(self):
         # Only Claude Code would find it.
@@ -90,9 +109,14 @@ class CheckSkillLinksTests(unittest.TestCase):
         self.assertIn(".claude/skills/local: not a link; a skill goes in .agents/skills/local", result.stdout)
 
     def test_a_plain_file_in_either_folder_is_not_a_skill(self):
-        result = self.run_check({**skill("build"), ".agents/skills/README.md": "# Skills\n",
-                                 ".claude/skills/README.md": "# Links\n"},
-                                {".claude/skills/build": "../../.agents/skills/build"})
+        result = self.run_check(
+            {
+                **skill("build"),
+                ".agents/skills/README.md": "# Skills\n",
+                ".claude/skills/README.md": "# Links\n",
+            },
+            {".claude/skills/build": "../../.agents/skills/build"},
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Skill link check PASSED: 1 skills.", result.stdout)
 

@@ -57,10 +57,13 @@ BY_HAND_DOC = 'docs/release_process.md, "Signing Key Management"'
 
 # Run in the dev image. The key is made in /dev/shm, a memory file system, so it never reaches the container's
 # disk, and it is the only thing on stdout: espsecure.py's own message goes to stderr.
-GENERATE = ("espsecure.py generate_signing_key --version 2 --scheme rsa3072 /dev/shm/key.pem >&2 "
-            "&& cat /dev/shm/key.pem")
-_PEM = re.compile(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\n.+?\n-----END [A-Z0-9 ]*PRIVATE KEY-----\n?",
-                  re.DOTALL)
+GENERATE = (
+    "espsecure.py generate_signing_key --version 2 --scheme rsa3072 /dev/shm/key.pem >&2 "
+    "&& cat /dev/shm/key.pem"
+)
+_PEM = re.compile(
+    rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\n.+?\n-----END [A-Z0-9 ]*PRIVATE KEY-----\n?", re.DOTALL
+)
 # <owner>/<name> as GitHub allows them: an owner of letters, digits and inner hyphens, a name that may also
 # hold dots and underscores.
 _REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
@@ -80,32 +83,47 @@ class RefusedError(Exception):
 
 def check_ignored(root):
     """The key file is git-ignored, so it can never be committed."""
-    result = subprocess.run(["git", "-C", str(root), "check-ignore", "--quiet", KEY_FILE],
-                            stdin=subprocess.DEVNULL, capture_output=True, check=False)
+    result = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "--quiet", KEY_FILE],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+    )
     if result.returncode != 0:
-        raise SetupError(f"{KEY_FILE} is not git-ignored here, so a key there could be committed. Nothing "
-                         "was made. Put keys* back in .gitignore, as the template has it, then run this "
-                         "again.")
+        raise SetupError(
+            f"{KEY_FILE} is not git-ignored here, so a key there could be committed. Nothing "
+            "was made. Put keys* back in .gitignore, as the template has it, then run this "
+            "again."
+        )
 
 
 def check_logged_in():
     """gh is installed and logged in to github.com."""
     if shutil.which("gh") is None:
-        raise SetupError("gh (the GitHub CLI) is not installed, so no key was made. Install it "
-                         f"(https://cli.github.com), log in with gh auth login, then run {RERUN} again.")
-    result = subprocess.run(["gh", "auth", "status", "--hostname", "github.com"], stdin=subprocess.DEVNULL,
-                            capture_output=True, check=False)
+        raise SetupError(
+            "gh (the GitHub CLI) is not installed, so no key was made. Install it "
+            f"(https://cli.github.com), log in with gh auth login, then run {RERUN} again."
+        )
+    result = subprocess.run(
+        ["gh", "auth", "status", "--hostname", "github.com"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+    )
     if result.returncode != 0:
-        raise SetupError("gh is not logged in to github.com, so no key was made. Log in, then run this "
-                         f"again:\n  gh auth login\n  {RERUN}")
+        raise SetupError(
+            "gh is not logged in to github.com, so no key was made. Log in, then run this "
+            f"again:\n  gh auth login\n  {RERUN}"
+        )
 
 
 def target_repository(root, given):
     """<owner>/<name> of the repository that gets the secret: --repo, else the origin remote's."""
     if given:
         if _REPOSITORY.fullmatch(given) is None:
-            raise SetupError(f"--repo {given} is not <owner>/<name>, as in Example-Org/my-project. Nothing "
-                             "was made.")
+            raise SetupError(
+                f"--repo {given} is not <owner>/<name>, as in Example-Org/my-project. Nothing was made."
+            )
         repository = given
     else:
         try:
@@ -116,21 +134,28 @@ def target_repository(root, given):
         raise SetupError(
             f"{repository} is the template's own repository, and its CI key is not this project's. Nothing "
             "was made. Make the project's repository from the template and set it as the origin remote, or "
-            "pass it with --repo <owner>/<name>.")
+            "pass it with --repo <owner>/<name>."
+        )
     return repository
 
 
 def existing_secrets(repository):
     """The names of the repository's Actions secrets. GitHub answers only an account that may manage them."""
-    result = subprocess.run(["gh", "secret", "list", "--repo", repository, "--app", "actions"],
-                            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        ["gh", "secret", "list", "--repo", repository, "--app", "actions"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if result.returncode != 0:
         raise RefusedError(
             f"GitHub did not let this account read the secrets of {repository}, so no key was made. gh said: "
             f"{result.stderr.strip()}\n"
             f"Setting a secret needs write access to the repository (in a personal repository, being a "
             f"collaborator). Run {RERUN} again as an account that has it, or make the key and add the "
-            f"secret by hand: {BY_HAND_DOC}.")
+            f"secret by hand: {BY_HAND_DOC}."
+        )
     # Not a terminal, so gh prints one secret a line: its name, a tab, when it was last set.
     return {line.split("\t", 1)[0].strip() for line in result.stdout.splitlines() if line.strip()}
 
@@ -146,7 +171,7 @@ def scrub(text):
             continue
         if marker:
             inside = marker.group(1) == "BEGIN"
-            line = line[:marker.start()] + "[hidden]"
+            line = line[: marker.start()] + "[hidden]"
         lines.append(_KEY_LIKE.sub("[hidden]", line))
     return "\n".join(lines).strip()
 
@@ -159,12 +184,15 @@ def find_or_pull_image(root):
         raise SetupError(str(error)) from None
     except dev_image.ImageError as error:
         if error.kind == "docker_missing":
-            raise SetupError("Docker is not installed, and the key is made in the dev image. Nothing was "
-                             f"made. Install Docker (README, \"Common Setup\"), then run {RERUN} again."
-                             ) from None
+            raise SetupError(
+                "Docker is not installed, and the key is made in the dev image. Nothing was "
+                f'made. Install Docker (README, "Common Setup"), then run {RERUN} again.'
+            ) from None
         if error.kind == "not_published":
-            raise SetupError(f"{error}\nNo key was made. Publish it first: ./scripts/dev_image.py publish "
-                             "(CONTRIBUTING.md, \"Dev Image\").") from None
+            raise SetupError(
+                f"{error}\nNo key was made. Publish it first: ./scripts/dev_image.py publish "
+                '(CONTRIBUTING.md, "Dev Image").'
+            ) from None
         raise SetupError(f"{error} No key was made.") from None
 
 
@@ -172,14 +200,19 @@ def make_key(image):
     """Makes a key in the dev image and returns it. The container has no network, and Docker keeps no log of
     its output."""
     print(f"Making a Secure Boot V2 RSA-3072 key in the dev image {image} ...", flush=True)
-    result = subprocess.run(["docker", "run", "--rm", "--network=none", "--log-driver=none", image,
-                             "bash", "-c", GENERATE], stdin=subprocess.DEVNULL, capture_output=True,
-                            check=False)
+    result = subprocess.run(
+        ["docker", "run", "--rm", "--network=none", "--log-driver=none", image, "bash", "-c", GENERATE],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+    )
     match = _PEM.search(result.stdout) if result.returncode == 0 else None
     if match is None:
         said = scrub(result.stderr.decode(errors="replace"))
-        raise RefusedError(f"Making the key in the dev image failed (exit {result.returncode}), so no key "
-                           f"was made and nothing was sent. It said:\n{said}")
+        raise RefusedError(
+            f"Making the key in the dev image failed (exit {result.returncode}), so no key "
+            f"was made and nothing was sent. It said:\n{said}"
+        )
     key = match.group(0)
     return key if key.endswith(b"\n") else key + b"\n"
 
@@ -195,15 +228,20 @@ def write_key(path, key):
 def send_key(repository, key):
     """Sets the secret to the key's base64, the format the release workflow restores, passed on stdin."""
     value = base64.b64encode(key)
-    result = subprocess.run(["gh", "secret", "set", SECRET, "--repo", repository, "--app", "actions"],
-                            input=value, capture_output=True, check=False)
+    result = subprocess.run(
+        ["gh", "secret", "set", SECRET, "--repo", repository, "--app", "actions"],
+        input=value,
+        capture_output=True,
+        check=False,
+    )
     if result.returncode != 0:
         said = scrub(result.stderr.decode(errors="replace"))
         raise RefusedError(
             f"gh secret set failed (exit {result.returncode}), so {repository} does not have the {SECRET} "
             f"secret. gh said:\n{said}\n"
             f"The key stays in {KEY_FILE} (git-ignored). Run {RERUN} again to send that same key, or add the "
-            f"secret by hand: {BY_HAND_DOC}. Either way, save its master copy.")
+            f"secret by hand: {BY_HAND_DOC}. Either way, save its master copy."
+        )
 
 
 def cmd_new(args):
@@ -215,33 +253,43 @@ def cmd_new(args):
             f"{repository} already has the {SECRET} secret, so no key was made. This script never replaces "
             "it: units that booted a release image take only images signed with its key. For a local release "
             f"build, copy the key from its master copy to {KEY_FILE}. To replace the "
-            "secret on purpose, do it on GitHub: the repository's Settings, Secrets and variables, Actions.")
+            "secret on purpose, do it on GitHub: the repository's Settings, Secrets and variables, Actions."
+        )
     path = ROOT / KEY_FILE
     if path.exists():
         key = path.read_bytes()
         if _PEM.fullmatch(key.strip() + b"\n") is None:
-            raise SetupError(f"{KEY_FILE} is there but is not a PEM private key, so nothing was sent. This "
-                             "script never replaces a key file: put the key from its master copy there, or "
-                             f"move the file away to make a new key, then run {RERUN} again.")
+            raise SetupError(
+                f"{KEY_FILE} is there but is not a PEM private key, so nothing was sent. This "
+                "script never replaces a key file: put the key from its master copy there, or "
+                f"move the file away to make a new key, then run {RERUN} again."
+            )
         print(f"Sending the key already in {KEY_FILE}: this script never replaces a key file.")
     else:
         key = make_key(find_or_pull_image(ROOT))
         write_key(path, key)
         print(f"Made a new signing key: {KEY_FILE} (git-ignored, readable only by you).")
     send_key(repository, key)
-    print(f"Set the {SECRET} secret on {repository}: release builds in CI sign with this key.\n"
-          f"Your step now: save the master copy of {KEY_FILE} in the team password manager or encrypted "
-          "offline storage (or in S3, with the AWS opt-in: docs/cloud-key-storage-aws.md). GitHub never "
-          "shows a secret again, so the master copy is the key's only copy outside this folder.")
+    print(
+        f"Set the {SECRET} secret on {repository}: release builds in CI sign with this key.\n"
+        f"Your step now: save the master copy of {KEY_FILE} in the team password manager or encrypted "
+        "offline storage (or in S3, with the AWS opt-in: docs/cloud-key-storage-aws.md). GitHub never "
+        "shows a secret again, so the master copy is the key's only copy outside this folder."
+    )
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The Secure Boot signing key: make it and give it to CI.",
-                                     epilog="Full description: the comment at the top of this file.")
+    parser = argparse.ArgumentParser(
+        description="The Secure Boot signing key: make it and give it to CI.",
+        epilog="Full description: the comment at the top of this file.",
+    )
     parser.add_argument("command", choices=("new",))
-    parser.add_argument("--repo", metavar="<owner>/<name>",
-                        help="the GitHub repository that gets the secret (default: the origin remote's)")
+    parser.add_argument(
+        "--repo",
+        metavar="<owner>/<name>",
+        help="the GitHub repository that gets the secret (default: the origin remote's)",
+    )
     args = parser.parse_args(argv)
     try:
         return cmd_new(args)

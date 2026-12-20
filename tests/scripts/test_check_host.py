@@ -33,15 +33,23 @@ MACOS = ("Darwin", "24.1.0")
 WINDOWS = ("Windows", "10")
 
 DOCKER_RUNNING = ("27.3.1\n", 0)
-DOCKER_WSL_INTEGRATION_OFF = ("The command 'docker' could not be found in this WSL 2 distro.\n"
-                              "We recommend to activate the WSL integration in Docker Desktop settings.\n", 1)
+DOCKER_WSL_INTEGRATION_OFF = (
+    "The command 'docker' could not be found in this WSL 2 distro.\n"
+    "We recommend to activate the WSL integration in Docker Desktop settings.\n",
+    1,
+)
 APPLE_STUB = ("xcode-select: note: No developer tools were found, requesting install.\n", 1)
-DOCKER_STOPPED = ("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon "
-                  "running?\n", 1)
-DOCKER_NO_PERMISSION = ("permission denied while trying to connect to the Docker daemon socket at "
-                        "unix:///var/run/docker.sock: Get "
-                        "\"http://%2Fvar%2Frun%2Fdocker.sock/v1.47/version\": "
-                        "dial unix /var/run/docker.sock: connect: permission denied\n", 1)
+DOCKER_STOPPED = (
+    "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n",
+    1,
+)
+DOCKER_NO_PERMISSION = (
+    "permission denied while trying to connect to the Docker daemon socket at "
+    "unix:///var/run/docker.sock: Get "
+    '"http://%2Fvar%2Frun%2Fdocker.sock/v1.47/version": '
+    "dial unix /var/run/docker.sock: connect: permission denied\n",
+    1,
+)
 
 # (tool on PATH, the name the check gives it, the README section that installs it)
 MISSING_ON_PATH = [
@@ -65,7 +73,7 @@ def readme_sections():
         if in_fence or match is None:
             continue
         level = len(match.group(1))
-        stack = stack[:level - 2] + [match.group(2)]
+        stack = stack[: level - 2] + [match.group(2)]
         paths.add(tuple(stack))
     return paths
 
@@ -104,8 +112,11 @@ class FakeMachine:
             by_first_arg.setdefault("c", ("", 0))
             c_output, c_code = by_first_arg.pop("c")
             (answers / "c").write_text(c_output)
-            cases.append('    -c) case "$2" in\n' + "\n".join(inner) +
-                         f'\n        *) /bin/cat "{answers / "c"}"; exit {c_code} ;;\n    esac ;;')
+            cases.append(
+                '    -c) case "$2" in\n'
+                + "\n".join(inner)
+                + f'\n        *) /bin/cat "{answers / "c"}"; exit {c_code} ;;\n    esac ;;'
+            )
         for key, (output, code) in sorted(by_first_arg.items()):
             arg = "-" + key if key == "c" else "--" + key.replace("_", "-")
             (answers / key).write_text(output)
@@ -114,9 +125,9 @@ class FakeMachine:
         (answers / "default").write_text(output)
         cases.append(f'    *) /bin/cat "{answers / "default"}"; exit {code} ;;')
         script = (folder or self.bin) / name
-        script.write_text("#!/bin/sh\n"
-                          f'echo "{name} $*" >> "{self.log}"\n'
-                          'case "$1" in\n' + "\n".join(cases) + "\nesac\n")
+        script.write_text(
+            f'#!/bin/sh\necho "{name} $*" >> "{self.log}"\ncase "$1" in\n' + "\n".join(cases) + "\nesac\n"
+        )
         script.chmod(script.stat().st_mode | stat.S_IXUSR)
         return self
 
@@ -125,10 +136,15 @@ class FakeMachine:
         what the fake python3 can import: the check asks it with python3 -c."""
         self.tool("docker", docker)
         self.tool("git", ("git version 2.43.0\n", 0))
-        self.tool("gh", ("gh version 2.45.0 (2024-03-04)\n"
-                         "https://github.com/cli/cli/releases/tag/v2.45.0\n", 0))
-        self.tool("python3", version=(f"Python {python}\n", 0), c=("", 0 if esptool else 1),
-                  probes={"serial": ("", 0 if pyserial else 1)})
+        self.tool(
+            "gh", ("gh version 2.45.0 (2024-03-04)\nhttps://github.com/cli/cli/releases/tag/v2.45.0\n", 0)
+        )
+        self.tool(
+            "python3",
+            version=(f"Python {python}\n", 0),
+            c=("", 0 if esptool else 1),
+            probes={"serial": ("", 0 if pyserial else 1)},
+        )
         return self
 
     def without(self, name):
@@ -140,7 +156,8 @@ class FakeMachine:
         """macOS's own USB serial drivers on the faked file system, by name: "AppleUSBSLCOM" and so on."""
         for name in names:
             (self.root / "System/Library/DriverExtensions" / f"com.apple.DriverKit-{name}.dext").mkdir(
-                parents=True)
+                parents=True
+            )
         return self
 
     def windows_side(self, esptool=True, drivers=("silabser",), answer=None):
@@ -157,11 +174,14 @@ class FakeMachine:
     def check(self, *argv):
         """Runs the check on this machine. Returns (exit code, stdout, stderr)."""
         stdout, stderr = io.StringIO(), io.StringIO()
-        with mock.patch("platform.system", return_value=self.system), \
-                mock.patch("platform.release", return_value=self.release), \
-                mock.patch.dict(os.environ, {"PATH": f"{self.bin}{os.pathsep}{self.usr_bin}"}), \
-                mock.patch.object(check_host, "FILE_SYSTEM_ROOT", self.root), \
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with (
+            mock.patch("platform.system", return_value=self.system),
+            mock.patch("platform.release", return_value=self.release),
+            mock.patch.dict(os.environ, {"PATH": f"{self.bin}{os.pathsep}{self.usr_bin}"}),
+            mock.patch.object(check_host, "FILE_SYSTEM_ROOT", self.root),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
             try:
                 code = check_host.main(list(argv))
             except SystemExit as exit_:
@@ -278,7 +298,8 @@ class LinuxTest(CheckHostTest):
     def test_a_python3_that_does_not_run_counts_as_missing(self):
         machine = self.machine(LINUX).all_tools()
         machine.tool(
-            "python3", ("xcode-select: note: No developer tools were found, requesting install.\n", 1))
+            "python3", ("xcode-select: note: No developer tools were found, requesting install.\n", 1)
+        )
         code, out, err = machine.check()
         self.assertEqual(code, 1, out + err)
         line = self.assert_missing(out, "Python", ("Host Tools", "Python 3"))
@@ -330,8 +351,10 @@ class OtherHostsHaveNoPyserialItemTest(CheckHostTest):
                 code, out, err = machine.check()
                 self.assertEqual(code, expected_code, out + err)
                 self.assertNotIn("pyserial", out)
-                self.assertFalse(any(call.startswith("python3 -c") and "serial" in call
-                                     for call in machine.calls()), machine.calls())
+                self.assertFalse(
+                    any(call.startswith("python3 -c") and "serial" in call for call in machine.calls()),
+                    machine.calls(),
+                )
 
 
 class MacTest(CheckHostTest):
@@ -398,7 +421,8 @@ class MacTest(CheckHostTest):
 
     def test_the_git_stub_of_a_mac_without_command_line_tools_counts_as_missing(self):
         machine = self.mac().tool(
-            "git", ("xcode-select: note: No developer tools were found, requesting install.\n", 1))
+            "git", ("xcode-select: note: No developer tools were found, requesting install.\n", 1)
+        )
         code, out, err = machine.check()
         self.assertEqual(code, 1, out + err)
         line = self.assert_missing(out, "git", ("Host Tools", "git"))
@@ -456,8 +480,9 @@ class WslTest(CheckHostTest):
                 code, out, err = break_it(self.wsl()).check()
                 self.assertEqual(code, 1, out + err)
                 esptool = self.assert_missing(out, "esptool on Windows", ("Host Tools", "esptool"))
-                driver = self.assert_missing(out, "USB serial driver on Windows",
-                                             ("Host Tools", "USB Serial Driver"))
+                driver = self.assert_missing(
+                    out, "USB serial driver on Windows", ("Host Tools", "USB Serial Driver")
+                )
                 self.assertIn("could not check", esptool)
                 self.assertIn("could not check", driver)
 
@@ -468,7 +493,7 @@ class WslTest(CheckHostTest):
         self.assertNotIn("WSL 2", out)
 
     def test_powershell_output_after_its_answer_does_not_hide_the_answer(self):
-        noise = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\"><Obj S=\"progress\" RefId=\"0\"></Obj></Objs>\r\n"
+        noise = '#< CLIXML\r\n<Objs Version="1.1.0.1"><Obj S="progress" RefId="0"></Obj></Objs>\r\n'
         machine = self.wsl(answer=("driver silabser\r\nesptool\r\ndone\r\n" + noise, 0))
         code, out, err = machine.check()
         self.assertEqual(code, 0, out + err)
@@ -531,18 +556,28 @@ class CommandLineTest(CheckHostTest):
 
     def test_the_last_line_counts_what_is_missing(self):
         code, out, err = self.machine(LINUX).all_tools().without("gh").without("git").check()
-        self.assertEqual(out.splitlines()[-1],
-                         "2 missing. Each line names the README section that installs it. "
-                         "Nothing was installed.")
+        self.assertEqual(
+            out.splitlines()[-1],
+            "2 missing. Each line names the README section that installs it. Nothing was installed.",
+        )
         code, out, err = self.machine(LINUX).all_tools().check()
         self.assertEqual(out.splitlines()[-1], "Everything the host needs is here.")
 
     def test_it_only_asks_and_never_installs_or_looks_for_esp_idf(self):
-        asked = {("docker", "version"), ("git", "--version"), ("gh", "--version"), ("python3", "--version"),
-                 ("python3", "-c"), ("powershell.exe", "-NoProfile"), ("xcode-select", "-p")}
-        machines = [self.machine(MACOS).all_tools(esptool=False),
-                    self.machine(WSL2).all_tools().windows_side(),
-                    self.machine(WINDOWS).windows_side()]
+        asked = {
+            ("docker", "version"),
+            ("git", "--version"),
+            ("gh", "--version"),
+            ("python3", "--version"),
+            ("python3", "-c"),
+            ("powershell.exe", "-NoProfile"),
+            ("xcode-select", "-p"),
+        }
+        machines = [
+            self.machine(MACOS).all_tools(esptool=False),
+            self.machine(WSL2).all_tools().windows_side(),
+            self.machine(WINDOWS).windows_side(),
+        ]
         for machine in machines:
             with self.subTest(system=machine.system, release=machine.release):
                 machine.tool("idf.py").tool("pip").tool("pip3").tool("brew").tool("apt").tool("sudo")

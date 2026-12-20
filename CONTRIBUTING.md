@@ -95,7 +95,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 
 | Check | Runs | Fails when |
 |---|---|---|
-| `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
+| `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 and ruff 0.17.6 | a C or C++ file does not match `.clang-format`, or a Python file is not what `ruff format` makes of it (`ruff.toml`) |
 | `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding, a Python line over 110 characters included |
 | `Secrets` | `./scripts/check_secrets.sh <base>` with gitleaks 8.30.1, then the scan's own tests on a generated key | a commit the change adds holds a key, a token or a certificate's private key, or the scan no longer finds a generated one |
 | `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README names a path that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
@@ -104,7 +104,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
-| `Script tests` | `REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 ./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails, or the dev image lacks gitleaks or pdftotext |
+| `Script tests` | `REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 ./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails, or the dev image lacks gitleaks, pdftotext or ruff |
 | `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
 | `Part skills` | `./scripts/check_part_skills.py`: `./scripts/datasheet.py check` on each `.agents/skills/part-*/` whose pinned PDFs are committed under its `source/`; a part skill whose PDF is not committed is listed as not checked, and CI downloads nothing | a fact of a part skill is not on its PDF's page, a pin's checksum does not match, or a citation is wrong (`datasheet.py`'s own list); a template or project with no part skill passes |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
@@ -167,21 +167,23 @@ removes both.
 
 ### Formatting
 
-Formatting is automatic: the devcontainer formats on save, and a Claude Code hook
-(`.claude/hooks/format_edited_file.py`) formats each C and C++ file an agent edits. To format everything:
+Formatting is automatic: the devcontainer formats C and C++ on save, and a Claude Code hook
+(`.claude/hooks/format_edited_file.py`) formats each C, C++ and Python file an agent edits. Python is laid out
+by `ruff format` with the settings of `ruff.toml`. To format everything:
 
 ```bash
 ./scripts/check_format.sh --fix
 ```
 
-The `Format` check uses clang-format 18.1.3. Other major versions format a few constructs differently; when
-the check and your editor disagree, install the same version with `pipx install clang-format==18.1.3`.
+The `Format` check uses clang-format 18.1.3 and ruff 0.17.6. Other versions format a few constructs
+differently; when the check and your editor disagree, install the same versions with
+`pipx install clang-format==18.1.3` and `pipx install ruff==0.17.6`.
 
 ### Commit Hook
 
 `.githooks/pre-commit` scans every staged file for keys and tokens with the `Secrets` check's gitleaks
 (`./scripts/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same tools
-as the `Format` and `Lint` checks, and refuses the commit with the fix command on a finding. A secrets finding
+as the `Format` and `Lint` checks (clang-format and `ruff format` for the layout), and refuses the commit with the fix command on a finding. A secrets finding
 names the file and the line, never the secret. The devcontainer turns it on when it is created. In a clone
 used outside the devcontainer, turn it on once:
 

@@ -55,18 +55,21 @@ class CheckInterfaceIncludesTests(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
             for rel in deleted:
                 (repo / rel).unlink()
-        return subprocess.run([sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo, capture_output=True, text=True
+        )
 
     # --- What fails ---
 
     def test_a_module_including_another_modules_concrete_header_fails(self):
-        result = self.run_check({f"{CORE}/bar/bar.cpp": "\n" + include("foo/foo.hpp"),
-                                 f"{CORE}/bar/bar_if.hpp": ""})
+        result = self.run_check(
+            {f"{CORE}/bar/bar.cpp": "\n" + include("foo/foo.hpp"), f"{CORE}/bar/bar_if.hpp": ""}
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
         # The file, the line and the interface to include.
-        self.assertIn(f'{CORE}/bar/bar.cpp:2: includes "foo/foo.hpp"; include "foo/foo_if.hpp" instead',
-                      result.stdout)
+        self.assertIn(
+            f'{CORE}/bar/bar.cpp:2: includes "foo/foo.hpp"; include "foo/foo_if.hpp" instead', result.stdout
+        )
         self.assertIn("Interface include check FAILED: 1 problem(s).", result.stdout)
 
     def test_the_report_lists_every_interface_of_the_module(self):
@@ -98,8 +101,12 @@ class CheckInterfaceIncludesTests(unittest.TestCase):
         self.assertIn(f'{CORE}/bar/bar.hpp:1: includes "foo/foo.hpp"', result.stdout)
 
     def test_every_violation_is_reported(self):
-        result = self.run_check({f"{CORE}/bar/bar.cpp": include("foo/foo.hpp") + include("foo/foo.hpp"),
-                                 "tests/host/bar_tests.cpp": include("foo/foo.hpp")})
+        result = self.run_check(
+            {
+                f"{CORE}/bar/bar.cpp": include("foo/foo.hpp") + include("foo/foo.hpp"),
+                "tests/host/bar_tests.cpp": include("foo/foo.hpp"),
+            }
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("FAILED: 3 problem(s).", result.stdout)
 
@@ -124,8 +131,9 @@ class CheckInterfaceIncludesTests(unittest.TestCase):
 
     def test_a_test_may_include_the_concrete_header_of_its_own_module(self):
         both = include("foo/foo.hpp") + include("foo/foo_if.hpp")
-        result = self.run_check({"tests/host/foo_tests.cpp": both,
-                                 "tests/esp32/main/foo_tests.cpp": include("foo/foo.hpp")})
+        result = self.run_check(
+            {"tests/host/foo_tests.cpp": both, "tests/esp32/main/foo_tests.cpp": include("foo/foo.hpp")}
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_a_module_may_include_its_own_headers(self):
@@ -134,13 +142,21 @@ class CheckInterfaceIncludesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_a_free_function_api_is_included_as_it_is(self):
-        result = self.run_check({f"{CORE}/foo/foo.cpp": include("logger/logger.hpp"),
-                                 "tests/host/foo_tests.cpp": include("logger/logger.hpp")})
+        result = self.run_check(
+            {
+                f"{CORE}/foo/foo.cpp": include("logger/logger.hpp"),
+                "tests/host/foo_tests.cpp": include("logger/logger.hpp"),
+            }
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_common_is_included_by_anyone(self):
-        result = self.run_check({f"{CORE}/foo/foo.cpp": include("common/queue.hpp"),
-                                 "tests/host/bar_tests.cpp": include("common/queue.hpp")})
+        result = self.run_check(
+            {
+                f"{CORE}/foo/foo.cpp": include("common/queue.hpp"),
+                "tests/host/bar_tests.cpp": include("common/queue.hpp"),
+            }
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_includes_that_name_no_module_are_left_alone(self):

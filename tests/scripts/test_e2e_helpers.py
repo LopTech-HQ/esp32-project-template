@@ -70,8 +70,11 @@ class OrderTests(unittest.TestCase):
         helpers.expect_in_order(dut, markers, timeout=2)
 
     def test_markers_in_order_pass(self):
-        markers = ["cpu_start: Pro cpu start user code", re.compile(r"App: Application \w+\."),
-                   "main_task: Returned from app_main()"]
+        markers = [
+            "cpu_start: Pro cpu start user code",
+            re.compile(r"App: Application \w+\."),
+            "main_task: Returned from app_main()",
+        ]
         self.run_markers(BOOT_LOG, markers)
 
     def test_markers_out_of_order_show_the_expected_and_seen_order(self):
@@ -182,8 +185,9 @@ class ReadCoredumpOnABoardTests(unittest.TestCase):
 
     def board_dut(self, partition):
         coredump = {"offset": 0xF20000, "size": len(partition)}
-        app = types.SimpleNamespace(partition_table={"coredump": coredump},
-                                    target="esp32s3", elf_file="app.elf", sdkconfig={})
+        app = types.SimpleNamespace(
+            partition_table={"coredump": coredump}, target="esp32s3", elf_file="app.elf", sdkconfig={}
+        )
         return types.SimpleNamespace(app=app, serial=FakeSerial(partition), logdir=self.logdir)
 
     def test_reads_the_partition_through_the_dut_and_decodes_the_dump(self):
@@ -200,8 +204,9 @@ class ReadCoredumpOnABoardTests(unittest.TestCase):
 
     def test_an_empty_partition_fails_with_a_plain_message(self):
         dut = self.board_dut(b"\xff" * 64)
-        with self.assertRaisesRegex(AssertionError,
-                                    "No core dump in the coredump partition of the board on /dev/ttyACM0"):
+        with self.assertRaisesRegex(
+            AssertionError, "No core dump in the coredump partition of the board on /dev/ttyACM0"
+        ):
             helpers.read_coredump(dut)
         self.assertEqual(FakeCoreDump.calls, [])
 

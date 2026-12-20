@@ -105,8 +105,9 @@ def pytest_pyfunc_call(pyfuncitem):
                 saved = f" Decoded core dump: {os.path.join(dut.logdir, 'coredump.txt')}."
             except Exception as error:  # the panic is the failure; a missing dump must not hide it
                 saved = f" No core dump read ({error})."
-            pytest.fail(f"Firmware panic in a test not marked expect_crash: {panic}.{saved} "
-                        f"Log: {dut.logfile}")
+            pytest.fail(
+                f"Firmware panic in a test not marked expect_crash: {panic}.{saved} Log: {dut.logfile}"
+            )
     return result
 
 
@@ -120,6 +121,9 @@ def pytest_sessionfinish(session, exitstatus):
     if E2E_TARGET and _passed_tests == 0:
         reporter = session.config.pluginmanager.get_plugin("terminalreporter")
         if reporter:
-            reporter.write_line(f"E2E: zero tests passed on {E2E_TARGET}. A device run must pass at least "
-                                "one test, so this run fails.", red=True)
+            reporter.write_line(
+                f"E2E: zero tests passed on {E2E_TARGET}. A device run must pass at least "
+                "one test, so this run fails.",
+                red=True,
+            )
         session.exitstatus = pytest.ExitCode.TESTS_FAILED

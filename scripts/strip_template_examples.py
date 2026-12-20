@@ -117,7 +117,7 @@ def strip_blocks(text, path):
 
     for number, raw in enumerate(text.splitlines(keepends=True), start=1):
         line = raw.rstrip("\r\n")
-        ending = raw[len(line):]
+        ending = raw[len(line) :]
         where = f"{path}:{number}"
         if skip_blank:
             skip_blank = False
@@ -260,8 +260,12 @@ def apply(repo, plan):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Remove the template's example code (see the manifest).")
     parser.add_argument("--dry-run", action="store_true", help="list what would change; change nothing")
-    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent,
-                        help="the checkout to strip (default: the one this script is in)")
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="the checkout to strip (default: the one this script is in)",
+    )
     args = parser.parse_args(argv)
     repo = args.repo.resolve()
 
@@ -294,8 +298,10 @@ def main(argv=None):
 
     apply(repo, plan)
     print_plan(plan, dry_run=False)
-    print("strip_template_examples: PASSED. The result is staged: review it with git diff --cached, "
-          "then commit.")
+    print(
+        "strip_template_examples: PASSED. The result is staged: review it with git diff --cached, "
+        "then commit."
+    )
     return 0
 
 

@@ -22,8 +22,12 @@ EM_XTENSA = 94
 EM_RISCV = 243
 
 ADDR2LINE = {
-    EM_XTENSA: ["xtensa-esp-elf-addr2line", "xtensa-esp32s3-elf-addr2line", "xtensa-esp32-elf-addr2line",
-                "xtensa-esp32s2-elf-addr2line"],
+    EM_XTENSA: [
+        "xtensa-esp-elf-addr2line",
+        "xtensa-esp32s3-elf-addr2line",
+        "xtensa-esp32-elf-addr2line",
+        "xtensa-esp32s2-elf-addr2line",
+    ],
     EM_RISCV: ["riscv32-esp-elf-addr2line"],
 }
 
@@ -88,8 +92,9 @@ def main(argv):
 
     decoded = 0
     for source, addresses in backtrace_groups(lines):
-        result = subprocess.run([addr2line, "-pfiaC", "-e", elf_path, *addresses],
-                                capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            [addr2line, "-pfiaC", "-e", elf_path, *addresses], capture_output=True, text=True, check=False
+        )
         if result.returncode != 0:
             print(f"{os.path.basename(addr2line)} failed: {result.stderr.strip()}", file=sys.stderr)
             return 2

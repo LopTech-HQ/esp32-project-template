@@ -90,25 +90,32 @@ def extract_pages(data):
     form feed. A missing pdftotext is an OSError that names the dev image, which has it; a PDF that needs a
     password to open is PasswordError."""
     if b"%PDF-" not in data[:1024]:
-        raise PdfError("not a PDF: no %PDF- header in its first 1024 bytes (a failed download is often an "
-                       "HTML page)")
+        raise PdfError(
+            "not a PDF: no %PDF- header in its first 1024 bytes (a failed download is often an HTML page)"
+        )
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "source.pdf"
         path.write_bytes(data)
         try:
-            result = subprocess.run(["pdftotext", "-enc", "UTF-8", str(path), "-"], capture_output=True,
-                                    timeout=PDFTOTEXT_TIMEOUT_S)
+            result = subprocess.run(
+                ["pdftotext", "-enc", "UTF-8", str(path), "-"],
+                capture_output=True,
+                timeout=PDFTOTEXT_TIMEOUT_S,
+            )
         except FileNotFoundError:
-            raise OSError("pdftotext not found: run this in the dev image, which has it "
-                          '(docs/standards/definition-of-done.md, "Where the Commands Run")') from None
+            raise OSError(
+                "pdftotext not found: run this in the dev image, which has it "
+                '(docs/standards/definition-of-done.md, "Where the Commands Run")'
+            ) from None
         except subprocess.TimeoutExpired:
             raise PdfError(f"pdftotext did not finish in {PDFTOTEXT_TIMEOUT_S} s") from None
     if result.returncode != 0:
         # pdftotext reports a broken file line by line as it reads; its last line says why it stopped.
         lines = result.stderr.decode("utf-8", "replace").strip().splitlines()
         if lines and "Incorrect password" in lines[-1]:
-            raise PasswordError("the PDF needs a password to open, and the script takes none: a source "
-                                   "must open without one")
+            raise PasswordError(
+                "the PDF needs a password to open, and the script takes none: a source must open without one"
+            )
         reason = lines[-1] if lines else f"exit code {result.returncode}"
         raise PdfError(f"pdftotext cannot read it: {reason}")
     pages = result.stdout.decode("utf-8", "replace").split("\f")
@@ -184,9 +191,13 @@ def is_text(value):
 
 # Dashes and quote marks fold to the plain forms a person types: hyphen, minus sign, en and em dash to "-",
 # curly single and double quotes to ' and ".
-PLAIN_FORMS = str.maketrans({**dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
-                             **dict.fromkeys("\u2018\u2019\u201a\u201b", "'"),
-                             **dict.fromkeys("\u201c\u201d\u201e\u201f", '"')})
+PLAIN_FORMS = str.maketrans(
+    {
+        **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
+        **dict.fromkeys("\u2018\u2019\u201a\u201b", "'"),
+        **dict.fromkeys("\u201c\u201d\u201e\u201f", '"'),
+    }
+)
 
 
 def normalized(text):
@@ -232,8 +243,8 @@ def whole(text, start, part):
 def touches_unreadable(text, start, length):
     """True when the part of text from start, length long, has an unreadable character right before or after
     it, a space between them or not."""
-    before = text[max(start - 2, 0):start].rstrip(" ")[-1:]
-    after = text[start + length:start + length + 2].lstrip(" ")[:1]
+    before = text[max(start - 2, 0) : start].rstrip(" ")[-1:]
+    after = text[start + length : start + length + 2].lstrip(" ")[:1]
     return UNREADABLE in (before, after)
 
 
@@ -279,8 +290,9 @@ class PartSkillCheck:
         if not is_text(question.get("question")):
             self.problems.append(f"{question_id}: no question")
         if not is_text(question.get("searched")):
-            self.problems.append(f"{question_id}: no searched: say where the datasheet and errata were "
-                                 f"searched")
+            self.problems.append(
+                f"{question_id}: no searched: say where the datasheet and errata were searched"
+            )
 
     def check_citations(self, facts):
         """Check the skill's Markdown, item by item (a paragraph, a list item, a table row, a heading).
@@ -304,26 +316,37 @@ class PartSkillCheck:
                 raise ValueError(f"{path}: not UTF-8 text") from None
             for item in markdown_items(markdown):
                 text = " ".join(line for _, line in item)
-                cited = {(kind, entry_id) for kind, entry_id in CITATION.findall(text)
-                         if ID.fullmatch(entry_id)}
+                cited = {
+                    (kind, entry_id) for kind, entry_id in CITATION.findall(text) if ID.fullmatch(entry_id)
+                }
                 for number, line in item:
                     for kind, entry_id in CITATION.findall(line):
                         if not ID.fullmatch(entry_id):
-                            self.problems.append(f"{rel}:{number}: [{kind}:{entry_id}] is no citation the "
-                                                 f"check can read: write [{kind}:<id>], with no spaces")
+                            self.problems.append(
+                                f"{rel}:{number}: [{kind}:{entry_id}] is no citation the "
+                                f"check can read: write [{kind}:<id>], with no spaces"
+                            )
                         elif entry_id not in (fact_ids if kind == "fact" else question_ids):
-                            self.problems.append(f"{rel}:{number}: [{kind}:{entry_id}] is not in "
-                                                 f"{FACTS_FILE}")
-                        elif kind == "fact" and entry_id in corrections and not any(
-                                ("fact", erratum) in cited for erratum in corrections[entry_id]):
+                            self.problems.append(
+                                f"{rel}:{number}: [{kind}:{entry_id}] is not in {FACTS_FILE}"
+                            )
+                        elif (
+                            kind == "fact"
+                            and entry_id in corrections
+                            and not any(("fact", erratum) in cited for erratum in corrections[entry_id])
+                        ):
                             errata = " or ".join(f"[fact:{e}]" for e in sorted(corrections[entry_id]))
-                            self.problems.append(f"{rel}:{number}: [fact:{entry_id}] is corrected by the "
-                                                 f"errata: cite {errata} with it")
+                            self.problems.append(
+                                f"{rel}:{number}: [fact:{entry_id}] is corrected by the "
+                                f"errata: cite {errata} with it"
+                            )
                 match = NOT_IN_DATASHEET.search(text)
                 if match and not any(kind == "open" for kind, _ in cited):
                     number = line_of(item, match.start())
-                    self.problems.append(f'{rel}:{number}: "not in the datasheet" with no [open:<id>] in the '
-                                         f"same item: add the question to open_questions")
+                    self.problems.append(
+                        f'{rel}:{number}: "not in the datasheet" with no [open:<id>] in the '
+                        f"same item: add the question to open_questions"
+                    )
 
     def check_ids(self, groups):
         """Every entry has an id a citation can name, and no two entries of the groups share one."""
@@ -334,8 +357,9 @@ class PartSkillCheck:
                 if entry_id is None:
                     self.problems.append(f"{key} entry {number}: no id")
                 elif not isinstance(entry_id, str) or not ID.fullmatch(entry_id):
-                    self.problems.append(f'{key} entry {number}: id "{entry_id}" is not letters, digits, '
-                                         f'".", "_" and "-"')
+                    self.problems.append(
+                        f'{key} entry {number}: id "{entry_id}" is not letters, digits, ".", "_" and "-"'
+                    )
                 elif entry_id in seen:
                     self.problems.append(f"{entry_id}: two entries have this id; each needs its own")
                 else:
@@ -355,14 +379,17 @@ class PartSkillCheck:
         if source_id in self.pdf_paths:
             name = str(path)
         if not path.is_file():
-            self.problems.append(f"{source_id}: {name} not found: download {source['revision']} from "
-                                 f"{source['url']}, then pass --pdf {source_id}=<file>")
+            self.problems.append(
+                f"{source_id}: {name} not found: download {source['revision']} from "
+                f"{source['url']}, then pass --pdf {source_id}=<file>"
+            )
             return
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         if digest != source["sha256"].lower():
-            self.problems.append(f"{source_id}: checksum mismatch: the pin says {source['sha256']}, "
-                                 f"{name} is {digest}")
+            self.problems.append(
+                f"{source_id}: checksum mismatch: the pin says {source['sha256']}, {name} is {digest}"
+            )
             return
         try:
             self.pages[source_id] = [normalized(text) for text in extract_pages(data)]
@@ -390,8 +417,9 @@ class PartSkillCheck:
         if pages is None:
             return  # its source failed already
         if page > len(pages):
-            self.problems.append(f"{fact_id}: page {page} is not in {fact['source']}, which has "
-                                 f"{plural(len(pages), 'page')}")
+            self.problems.append(
+                f"{fact_id}: page {page} is not in {fact['source']}, which has {plural(len(pages), 'page')}"
+            )
             return
         if kind == "figure":
             self.check_figure_fact(fact, fact_id)
@@ -410,8 +438,10 @@ class PartSkillCheck:
         elif overrides is False:
             return  # the erratum adds what the datasheet does not say
         elif not is_text(overrides):
-            self.problems.append(f"{fact_id}: an errata fact needs overrides: the id of the datasheet fact "
-                                 f"it corrects, or false when it corrects none")
+            self.problems.append(
+                f"{fact_id}: an errata fact needs overrides: the id of the datasheet fact "
+                f"it corrects, or false when it corrects none"
+            )
         elif overrides not in datasheet_facts:
             self.problems.append(f'{fact_id}: overrides "{overrides}", which is no datasheet fact')
 
@@ -419,8 +449,9 @@ class PartSkillCheck:
         if not is_text(fact.get("reading")):
             self.problems.append(f"{fact_id}: no reading: say what was read from the figure, and where on it")
             return
-        self.by_hand.append(f"{fact_id}: {fact['source']} page {fact['page']}, {fact['where']}: "
-                            f"{fact['reading']}")
+        self.by_hand.append(
+            f"{fact_id}: {fact['source']} page {fact['page']}, {fact['where']}: {fact['reading']}"
+        )
 
     def check_text_fact(self, fact, fact_id, pages):
         quote = fact.get("quote")
@@ -428,8 +459,10 @@ class PartSkillCheck:
             self.problems.append(f"{fact_id}: no quote: copy the source text the fact comes from")
             return
         if UNREADABLE in quote:
-            self.problems.append(f"{fact_id}: the quote has a character pdftotext could not read (U+FFFD): "
-                                 f"{READ_IT_OFF_THE_PAGE}")
+            self.problems.append(
+                f"{fact_id}: the quote has a character pdftotext could not read (U+FFFD): "
+                f"{READ_IT_OFF_THE_PAGE}"
+            )
             return
         page, wanted = fact["page"], normalized(quote)
         found = list(occurrences(pages[page - 1], wanted))
@@ -437,17 +470,24 @@ class PartSkillCheck:
             self.matched += 1
             return
         if found:
-            self.problems.append(f"{fact_id}: the quote on {fact['source']} page {page} starts or ends next "
-                                 f"to a character pdftotext could not read (U+FFFD): {READ_IT_OFF_THE_PAGE}")
+            self.problems.append(
+                f"{fact_id}: the quote on {fact['source']} page {page} starts or ends next "
+                f"to a character pdftotext could not read (U+FFFD): {READ_IT_OFF_THE_PAGE}"
+            )
             return
-        problem = f"{fact_id}: quote not found on {fact['source']} page {page}: \"{quote}\""
-        elsewhere = [str(number) for number, text in enumerate(pages, start=1)
-                     if next(occurrences(text, wanted), None) is not None]
+        problem = f'{fact_id}: quote not found on {fact["source"]} page {page}: "{quote}"'
+        elsewhere = [
+            str(number)
+            for number, text in enumerate(pages, start=1)
+            if next(occurrences(text, wanted), None) is not None
+        ]
         if elsewhere:
             problem += f" (it is on page {', '.join(elsewhere)})"
         elif not pages[page - 1].replace(UNREADABLE, ""):
-            problem += (" (the page has no text pdftotext can read: for a fact read from a figure or a "
-                        "scanned page, make it a figure fact)")
+            problem += (
+                " (the page has no text pdftotext can read: for a fact read from a figure or a "
+                "scanned page, make it a figure fact)"
+            )
         self.problems.append(problem)
 
     def report(self):
@@ -458,23 +498,29 @@ class PartSkillCheck:
         if self.open_questions:
             print("Open questions:")
             for number, question in enumerate(self.open_questions, start=1):
-                print(f"  {label(question, 'open_questions', number)}: {question.get('question')} "
-                      f"(searched: {question.get('searched')})")
+                print(
+                    f"  {label(question, 'open_questions', number)}: {question.get('question')} "
+                    f"(searched: {question.get('searched')})"
+                )
         for problem in self.problems:
             print(problem)
         if self.problems:
             print(f"Part skill check FAILED: {plural(len(self.problems), 'problem')}.")
             return 1
-        print(f"Part skill check PASSED: {plural(self.matched, 'fact')} found on their pages, "
-              f"{len(self.by_hand)} to check by hand, {plural(len(self.open_questions), 'open question')}.")
+        print(
+            f"Part skill check PASSED: {plural(self.matched, 'fact')} found on their pages, "
+            f"{len(self.by_hand)} to check by hand, {plural(len(self.open_questions), 'open question')}."
+        )
         return 0
 
 
 def read_facts(facts_file):
     """The facts file's contents, after a check of its shape. Raises ValueError with what is wrong."""
     if not facts_file.is_file():
-        raise ValueError(f"{facts_file} not found: a part skill pins its sources and lists its facts and "
-                         f"open questions there")
+        raise ValueError(
+            f"{facts_file} not found: a part skill pins its sources and lists its facts and "
+            f"open questions there"
+        )
     try:
         data = json.loads(facts_file.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
@@ -535,8 +581,13 @@ def main(argv=None):
     text.add_argument("pdf", type=Path)
     check = commands.add_parser("check", help="check a part skill's facts against its PDFs")
     check.add_argument("folder", type=Path, help="the part skill's folder, .agents/skills/part-<name>")
-    check.add_argument("--pdf", action="append", default=[], metavar="SOURCE=FILE",
-                       help="the PDF of a source, where the part skill does not commit it")
+    check.add_argument(
+        "--pdf",
+        action="append",
+        default=[],
+        metavar="SOURCE=FILE",
+        help="the PDF of a source, where the part skill does not commit it",
+    )
     args = parser.parse_args(argv)
     return command_text(args) if args.command == "text" else command_check(args)
 

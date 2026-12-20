@@ -262,8 +262,11 @@ def check_skill_names(files):
     texts = {doc: (ROOT / doc).read_text(encoding="utf-8") for doc in SKILL_DOCS if (ROOT / doc).is_file()}
     if README not in texts and USAGE_GUIDE not in texts:
         return []
-    errors = [f"{doc}: not in the repo, but it is one of the docs that name the skills"
-              for doc in SKILL_DOCS if doc not in texts]
+    errors = [
+        f"{doc}: not in the repo, but it is one of the docs that name the skills"
+        for doc in SKILL_DOCS
+        if doc not in texts
+    ]
     names = {doc: named_skills(text, files) for doc, text in texts.items()}
     every_skill = set().union(*names.values())
     for doc in names:
@@ -290,8 +293,10 @@ def rows_by_skill(doc, rows):
     for number, cells in rows:
         skill = cells[0].strip("`")
         if skill in by_skill:
-            errors.append(f"{doc}:{number}: skill table row {skill}: a second row for this skill "
-                          f"(the first is on line {by_skill[skill][0]})")
+            errors.append(
+                f"{doc}:{number}: skill table row {skill}: a second row for this skill "
+                f"(the first is on line {by_skill[skill][0]})"
+            )
         else:
             by_skill[skill] = (number, cells)
     return by_skill, errors
@@ -302,8 +307,10 @@ def compare_skill_tables(tables):
     errors = []
     (number, cells), (other_number, other_cells) = tables[README][0], tables[AGENTS][0]
     if cells != other_cells:
-        errors.append(f'{README}:{number}: skill table header "{" | ".join(cells)}" differs from '
-                      f'{AGENTS}:{other_number}: "{" | ".join(other_cells)}"')
+        errors.append(
+            f'{README}:{number}: skill table header "{" | ".join(cells)}" differs from '
+            f'{AGENTS}:{other_number}: "{" | ".join(other_cells)}"'
+        )
     by_skill = {}
     for doc in (README, AGENTS):
         by_skill[doc], duplicates = rows_by_skill(doc, tables[doc][1])
@@ -319,16 +326,20 @@ def compare_skill_tables(tables):
         if cells != other_cells:
             # Show the purpose alone, or the whole row when the skill cell is what differs.
             start = 1 if cells[0] == other_cells[0] else 0
-            errors.append(f'{README}:{number}: skill table row {skill}: "{" | ".join(cells[start:])}" '
-                          f'differs from {AGENTS}:{other_number}: "{" | ".join(other_cells[start:])}"')
+            errors.append(
+                f'{README}:{number}: skill table row {skill}: "{" | ".join(cells[start:])}" '
+                f'differs from {AGENTS}:{other_number}: "{" | ".join(other_cells[start:])}"'
+            )
     # The order of the rows both tables hold; the first place they part is reported.
     order = [skill for skill in by_skill[README] if skill in by_skill[AGENTS]]
     other_order = [skill for skill in by_skill[AGENTS] if skill in by_skill[README]]
     for position, (skill, other_skill) in enumerate(zip(order, other_order), start=1):
         if skill != other_skill:
             number, other_number = by_skill[README][skill][0], by_skill[AGENTS][other_skill][0]
-            errors.append(f"{README}:{number}: skill table row {position} is {skill}, "
-                          f"but {AGENTS}:{other_number} has {other_skill} there")
+            errors.append(
+                f"{README}:{number}: skill table row {position} is {skill}, "
+                f"but {AGENTS}:{other_number} has {other_skill} there"
+            )
             break
     return errors
 

@@ -40,8 +40,9 @@ SYMLINK_MODE = "120000"
 
 def index_entries():
     """Return {path: (mode, object id)} for every file git tracks."""
-    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=ROOT, check=True, capture_output=True,
-                         text=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "-s", "-z"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
     entries = {}
     for record in filter(None, out.split("\0")):
         meta, path = record.split("\t", 1)
@@ -53,21 +54,28 @@ def index_entries():
 def subfolders(entries, folder):
     """Return the names of the folders directly inside folder, from the tracked paths below them."""
     prefix = folder + "/"
-    return {path[len(prefix):].split("/")[0] for path in entries
-            if path.startswith(prefix) and "/" in path[len(prefix):]}
+    return {
+        path[len(prefix) :].split("/")[0]
+        for path in entries
+        if path.startswith(prefix) and "/" in path[len(prefix) :]
+    }
 
 
 def symlinks(entries, folder):
     """Return the names of the symlinks directly inside folder."""
     prefix = folder + "/"
-    return {path[len(prefix):] for path, (mode, _) in entries.items()
-            if mode == SYMLINK_MODE and path.startswith(prefix) and "/" not in path[len(prefix):]}
+    return {
+        path[len(prefix) :]
+        for path, (mode, _) in entries.items()
+        if mode == SYMLINK_MODE and path.startswith(prefix) and "/" not in path[len(prefix) :]
+    }
 
 
 def link_target(object_id):
     """Return the target a tracked symlink stores: git keeps it as the blob's content."""
-    return subprocess.run(["git", "cat-file", "blob", object_id], cwd=ROOT, check=True, capture_output=True,
-                          text=True).stdout
+    return subprocess.run(
+        ["git", "cat-file", "blob", object_id], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stdout
 
 
 def problems(entries):

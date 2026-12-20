@@ -167,8 +167,11 @@ def check(sdkconfig, kconfgen_command, strict, board_file=None):
     board_index = len(chain) - 1
     if board_file is not None:
         # The board file, or its <file>.<target> sibling right after it.
-        matches = [index for index, path in enumerate(chain)
-                   if path == board_file or path.startswith(board_file + ".")]
+        matches = [
+            index
+            for index, path in enumerate(chain)
+            if path == board_file or path.startswith(board_file + ".")
+        ]
         if not matches:
             raise ValueError(f"the board file {board_file} is not in the overlay chain")
         board_index = matches[-1]
@@ -182,8 +185,11 @@ def check(sdkconfig, kconfgen_command, strict, board_file=None):
         for index, path in enumerate(chain):
             text, unknown = generate(base, chain[: index + 1], workdir, f"prefix{index}")
             prefixes.append(text)
-            unknown_here = {key: value for key, value, source in unknown
-                            if os.path.abspath(source) == os.path.abspath(path)}
+            unknown_here = {
+                key: value
+                for key, value, source in unknown
+                if os.path.abspath(source) == os.path.abspath(path)
+            }
             for key, value in unknown_here.items():
                 unresolved.append((path, key, value, "no such option"))
             with open(path, encoding="utf-8") as handle:
@@ -202,19 +208,26 @@ def check(sdkconfig, kconfgen_command, strict, board_file=None):
     for key, want, have in board_drift:
         print(f"ERROR: sdkconfig drift: {key} is {describe(have)}, {board_source} gives {describe(want)}")
     for key, want, have in drift:
-        print(f"{level}: sdkconfig drift: {key} is {describe(have)}, the overlay chain gives "
-              f"{describe(want)}")
+        print(
+            f"{level}: sdkconfig drift: {key} is {describe(have)}, the overlay chain gives {describe(want)}"
+        )
     for path, key, set_to, reason in unresolved:
-        print(f"{level}: sdkconfig UNRESOLVED: {key}={set_to} in {display(path)} does not take effect "
-              f"({reason})")
+        print(
+            f"{level}: sdkconfig UNRESOLVED: {key}={set_to} in {display(path)} does not take effect "
+            f"({reason})"
+        )
 
     if board_drift:
         where = f" ({display(board_file)})" if board_file is not None else ""
-        print(f"  The chip and the flash size come only from the board file{where}. Remove any other overlay "
-              f"line that sets them, or delete {display(sdkconfig)} if menuconfig changed them. See {DOC}.")
+        print(
+            f"  The chip and the flash size come only from the board file{where}. Remove any other overlay "
+            f"line that sets them, or delete {display(sdkconfig)} if menuconfig changed them. See {DOC}."
+        )
     if drift:
-        print(f"  {display(sdkconfig)} no longer matches its overlay chain. Delete it to go back to the "
-              f"chain, or move the value into an overlay file. See {DOC}.")
+        print(
+            f"  {display(sdkconfig)} no longer matches its overlay chain. Delete it to go back to the "
+            f"chain, or move the value into an overlay file. See {DOC}."
+        )
     if unresolved:
         print(f"  Fix or remove each UNRESOLVED line in its overlay file. See {DOC}.")
 
@@ -228,8 +241,11 @@ def check(sdkconfig, kconfgen_command, strict, board_file=None):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if "--" not in argv:
-        print("Usage: check_sdkconfig.py --sdkconfig <path> [--board-file <file>] [--strict] -- "
-              "<kconfgen command>", file=sys.stderr)
+        print(
+            "Usage: check_sdkconfig.py --sdkconfig <path> [--board-file <file>] [--strict] -- "
+            "<kconfgen command>",
+            file=sys.stderr,
+        )
         return 2
     split = argv.index("--")
     parser = argparse.ArgumentParser(description="Check a generated sdkconfig against its overlay chain.")
@@ -238,7 +254,7 @@ def main(argv=None):
     parser.add_argument("--strict", action="store_true", help="drift and UNRESOLVED keys fail the check")
     args = parser.parse_args(argv[:split])
     try:
-        return check(args.sdkconfig, argv[split + 1:], args.strict, args.board_file)
+        return check(args.sdkconfig, argv[split + 1 :], args.strict, args.board_file)
     except (ValueError, RuntimeError, OSError) as error:
         print(f"ERROR: sdkconfig check: {error}", file=sys.stderr)
         return 2

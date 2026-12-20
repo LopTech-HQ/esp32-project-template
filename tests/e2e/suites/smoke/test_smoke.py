@@ -44,8 +44,15 @@ def test_crash_at_boot_leaves_a_core_dump(dut):
     # serial port, so this part is QEMU only).
     image = getattr(dut.app, "image_path", None)
     if image:
-        command = [sys.executable, str(BOARD_TOOLS), "coredump", "--file", str(image),
-                   "--build-dir", dut.app.binary_path]
+        command = [
+            sys.executable,
+            str(BOARD_TOOLS),
+            "coredump",
+            "--file",
+            str(image),
+            "--build-dir",
+            dut.app.binary_path,
+        ]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         assert result.returncode == 0, f"board.py coredump --file failed:\n{result.stdout}\n{result.stderr}"
         assert "testHookCrashAtBoot" in result.stdout, f"board.py did not name the function:\n{result.stdout}"
