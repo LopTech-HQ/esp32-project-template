@@ -7,7 +7,7 @@ clang-format and the repo's .clang-format, a Python file with ruff format and th
 never blocking: it always exits 0, so a missing tool or a parse error only means the Format check
 (scripts/checks/check_format.sh, CI) catches the file later.
 
-clang-format: CLANG_FORMAT if set, else clang-format on PATH. CI pins 18.1.3.
+clang-format: CLANG_FORMAT if set, else clang-format on PATH. CI pins clang-format 18.1.3.
 ruff: RUFF if set, else ruff on PATH. CI pins ruff 0.17.6.
 """
 
