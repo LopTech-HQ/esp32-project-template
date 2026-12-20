@@ -36,8 +36,9 @@ Docker runs the container as this account, so what it writes into the checkout s
 the docker command is Podman (podman-docker), it runs as container root, which rootless Podman maps to this
 account. CODE_NAV_DEBUG=1 shows clangd's log.
 
-Exit code: 0 answered, 1 no answer (or check found errors), 2 usage error, 3 not set up here (use grep),
-4 no answer yet because the index is still being built.
+Exit code: 0 answered, 1 no answer (no result, check found errors, or clangd failed or did not answer in
+time), 2 usage error, 3 not set up here (use grep), 4 no answer yet because the index is still being built.
+The board tools use 2 for both a usage and a setup error; here 3 tells an agent to fall back to grep.
 """
 
 import argparse

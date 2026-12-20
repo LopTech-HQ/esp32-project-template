@@ -98,7 +98,8 @@ Answers name each place as `<file>:<line>`, the position the other commands take
 - Grep stays the tool for host tests, code switched off by the sdkconfig or an `#ifdef`, the on-target test
   app, and text in docs: the compile list does not cover them.
 - In a fresh clone or a new worktree the first lookup makes the compile list (configure only, about a
-  minute). It is made again when a `CMakeLists.txt`, Kconfig or sdkconfig file is newer.
+  minute). It is made again when a committed build input is newer: a `CMakeLists.txt`, a `.cmake` file,
+  Kconfig, an sdkconfig or board file, `idf_component.yml` or `dependencies.lock`.
 - If it says it is not set up on this machine (exit 3), use grep. Do not run `./scripts/code_nav.py setup`
   unless asked: it pulls the dev image (several GB) and indexes the build. After setup a lookup takes a
   few seconds.
