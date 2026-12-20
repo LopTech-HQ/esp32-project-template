@@ -11,6 +11,8 @@ It fails, naming the file and the problem, when a skill folder:
 - has no SKILL.md, or a SKILL.md that is not UTF-8 text or starts with a byte order mark;
 - has no frontmatter block, or one with no closing --- line;
 - has frontmatter that PyYAML cannot parse, or that is not a mapping of keys to values;
+- gives a key twice in one mapping, at any level, which PyYAML's safe_load accepts and resolves by keeping the
+  last value; the check names the key and both lines;
 - has no name or no description, or either is not a non-empty string;
 - has a name that is not its folder's name.
 
@@ -60,14 +62,62 @@ def frontmatter_text(text):
     return None, f"frontmatter has no closing {FENCE} line"
 
 
+def file_line(mark):
+    """Return the line of SKILL.md a PyYAML mark is on. A mark counts from 0 within the frontmatter, which
+    starts below the opening --- line."""
+    return mark.line + 2
+
+
+class RepeatedKeyError(yaml.YAMLError):
+    """A key given twice in one mapping: what it is, and the lines of SKILL.md of its two appearances."""
+
+    def __init__(self, key, first_line, second_line):
+        super().__init__(f"repeated key {key}")
+        self.key = key
+        self.first_line = first_line
+        self.second_line = second_line
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """PyYAML's safe loader, except that it refuses a key given twice while it builds a mapping.
+
+    PyYAML has no switch for this: safe_load keeps the last value of a repeated key without a word.
+    """
+
+    def construct_mapping(self, node, deep=False):
+        seen = {}
+        for key_node, _ in node.value:
+            try:
+                key = self.construct_object(key_node, deep=True)
+                hash(key)
+            except (yaml.YAMLError, TypeError):
+                # A key PyYAML cannot build or hash, such as a list or a "<<" merge key: the parent's
+                # construction below builds the mapping as it always did, or refuses it in its own words.
+                continue
+            line = file_line(key_node.start_mark)
+            if key in seen:
+                shown = key_node.value if isinstance(key_node, yaml.ScalarNode) else key
+                raise RepeatedKeyError(shown, seen[key], line)
+            seen[key] = line
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_frontmatter(yaml_text):
+    """Return the mapping (or other value) the frontmatter's YAML holds; raise YAMLError if it is wrong."""
+    loader = UniqueKeyLoader(yaml_text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 def yaml_error_text(error):
     """Return PyYAML's problem and the line of SKILL.md it is on, or all of PyYAML's text without a line."""
     problem = getattr(error, "problem", None)
     mark = getattr(error, "problem_mark", None)
     if problem is None or mark is None:
         return " ".join(str(error).split())
-    # The mark counts lines from 0 within the frontmatter, which starts below the opening line.
-    return f"{problem} (line {mark.line + 2})"
+    return f"{problem} (line {file_line(mark)})"
 
 
 def skill_problems(text, folder):
@@ -76,7 +126,10 @@ def skill_problems(text, folder):
     if problem:
         return [problem]
     try:
-        fields = yaml.safe_load(yaml_text)
+        fields = load_frontmatter(yaml_text)
+    except RepeatedKeyError as error:
+        return [f"frontmatter gives the key {error.key} twice, on lines {error.first_line} and "
+                f"{error.second_line}"]
     except yaml.YAMLError as error:
         return [f"frontmatter is not valid YAML: {yaml_error_text(error)}"]
     if not isinstance(fields, dict):

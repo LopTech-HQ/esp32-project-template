@@ -103,7 +103,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
 | `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
-| `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, no `name` or `description`, or a `name` that is not its folder's |
+| `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
 | `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
 | `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |
