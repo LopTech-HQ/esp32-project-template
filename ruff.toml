@@ -1,5 +1,9 @@
-# Python lint rules for the scripts and tests. Kept in the repo so a personal ruff config cannot change the
-# result. CI and the pre-commit hook use ruff 0.17.6 (.github/workflows/pr_checks.yml, .githooks/pre-commit).
+# Python format and lint rules for the scripts and tests. Kept in the repo so a personal ruff config cannot
+# change the result. CI and the pre-commit hook use ruff 0.17.6 (.github/workflows/pr_checks.yml,
+# .githooks/pre-commit).
+#
+# `ruff format` lays Python out with its default settings and the line length below, and the Format check
+# (./scripts/check_format.sh) refuses a file it would change. The Lint check's rules follow in [lint].
 line-length = 110
 
 [lint]

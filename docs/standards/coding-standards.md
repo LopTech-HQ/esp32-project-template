@@ -99,13 +99,14 @@ The guard name reflects the full path from the repo root, with `/` replaced by `
 
 ## Formatting
 
-`.clang-format` decides layout and include order; nobody formats by hand. A Claude Code hook formats each C
-and C++ file an agent edits, and the pre-commit hook and the `Format` PR check refuse unformatted files. To
-format everything: `./scripts/check_format.sh --fix`.
+`.clang-format` decides the layout and include order of C and C++, and `ruff.toml` the layout of Python
+(`ruff format` with its default settings and a line length of 110); nobody formats by hand. A Claude Code
+hook formats each C, C++ and Python file an agent edits, and the pre-commit hook and the `Format` PR check
+refuse unformatted files. To format everything: `./scripts/check_format.sh --fix`.
 
-C and C++ are formatted automatically. Python is not: its lines are at most 110 characters, the
-`line-length` in `ruff.toml`, and the `Lint` check (`./scripts/lint.sh`, rule `E501`) fails a longer one.
-Wrap such a line by hand; ruff does not reformat it.
+The formatter does not wrap a string or a comment that is too long. A Python line over 110 characters that it
+leaves is still refused: the `Lint` check (`./scripts/lint.sh`, rule `E501`) fails it. Shorten such a line by
+hand.
 
 ### No Emojis
 

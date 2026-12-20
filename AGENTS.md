@@ -73,8 +73,9 @@ as `FW-42` in Linear or Plane. There is no separate change-request number.
 4. Every member variable: `m_` prefix
 5. All interface methods: pure virtual (`= 0`), virtual destructor `= default`
 6. Use `logger::info(TAG, msg)` — never `ESP_LOGI` in business logic
-7. Every C and C++ file you change is formatted with clang-format and the repo's `.clang-format`:
-   `./scripts/check_format.sh --fix` formats them, and the Format check in CI fails on one that is not
+7. Every C, C++ and Python file you change is formatted, C and C++ with clang-format and the repo's
+   `.clang-format`, Python with `ruff format` and the repo's `ruff.toml`: `./scripts/check_format.sh --fix`
+   formats them, and the Format check in CI fails on one that is not
 8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
 ## Code Navigation
