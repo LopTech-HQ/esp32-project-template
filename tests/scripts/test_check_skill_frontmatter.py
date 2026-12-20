@@ -1,0 +1,187 @@
+"""Tests for scripts/check_skill_frontmatter.py (every shared skill's SKILL.md frontmatter parses).
+
+Each test builds a small tree with a copy of the check and the given files, runs the check there the way CI
+does, and reads its exit code and report.
+
+The check parses with PyYAML, which ESP-IDF's Python environment has. The tests that need it are skipped, with
+the reason, under a Python without PyYAML outside ESP-IDF's environment, such as a bare host. In ESP-IDF's
+environment (IDF_PATH set: the dev container, the dev image, CI) they always run, so a missing PyYAML there
+fails them instead of hiding them.
+
+Run from the repository root:
+    python3 -m unittest discover -s tests/scripts -v
+"""
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "scripts" / "check_skill_frontmatter.py"
+
+NEEDS_YAML = unittest.skipIf(importlib.util.find_spec("yaml") is None and "IDF_PATH" not in os.environ,
+                             "needs PyYAML: run in ESP-IDF's Python environment (dev container or dev image)")
+
+
+def skill_md(folder, text):
+    """The SKILL.md of the skill folder named folder, holding text."""
+    return {f".agents/skills/{folder}/SKILL.md": text}
+
+
+def skill(name, description=None):
+    """A skill folder named name, with a right frontmatter."""
+    description = description or f"Does {name}."
+    return skill_md(name, f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n")
+
+
+class CheckSkillFrontmatterTests(unittest.TestCase):
+    def run_check(self, files, env=None):
+        """Write files ({path: text or bytes}) in a new tree and run the check on it."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for rel, content in files.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(content, bytes):
+                path.write_bytes(content)
+            else:
+                path.write_text(content, encoding="utf-8")
+        (root / "scripts").mkdir(exist_ok=True)
+        shutil.copy(SCRIPT, root / "scripts" / SCRIPT.name)
+        return subprocess.run([sys.executable, str(root / "scripts" / SCRIPT.name)], cwd=root,
+                              capture_output=True, text=True, env=env)
+
+    @NEEDS_YAML
+    def test_an_unquoted_colon_in_the_description_fails(self):
+        # The #60 case: a loader that reads YAML strictly may skip such a skill.
+        result = self.run_check(skill("build", description="Build it: the firmware and the tests."))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML", result.stdout)
+        # The line of SKILL.md where PyYAML found the problem: the description's.
+        self.assertIn("mapping values are not allowed here (line 3)", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_skill_without_frontmatter_fails(self):
+        result = self.run_check({**skill("build"), **skill_md("deploy", "# Deploy\n\nname: deploy\n")})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/deploy/SKILL.md: no frontmatter; start the file with a --- line, then "
+                      "name and description, then a --- line", result.stdout)
+        self.assertNotIn(".agents/skills/build/", result.stdout)
+
+    @NEEDS_YAML
+    def test_frontmatter_without_its_closing_line_fails(self):
+        result = self.run_check(skill_md("build", "---\nname: build\ndescription: Does build.\n\n# Build\n"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter has no closing --- line", result.stdout)
+
+    @NEEDS_YAML
+    def test_frontmatter_that_is_not_a_mapping_fails(self):
+        # A list, and an empty block, which reads as null.
+        result = self.run_check({**skill_md("build", "---\n- name: build\n---\n"),
+                                 **skill_md("deploy", "---\n---\n")})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for folder in ("build", "deploy"):
+            self.assertIn(f".agents/skills/{folder}/SKILL.md: frontmatter is not a mapping of keys to values",
+                          result.stdout)
+
+    @NEEDS_YAML
+    def test_yaml_that_pyyaml_cannot_read_fails_with_pyyamls_text(self):
+        # A control character: PyYAML's reader refuses it before parsing, with no line in its error.
+        result = self.run_check(skill_md("build", "---\nname: build\x07\ndescription: Does build.\n---\n"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: frontmatter is not valid YAML: unacceptable character "
+                      "#x0007", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_missing_name_or_description_fails_with_its_own_message(self):
+        result = self.run_check({**skill_md("build", "---\ndescription: Does build.\n---\n"),
+                                 **skill_md("deploy", "---\nname: deploy\n---\n")})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: no name in the frontmatter", result.stdout)
+        self.assertIn(".agents/skills/deploy/SKILL.md: no description in the frontmatter", result.stdout)
+        self.assertIn("Skill frontmatter check FAILED: 2 problem(s).", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_name_or_description_that_is_not_text_fails(self):
+        # An empty value reads as null, a bare number as a number, a list as a list.
+        result = self.run_check({**skill_md("build", "---\nname: 42\ndescription:\n---\n"),
+                                 **skill_md("deploy", '---\nname: deploy\ndescription: "  "\n---\n'),
+                                 **skill_md("flash", "---\nname: flash\ndescription: [one, two]\n---\n")})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for folder, key in (("build", "name"), ("build", "description"), ("deploy", "description"),
+                            ("flash", "description")):
+            self.assertIn(f".agents/skills/{folder}/SKILL.md: {key} is not text: give it a non-empty string",
+                          result.stdout)
+        self.assertIn("Skill frontmatter check FAILED: 4 problem(s).", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_name_that_is_not_the_folders_name_fails(self):
+        result = self.run_check(skill_md("build", "---\nname: built\ndescription: Does build.\n---\n"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: name built is not the folder's name, build",
+                      result.stdout)
+
+    @NEEDS_YAML
+    def test_a_skill_folder_without_skill_md_fails(self):
+        result = self.run_check({**skill("build"), ".agents/skills/deploy/notes.md": "# Deploy\n"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/deploy: no SKILL.md", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_skill_md_that_is_not_utf8_fails(self):
+        text = "---\nname: build\ndescription: Caf\xe9.\n---\n"
+        result = self.run_check(skill_md("build", text.encode("latin-1")))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: not UTF-8 text", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_byte_order_mark_before_the_frontmatter_fails_with_its_own_message(self):
+        # Not "no frontmatter": the block is there, behind the mark a loader may not skip.
+        result = self.run_check(skill_md("build", "\ufeff---\nname: build\ndescription: Does build.\n---\n"))
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(".agents/skills/build/SKILL.md: starts with a byte order mark; save it as UTF-8 "
+                      "without one", result.stdout)
+        self.assertNotIn("no frontmatter", result.stdout)
+
+    @NEEDS_YAML
+    def test_a_plain_file_in_the_skills_folder_is_not_a_skill(self):
+        result = self.run_check({**skill("build"), ".agents/skills/README.md": "# Skills\n"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Skill frontmatter check PASSED: 1 skills.", result.stdout)
+
+    @NEEDS_YAML
+    def test_skills_with_a_right_frontmatter_pass(self):
+        # A quoted description may hold ": ", as the repo's own skills do.
+        result = self.run_check({**skill("build"),
+                                 **skill("deploy", description='"Deploy: the release ZIP."')})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Skill frontmatter check PASSED: 2 skills.", result.stdout)
+
+    @NEEDS_YAML
+    def test_the_repos_own_skills_pass(self):
+        result = subprocess.run([sys.executable, str(SCRIPT)], cwd=REPO_ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Skill frontmatter check PASSED:", result.stdout)
+
+    def test_without_pyyaml_it_fails_with_the_esp_idf_environment_message(self):
+        # A yaml package first on the path that cannot be imported, as in a Python without PyYAML.
+        stub = tempfile.TemporaryDirectory()
+        self.addCleanup(stub.cleanup)
+        (Path(stub.name) / "yaml").mkdir()
+        (Path(stub.name) / "yaml" / "__init__.py").write_text(
+            "raise ModuleNotFoundError(\"No module named 'yaml'\", name='yaml')\n", encoding="utf-8")
+        result = self.run_check(skill("build"), env={**os.environ, "PYTHONPATH": stub.name})
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("Error: PyYAML is missing. Run this check in ESP-IDF's Python environment",
+                      result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
