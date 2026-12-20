@@ -77,6 +77,29 @@ as `FW-42` in Linear or Plane. There is no separate change-request number.
    `./scripts/check_format.sh --fix` formats them, and the Format check in CI fails on one that is not
 8. `components/app_core/CMakeLists.txt` must list every new production `.cpp` file
 
+## Code Navigation
+
+For symbol questions about the firmware (where is it defined, who calls or uses it, what type it has), use
+`scripts/code_nav.py` instead of chains of grep. It runs clangd in the dev image with the firmware build's
+compile list, so it tells a declaration from a call, and overloads, macros and `#ifdef` branches apart. Run
+it from the host, anywhere in the checkout or a worktree:
+
+```bash
+./scripts/code_nav.py symbol logger::info                                   # where it is defined
+./scripts/code_nav.py def     components/app_core/app/app.cpp:23 info       # what line 23 calls
+./scripts/code_nav.py callers components/app_core/logger/logger.cpp:78 info # who calls it
+./scripts/code_nav.py refs    components/app_core/logger/logger.cpp:78 info # every use
+./scripts/code_nav.py type    components/app_core/app/app.cpp:27 bootCount  # its type
+```
+
+- Grep stays the tool for host tests, code switched off by the sdkconfig or an `#ifdef`, the on-target test
+  app, and text in docs: the compile list does not cover them.
+- In a fresh clone or a new worktree the first lookup makes the compile list (configure only, about a
+  minute). It is made again when a `CMakeLists.txt`, Kconfig or sdkconfig file is newer.
+- If it says it is not set up on this machine (exit 3), use grep. Do not run `./scripts/code_nav.py setup`
+  unless asked: it pulls the dev image (several GB) and indexes the build. After setup a lookup takes a
+  few seconds.
+
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 ## Template Examples
 
