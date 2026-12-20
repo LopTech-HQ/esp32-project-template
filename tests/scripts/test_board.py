@@ -241,8 +241,8 @@ class RunModeTest(unittest.TestCase):
 
 
 class ImageTest(unittest.TestCase):
-    """The lookup itself is dev_image.find_or_pull (tests/scripts/test_dev_image.py). Here: what the board tools
-    make of its answer."""
+    """The lookup itself is dev_image.find_or_pull (tests/scripts/test_dev_image.py). Here: what the board
+    tools make of its answer."""
 
     def find(self, **patches):
         with mock.patch.object(dev_image, "inputs_are_dirty", return_value=patches.pop("dirty", False)), \

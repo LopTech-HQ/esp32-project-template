@@ -4,7 +4,8 @@
 The ZIP holds ESP-IDF's own outputs, untouched, plus two files of ours that Espressif's tools ignore:
 
   flash_args, flasher_args.json   ESP-IDF's flashing files, as the build wrote them
-  the files those two list        at their paths in the build folder: bootloader, partition table, otadata, app
+  the files those two list        at their paths in the build folder: bootloader, partition table,
+                                  otadata, app
   merged-binary.bin               the whole flash as one image, from `idf.py merge-bin`, written at 0x0
   release.json                    what was built: project, version, ESP-IDF and esptool versions, chip, board,
                                   build type, and whether to erase the flash first
@@ -72,15 +73,15 @@ RELEASE_FIELDS = ("project", "version", "idf_version", "esptool_version", "chip"
 # --encrypt (and --encrypt-files) writes images the chip cannot boot until SPI_BOOT_CRYPT_CNT is burned; the
 # chip encrypts its flash itself at the first boot.
 FORBIDDEN_OPTIONS = ("--force", "--encrypt")
-# Left out of idf.py's environment: the build folder already has its sdkconfig chain and target, and a leftover
-# value would make idf.py configure it again.
+# Left out of idf.py's environment: the build folder already has its sdkconfig chain and target, and a
+# leftover value would make idf.py configure it again.
 BUILD_ENVIRONMENT_DROP = ("SDKCONFIG_DEFAULTS", "IDF_TARGET")
 FLASH_DOWNLOAD_TOOL = ("https://docs.espressif.com/projects/esp-test-tools/en/latest/{chip}/production_stage/"
                        "tools/flash_download_tool.html")
 FLASHER = "https://github.com/LopTech-HQ/esp32-gui-flasher"
 # How long a release unit is left alone after its first reset. Not measured on a board: the first boot
-# encrypts the bootloader, the app and the encrypted partitions in place, which takes seconds to tens of seconds.
-# The spare-board run times it (docs/security_hardening.md, "Open points").
+# encrypts the bootloader, the app and the encrypted partitions in place, which takes seconds to tens of
+# seconds. The spare-board run times it (docs/security_hardening.md, "Open points").
 FIRST_BOOT_WAIT = "2 minutes"
 
 
@@ -113,7 +114,9 @@ def build_type(sdkconfig):
 
     Either one burns eFuses for good, so the ZIP gets the release README, its lock warning, and erase_first.
     """
-    secured = any(sdkconfig.get(name) == "y" for name in ("CONFIG_SECURE_BOOT", "CONFIG_SECURE_FLASH_ENC_ENABLED"))
+    secured = any(
+        sdkconfig.get(name) == "y" for name in ("CONFIG_SECURE_BOOT", "CONFIG_SECURE_FLASH_ENC_ENABLED")
+    )
     return "release" if secured else "dev"
 
 
@@ -225,7 +228,9 @@ def esptool_version():
     try:
         import esptool
     except ImportError:
-        raise SetupError("esptool not found: run this in the ESP-IDF environment (the dev container).") from None
+        raise SetupError(
+            "esptool not found: run this in the ESP-IDF environment (the dev container)."
+        ) from None
     return esptool.__version__
 
 
@@ -383,13 +388,18 @@ def readme_text(info, flasher, files, kept):
         lines += [
             "## A release image locks the chip at its first boot",
             "",
-            "- The first boot turns on Secure Boot and flash encryption, with a key the chip makes itself and",
-            "  nobody can read, and switches download mode to secure download mode. None of it can be undone.",
-            "- Flash it only to a blank unit, and erase the flash first: each way below says how. The first boot",
+            "- The first boot turns on Secure Boot and flash encryption, "
+            "with a key the chip makes itself and",
+            "  nobody can read, and switches download mode to secure download mode. "
+            "None of it can be undone.",
+            "- Flash it only to a blank unit, and erase the flash first: "
+            "each way below says how. The first boot",
             "  needs an empty `nvs_keys` partition.",
-            "- The first boot encrypts the flash in place. A reset or power cut in the middle of it can leave the",
+            "- The first boot encrypts the flash in place. "
+            "A reset or power cut in the middle of it can leave the",
             "  unit dead for good: follow [The first boot](#the-first-boot) exactly.",
-            "- After that the unit takes updates only by signed OTA. Never write a locked unit over serial again:",
+            "- After that the unit takes updates only by signed OTA. "
+            "Never write a locked unit over serial again:",
             "  esptool refuses, and `--force` would let a plain image through and brick the unit.",
             "- Never flash it to a development board you want to keep using.",
             "",
@@ -419,7 +429,8 @@ def readme_text(info, flasher, files, kept):
         "- Linux: `ls /dev/ttyACM* /dev/ttyUSB*`. The chip's own USB port shows up as `/dev/ttyACM0`, a",
         "  USB-to-serial chip as `/dev/ttyUSB0`.",
         "- macOS: `ls /dev/cu.usbmodem* /dev/cu.usbserial*`.",
-        "- Windows: Device Manager, \"Ports (COM & LPT)\": the port that appears when the board is plugged in,",
+        "- Windows: Device Manager, \"Ports (COM & LPT)\": "
+        "the port that appears when the board is plugged in,",
         "  such as `COM5`.",
         "",
         "If no port appears, hold the BOOT button while plugging the board in.",
@@ -481,7 +492,8 @@ def readme_text(info, flasher, files, kept):
             "6. Press ERASE and wait until it is done.",
             "7. Press START and wait until it is done. Then leave the board powered and untouched for "
             f"{FIRST_BOOT_WAIT}:",
-            "   the tool may have reset it already, and then its first boot is running. After that, go on with",
+            "   the tool may have reset it already, and then its first boot is running. "
+            "After that, go on with",
             "   [The first boot](#the-first-boot).",
         ]
     else:
@@ -500,14 +512,19 @@ def readme_text(info, flasher, files, kept):
             "",
             "esptool leaves the unit waiting in download mode after the write. Then:",
             "",
-            "1. Unplug the board and plug it in again, or press its RESET button, once. The first boot starts.",
-            f"2. Leave it powered for at least {FIRST_BOOT_WAIT}. No reset, no unplugging, and nothing that opens",
-            "   its port: esptool resets the chip when it connects, and a serial monitor or the flasher can too. A",
-            "   release unit prints nothing, so there is no sign that the first boot is done; only the time tells.",
+            "1. Unplug the board and plug it in again, or press its RESET button, once. "
+            "The first boot starts.",
+            f"2. Leave it powered for at least {FIRST_BOOT_WAIT}. "
+            "No reset, no unplugging, and nothing that opens",
+            "   its port: esptool resets the chip when it connects, "
+            "and a serial monitor or the flasher can too. A",
+            "   release unit prints nothing, so there is no sign that the first boot is done; "
+            "only the time tells.",
             "",
             "## Check a unit",
             "",
-            "Only after the first boot: this command resets the unit when it connects. The unit must show Secure",
+            "Only after the first boot: this command resets the unit when it connects. "
+            "The unit must show Secure",
             "Boot and flash encryption on, and secure download mode:",
             "",
             "```",
@@ -582,8 +599,8 @@ def check_zip(zip_path):
         if kind not in BUILD_TYPES:
             problems.append(f"{RELEASE_JSON}: build_type is {kind!r}, not one of {', '.join(BUILD_TYPES)}")
         elif info.get("erase_first") is not (kind == "release"):
-            problems.append(f"{RELEASE_JSON}: erase_first must be {str(kind == 'release').lower()} for a {kind} "
-                            "build")
+            problems.append(f"{RELEASE_JSON}: erase_first must be {str(kind == 'release').lower()} for a "
+                            f"{kind} build")
         merged_name = info.get("merged_image", MERGED_IMAGE)
 
         listed = dict(files)
@@ -591,8 +608,9 @@ def check_zip(zip_path):
         if listed != in_json:
             problems.append(f"{FLASH_ARGS} and {FLASHER_ARGS} list different images")
         if BOOTLOADER not in files:
-            problems.append(f"{FLASH_ARGS} does not list {BOOTLOADER[1]} at {BOOTLOADER[0]:#x}. A Secure Boot "
-                            "build needs CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y (sdkconfig.release).")
+            problems.append(f"{FLASH_ARGS} does not list {BOOTLOADER[1]} at {BOOTLOADER[0]:#x}. A Secure "
+                            "Boot build needs CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y "
+                            "(sdkconfig.release).")
 
         expected = {FLASH_ARGS, FLASHER_ARGS, RELEASE_JSON, README, merged_name} | set(listed.values())
         problems += [f"missing: {name}" for name in sorted(expected - names)]

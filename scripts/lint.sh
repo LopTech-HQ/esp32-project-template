@@ -43,6 +43,7 @@ fi
 echo "=== $(ruff --version): ${#PY_FILES[@]} files"
 if ! ruff check --no-cache "${PY_FILES[@]}"; then
     echo "Some findings fix themselves with: ruff check --fix <file>" >&2
+    echo "A Python line over 110 characters does not: wrap it by hand." >&2
     FAILED=1
 fi
 

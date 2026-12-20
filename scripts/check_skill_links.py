@@ -19,7 +19,8 @@ To add the link for a new skill: ln -s ../../.agents/skills/<name> .claude/skill
 It reads git's index, not the working tree: what it checks is what gets committed, whatever the checkout does
 with symlinks, and a file git does not track is not looked at.
 
-Usage: ./scripts/check_skill_links.py. Exit code: 0 when every link is right, 1 otherwise. Standard library only.
+Usage: ./scripts/check_skill_links.py.
+Exit code: 0 when every link is right, 1 otherwise. Standard library only.
 """
 
 import posixpath
