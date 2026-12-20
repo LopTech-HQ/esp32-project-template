@@ -6,8 +6,9 @@ runs the script there the way CI does, and reads its exit code, its report and t
 The Python tests need ruff and skip without it. The Script tests PR check sets REQUIRE_RUFF=1, which turns a
 missing ruff into a failure there, so there they always run: the dev image has ruff.
 
-The ruff pin tests keep every ruff version the repo names equal to the dev image's: CI's installs, the install
-hints and the prose, so a bump that misses one place fails and names it.
+The pin tests keep every ruff and clang-format version the repo names equal to the one place that sets it, the
+dev image's ARG for ruff and the Format job's install for clang-format: CI's installs, the install hints and
+the prose, so a bump that misses one place fails and names it.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -20,6 +21,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_format.sh"
@@ -41,24 +43,39 @@ C_UNFORMATTED = "int   main( ) {return 0;}\n"
 
 DOCKERFILE = ".devcontainer/Dockerfile"
 PR_CHECKS = ".github/workflows/pr_checks.yml"
-# The one source of the ruff version: the dev image's ARG. Its install line, ruff==${RUFF_VERSION}, names no
-# version.
-RUFF_PIN = re.compile(r"^ARG RUFF_VERSION=(\S+)$", re.MULTILINE)
-# A named ruff version, in any case: an install pin (ruff==<version>) or prose (ruff <version>).
-RUFF_MENTION = re.compile(r"\bruff(?:==| )(\d+\.\d+\.\d+)", re.IGNORECASE)
+# The one place that sets each tool's version: the file, and the line there that sets it. ruff's is the dev
+# image's ARG; its install line, ruff==${RUFF_VERSION}, names no version. clang-format's is the Format job's
+# install, because the dev image takes Ubuntu's clang-format package and has no ARG for it.
+VERSION_PINS = {
+    "ruff": (DOCKERFILE, re.compile(r"^ARG RUFF_VERSION=(\S+)$", re.MULTILINE)),
+    "clang-format": (PR_CHECKS, re.compile(r"pipx install clang-format==(\d+\.\d+\.\d+)(?![.\d])")),
+}
 
 
-def dev_image_ruff_pin(root=REPO_ROOT):
-    """The line number and the version of the one ARG RUFF_VERSION line in root's dev image Dockerfile."""
-    text = (root / DOCKERFILE).read_text(encoding="utf-8")
-    pins = [(text.count("\n", 0, match.start()) + 1, match.group(1)) for match in RUFF_PIN.finditer(text)]
+class VersionPin(NamedTuple):
+    path: str
+    line: int
+    text: str
+    version: str
+
+
+def version_pin(tool, root=REPO_ROOT):
+    """The VersionPin that sets tool's version under root: the one match of its VERSION_PINS pattern."""
+    path, pattern = VERSION_PINS[tool]
+    text = (root / path).read_text(encoding="utf-8")
+    pins = [
+        VersionPin(path, text.count("\n", 0, match.start()) + 1, match.group(0).strip(), match.group(1))
+        for match in pattern.finditer(text)
+    ]
     if len(pins) != 1:
-        raise AssertionError(f"{DOCKERFILE}: expected one ARG RUFF_VERSION=<version> line, found {len(pins)}")
+        raise AssertionError(f"{path}: expected one line that sets the {tool} version, found {len(pins)}")
     return pins[0]
 
 
-def ruff_mentions(root):
-    """(path, line, version) for each ruff version named in the files git tracks under root."""
+def version_mentions(tool, root):
+    """(path, line, version) for each version of tool named in the files git tracks under root, in any case:
+    an install pin (<tool>==<version>) or prose (<tool> <version>)."""
+    mention = re.compile(rf"\b{re.escape(tool)}(?:==| )(\d+\.\d+\.\d+)", re.IGNORECASE)
     listed = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z"], check=True, capture_output=True, text=True
     ).stdout
@@ -72,20 +89,21 @@ def ruff_mentions(root):
         except UnicodeDecodeError:
             continue  # a binary file, such as a PDF
         for number, line in enumerate(text.split("\n"), start=1):
-            mentions.extend((rel, number, match.group(1)) for match in RUFF_MENTION.finditer(line))
+            mentions.extend((rel, number, match.group(1)) for match in mention.finditer(line))
     return mentions
 
 
-def ruff_pin_report(root):
-    """None when every ruff version named under root is the dev image's, else a message that names each one
+def version_report(tool, root):
+    """None when every version of tool named under root is the pinned one, else a message that names each one
     that differs, with its file and line, so one run lists every place a bump has to change."""
-    line, version = dev_image_ruff_pin(root)
-    differing = [(path, number, found) for path, number, found in ruff_mentions(root) if found != version]
+    pin = version_pin(tool, root)
+    mentions = version_mentions(tool, root)
+    differing = [(path, number, found) for path, number, found in mentions if found != pin.version]
     if not differing:
         return None
     return "\n".join(
-        [f"ruff versions differ from the dev image's ({DOCKERFILE}:{line}: ARG RUFF_VERSION={version}):"]
-        + [f"  {path}:{number}: ruff {found}" for path, number, found in differing]
+        [f"{tool} versions differ from the version pin ({pin.path}:{pin.line}: {pin.text}):"]
+        + [f"  {path}:{number}: {tool} {found}" for path, number, found in differing]
     )
 
 
@@ -171,8 +189,7 @@ class CheckFormatTests(unittest.TestCase):
         repo = self.make_repo({"tool.py": FORMATTED})
         result = self.run_check(repo, env={"RUFF": "no-such-ruff"})
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        _, version = dev_image_ruff_pin()
-        self.assertIn(f"ruff=={version}", result.stderr)
+        self.assertIn(f"ruff=={version_pin('ruff').version}", result.stderr)
 
     @needs_clang_format
     def test_a_tree_of_c_files_needs_no_ruff(self):
@@ -200,27 +217,14 @@ class CheckFormatTests(unittest.TestCase):
         self.assertIn("no tracked C, C++ or Python files", result.stderr)
 
 
-class RuffPinTests(unittest.TestCase):
-    """The ruff of the dev image, which the commit hook and the editor run, is the ruff of the Format and Lint
-    checks and of every install hint and mention in the docs: other versions format some code differently."""
+class VersionPinTestCase(unittest.TestCase):
+    """What the pin tests share: a small git repository to scan, and the report on it for TOOL."""
 
-    # A small repo naming ruff in each kind of place the real one does, and the line of each place's version.
-    PLACES = {DOCKERFILE: 2, PR_CHECKS: 2, "scripts/lint.sh": 1, "CONTRIBUTING.md": 3}
+    TOOL = None
     SAME, OTHER = "1.2.3", "1.2.4"
 
-    def make_repo(self, versions, extra=None):
-        """A new git repository with the files of PLACES, each naming the version versions gives it, and the
-        files of extra ({path: text}), all tracked. Returns its path."""
-        files = {
-            DOCKERFILE: (
-                f"FROM base\nARG RUFF_VERSION={versions[DOCKERFILE]}\n"
-                'RUN pip install "ruff==${RUFF_VERSION}"\n'
-            ),
-            PR_CHECKS: f"steps:\n  - run: pipx install ruff=={versions[PR_CHECKS]}\n",
-            "scripts/lint.sh": f'echo "Install: pipx install ruff=={versions["scripts/lint.sh"]}"\n',
-            "CONTRIBUTING.md": f"# Contributing\n\nFormat uses ruff {versions['CONTRIBUTING.md']}.\n",
-            **(extra or {}),
-        }
+    def tracked_repo(self, files):
+        """A new git repository holding files ({path: text}), all tracked. Returns its path."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         repo = Path(tmp.name)
@@ -233,22 +237,47 @@ class RuffPinTests(unittest.TestCase):
 
     def report_lines(self, repo):
         """The lines of the report on repo, which must name a version that differs."""
-        report = ruff_pin_report(repo)
-        self.assertIsNotNone(report, "no ruff version was reported as differing")
+        report = version_report(self.TOOL, repo)
+        self.assertIsNotNone(report, f"no {self.TOOL} version was reported as differing")
         return report.splitlines()
 
+
+class RuffPinTests(VersionPinTestCase):
+    """The ruff of the dev image, which the commit hook and the editor run, is the ruff of the Format and Lint
+    checks and of every install hint and mention in the docs: other versions format some code differently."""
+
+    TOOL = "ruff"
+    # A small repo naming ruff in each kind of place the real one does, and the line of each place's version.
+    PLACES = {DOCKERFILE: 2, PR_CHECKS: 2, "scripts/lint.sh": 1, "CONTRIBUTING.md": 3}
+
+    def make_repo(self, versions, extra=None):
+        """A repository with the files of PLACES, each naming the version versions gives it, and the files of
+        extra ({path: text}). Returns its path."""
+        return self.tracked_repo(
+            {
+                DOCKERFILE: (
+                    f"FROM base\nARG RUFF_VERSION={versions[DOCKERFILE]}\n"
+                    'RUN pip install "ruff==${RUFF_VERSION}"\n'
+                ),
+                PR_CHECKS: f"steps:\n  - run: pipx install ruff=={versions[PR_CHECKS]}\n",
+                "scripts/lint.sh": f'echo "Install: pipx install ruff=={versions["scripts/lint.sh"]}"\n',
+                "CONTRIBUTING.md": f"# Contributing\n\nFormat uses ruff {versions['CONTRIBUTING.md']}.\n",
+                **(extra or {}),
+            }
+        )
+
     def test_every_ruff_version_the_repo_names_is_the_dev_images(self):
-        mentions = ruff_mentions(REPO_ROOT)
+        mentions = version_mentions(self.TOOL, REPO_ROOT)
         # The CI installs are among them, so the test cannot pass on a scan that found nothing.
         self.assertIn(
             PR_CHECKS, {path for path, _, _ in mentions}, f"no ruff==<version> found in {PR_CHECKS}"
         )
-        report = ruff_pin_report(REPO_ROOT)
+        report = version_report(self.TOOL, REPO_ROOT)
         if report:
             self.fail(report)
 
     def test_the_same_version_everywhere_passes(self):
-        self.assertIsNone(ruff_pin_report(self.make_repo(dict.fromkeys(self.PLACES, self.SAME))))
+        self.assertIsNone(version_report(self.TOOL, self.make_repo(dict.fromkeys(self.PLACES, self.SAME))))
 
     def test_a_version_changed_in_one_place_is_named_with_its_file_and_line(self):
         for place in [path for path in self.PLACES if path != DOCKERFILE]:
@@ -271,6 +300,61 @@ class RuffPinTests(unittest.TestCase):
         prose = {"README.md": f"Python layout.\n\nRuff {self.OTHER} formats it.\n"}
         lines = self.report_lines(self.make_repo(dict.fromkeys(self.PLACES, self.SAME), extra=prose))
         self.assertEqual(lines[1:], [f"  README.md:3: ruff {self.OTHER}"])
+
+
+class ClangFormatPinTests(VersionPinTestCase):
+    """The clang-format the Format check installs is the one every install hint and mention in the docs
+    names: other versions format some code differently."""
+
+    TOOL = "clang-format"
+    HOOK = ".githooks/pre-commit"
+    # A small repo naming clang-format in each kind of place the real one does, and the line of each version.
+    PLACES = {PR_CHECKS: 2, HOOK: 2, "CONTRIBUTING.md": 1}
+
+    def make_repo(self, versions):
+        """A repository with the files of PLACES, each naming the version versions gives it. Returns its
+        path."""
+        return self.tracked_repo(
+            {
+                PR_CHECKS: f"steps:\n  - run: pipx install clang-format=={versions[PR_CHECKS]}\n",
+                self.HOOK: f'#!/bin/bash\nskip "pipx install clang-format=={versions[self.HOOK]}"\n',
+                "CONTRIBUTING.md": f"The Format check uses clang-format {versions['CONTRIBUTING.md']}.\n",
+            }
+        )
+
+    def test_every_clang_format_version_the_repo_names_is_the_format_jobs(self):
+        mentions = version_mentions(self.TOOL, REPO_ROOT)
+        # Places beyond the CI install itself, so the test cannot pass on a scan that found only its source.
+        self.assertTrue(
+            {path for path, _, _ in mentions} - {PR_CHECKS}, f"no clang-format version beyond {PR_CHECKS}"
+        )
+        report = version_report(self.TOOL, REPO_ROOT)
+        if report:
+            self.fail(report)
+
+    def test_a_version_changed_in_one_place_is_named_with_its_file_and_line(self):
+        for place in [path for path in self.PLACES if path != PR_CHECKS]:
+            with self.subTest(place):
+                versions = {**dict.fromkeys(self.PLACES, self.SAME), place: self.OTHER}
+                lines = self.report_lines(self.make_repo(versions))
+                self.assertIn(f"{PR_CHECKS}:2: pipx install clang-format=={self.SAME}", lines[0])
+                self.assertEqual(lines[1:], [f"  {place}:{self.PLACES[place]}: clang-format {self.OTHER}"])
+
+    def test_a_changed_ci_install_lists_every_other_place(self):
+        versions = {**dict.fromkeys(self.PLACES, self.SAME), PR_CHECKS: self.OTHER}
+        lines = self.report_lines(self.make_repo(versions))
+        self.assertIn(f"{PR_CHECKS}:2: pipx install clang-format=={self.OTHER}", lines[0])
+        others = [path for path in self.PLACES if path != PR_CHECKS]
+        expected = [f"  {path}:{self.PLACES[path]}: clang-format {self.SAME}" for path in others]
+        self.assertEqual(sorted(lines[1:]), sorted(expected))
+
+    def test_the_ci_install_version_ends_at_its_last_digit(self):
+        # A shell line can go on right after the version; the version pin is still the X.Y.Z alone.
+        repo = self.make_repo(dict.fromkeys(self.PLACES, self.SAME))
+        ci = f"steps:\n  - run: pipx install clang-format=={self.SAME}; true\n"
+        (repo / PR_CHECKS).write_text(ci, encoding="utf-8")
+        self.assertEqual(version_pin(self.TOOL, repo).version, self.SAME)
+        self.assertIsNone(version_report(self.TOOL, repo))
 
 
 if __name__ == "__main__":
