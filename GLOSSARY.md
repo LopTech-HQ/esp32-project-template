@@ -68,3 +68,12 @@ on in a test build, and a release build fails when one is on. _Avoid_: debug fla
 
 **Drift**: A difference between a build folder's `sdkconfig` and a clean config generated from its overlay
 chain, such as a value changed in menuconfig. _Avoid_: config mismatch
+
+## Parts
+
+**Part skill**: A skill in `.agents/skills/part-<name>/` that holds what the firmware needs from one part's
+datasheet and errata, every fact cited by PDF page, table, figure or section, and a verbatim quote, and checked
+by `scripts/datasheet.py`. Made with `/datasheet-to-part-skill`. _Avoid_: datasheet summary, part notes
+
+**Pin** (of a source): The URL, revision and SHA-256 of a datasheet or errata PDF a part skill cites, in its
+`references/facts.json`. The check refuses a PDF whose SHA-256 differs. _Avoid_: datasheet version

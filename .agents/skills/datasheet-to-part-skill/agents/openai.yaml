@@ -1,0 +1,4 @@
+# Codex: start this skill when the user names it ($datasheet-to-part-skill), or on its own before driver work on
+# a part that has no part skill yet.
+policy:
+    allow_implicit_invocation: true
