@@ -1,8 +1,8 @@
 # Dev image tag that ignores comments
 
 The dev image's tag stays a hash of the committed files in `.devcontainer/` (without `devcontainer.json`),
-byte for byte. A tag that leaves comment lines out of that hash, so a comment-only Dockerfile edit would need no
-new image, is not planned.
+byte for byte. A tag that leaves comment lines out of that hash, so a comment-only Dockerfile edit would
+need no new image, is not planned.
 
 ## Why this is out of scope
 
