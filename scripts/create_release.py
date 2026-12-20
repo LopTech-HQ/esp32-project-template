@@ -353,6 +353,7 @@ def readme_text(info, flasher, files, kept):
     chip = info["chip"]
     release = info["build_type"] == "release"
     merged = info["merged_image"]
+    version = info["esptool_version"]
     settings = flasher["flash_settings"]
     write = write_options(flasher["extra_esptool_args"])
     frequency = settings["flash_freq"]
@@ -429,14 +430,14 @@ def readme_text(info, flasher, files, kept):
         "",
         "### esptool, on Linux, macOS or Windows",
         "",
-        "Needs Python 3 and esptool. Install esptool once:",
+        f"Needs Python 3 and esptool {version}, the one that built these images. Install it once:",
         "",
-        "- Linux: `pipx install esptool` (`sudo apt install pipx` first, if you do not have it). Ubuntu",
-        "  23.04 and later refuse `pip install` into the system's Python. With pipx, run `esptool` where the",
-        "  commands below say `python -m esptool`.",
-        "- macOS: `python3 -m pip install esptool`.",
+        f"- Linux: `pipx install esptool=={version}` (`sudo apt install pipx` first, if you do not have it).",
+        "  Ubuntu 23.04 and later refuse `pip install` into the system's Python. With pipx, run `esptool.py`",
+        "  where the commands below say `python -m esptool`.",
+        f"- macOS: `python3 -m pip install esptool=={version}`.",
         "- Windows: install [Python for Windows](https://www.python.org/downloads/windows/) with its",
-        "  \"Add python.exe to PATH\" option, then run `py -m pip install esptool` in PowerShell.",
+        f"  \"Add python.exe to PATH\" option, then run `py -m pip install esptool=={version}` in PowerShell.",
         "",
         "The project's README.md, section \"Host Tools\", has more on each tool.",
         "",
