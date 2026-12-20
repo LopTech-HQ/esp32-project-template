@@ -30,6 +30,7 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 | `docs/requirements.md` is updated                         | `git diff <base> -- docs/requirements.md`                       | Behaviour changed                 |
 | Format check passes                                       | `./scripts/check_format.sh`                                     | Always                            |
 | Lint passes                                               | `./scripts/lint.sh`                                             | Always                            |
+| No key or token in the new commits (gitleaks 8.30.1)      | `./scripts/check_secrets.sh <base>`                             | Always                            |
 | Agent doc check passes                                    | `./scripts/check_agent_docs.py`                                 | Always                            |
 | Skill link check passes                                   | `./scripts/check_skill_links.py`                                | Always                            |
 | Skill frontmatter check passes                            | `./scripts/check_skill_frontmatter.py`                          | Always                            |
@@ -63,6 +64,10 @@ docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspac
   own issue.
 - **Requirements.** What the update holds is in `AGENTS.md`, "Always Update Requirements". The diff against
   the branch the work started from shows it. A change with no behaviour change says so in the PR description.
+- **Secrets scan.** `check_secrets.sh` runs gitleaks, pinned to 8.30.1, on the commits from the base branch
+  to HEAD, and the commit hook runs it on the staged changes. gitleaks is not in the dev image: run it on a
+  host that has it (README, "Host Tools"), or read the `Secrets` PR check. A finding names the file, the line
+  and the commit, never the secret. A key that reached a pushed commit is public: revoke it, then remove it.
 - **Pull request checks.** Every job in `.github/workflows/pr_checks.yml` (`CONTRIBUTING.md`, "Pull Request
   Checks"). Those the table does not name, such as the build variants and the release boot in QEMU, also run
   before the PR when the change touches what they check: sdkconfig files, board files, the release scripts.

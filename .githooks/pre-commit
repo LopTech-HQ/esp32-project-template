@@ -1,12 +1,14 @@
 #!/bin/bash
-# Pre-commit check: formatting and lint of the staged files. A finding refuses the commit and names the fix.
+# Pre-commit check: a secrets scan, formatting and lint of the staged files. A finding refuses the commit and
+# names the fix.
 #
 # Turn on once per clone (the dev container does it when it is created):
 #   git config core.hooksPath .githooks
-# Skip once: git commit --no-verify. CI runs the same checks on every pull request (Format and Lint).
+# Skip once: git commit --no-verify. CI runs the same checks on every pull request (Secrets, Format and Lint).
 #
 # It checks the staged content, not the working tree: the staged files are copied to a temp folder with the
 # tool configs. A tool missing on this machine is skipped with a warning; CI still runs it.
+#   Every file  gitleaks, through scripts/check_secrets.sh (GITLEAKS, else gitleaks on PATH; CI pins 8.30.1)
 #   C and C++   clang-format (CLANG_FORMAT, else clang-format on PATH; CI pins 18.1.3)
 #   Shell       shellcheck
 #   Python      ruff (rules in ruff.toml; CI pins 0.17.6)
@@ -28,8 +30,32 @@ while IFS= read -r -d '' file; do
     esac
 done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 
-if [[ $((${#C_FILES[@]} + ${#SH_FILES[@]} + ${#PY_FILES[@]})) -eq 0 ]]; then
+FAILED=0
+
+skip() {
+    echo "WARNING: $1 not found, $2 skipped for this commit (CI still checks it). Install: $3" >&2
+}
+
+finish() {
+    if [[ "${FAILED}" -ne 0 ]]; then
+        echo "Commit refused. To skip the check once: git commit --no-verify" >&2
+        exit 1
+    fi
     exit 0
+}
+
+# Every staged file, whatever its type: a key can sit in any of them.
+GITLEAKS="${GITLEAKS:-gitleaks}"
+if command -v "${GITLEAKS}" >/dev/null 2>&1; then
+    if ! GITLEAKS="${GITLEAKS}" ./scripts/check_secrets.sh --staged; then
+        FAILED=1
+    fi
+else
+    skip gitleaks "the secrets scan" "gitleaks 8.30.1, see README.md, \"Host Tools\""
+fi
+
+if [[ $((${#C_FILES[@]} + ${#SH_FILES[@]} + ${#PY_FILES[@]})) -eq 0 ]]; then
+    finish
 fi
 
 STAGED_DIR="$(mktemp -d)"
@@ -40,12 +66,6 @@ for config in .clang-format ruff.toml .shellcheckrc; do
         cp "${config}" "${STAGED_DIR}/"
     fi
 done
-
-FAILED=0
-
-skip() {
-    echo "WARNING: $1 not found, $2 skipped for this commit (CI still checks it). Install: $3" >&2
-}
 
 if [[ ${#C_FILES[@]} -gt 0 ]]; then
     CLANG_FORMAT="${CLANG_FORMAT:-clang-format}"
@@ -81,8 +101,4 @@ if [[ ${#PY_FILES[@]} -gt 0 ]]; then
     fi
 fi
 
-if [[ "${FAILED}" -ne 0 ]]; then
-    echo "Commit refused. To skip the check once: git commit --no-verify" >&2
-    exit 1
-fi
-exit 0
+finish
