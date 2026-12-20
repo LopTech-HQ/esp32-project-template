@@ -28,11 +28,13 @@ host, as `docs/standards/definition-of-done.md`, "Where the Commands Run", shows
 and says where to run. pdftotext reads a scanned page as empty, and may show a character it cannot read as
 U+FFFD.
 
-**Encrypted PDFs.** Many vendors encrypt their datasheets with an empty user password: a PDF viewer opens
-them with no password, and the encryption only limits printing or copying. pdftotext reads those, so the
-script does too. A PDF that needs a password to open is refused: stop there and tell the user. Do not work
-around it with a decrypted copy or another tool's text: the check would then prove the quotes against a
-file the source pin does not name.
+**Encrypted PDFs.** An encrypted datasheet works when it opens without a password, the way most vendors
+encrypt them: an empty user password, RC4 or AES, with an owner password that only limits printing or
+copying. The script reads it as it is, and the source pin stays on the vendor's file: no decrypted copy,
+no second checksum. A PDF that asks for a password to open does not work: the script stops with exit 2
+and says so. Tell the user that such a datasheet cannot be a source, and do not work around it with a
+decrypted copy or another tool's text: the check would then prove the quotes against a file the source pin
+does not name.
 
 ## 1. Get the sources
 

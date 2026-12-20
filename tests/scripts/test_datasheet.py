@@ -23,6 +23,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "datasheet.py"
+# The pages of DATASHEET_PAGES, encrypted with AES-256 and an empty user password, which the standard library
+# cannot do: made once with `qpdf --encrypt "" owner 256 -- plain.pdf datasheet-aes256.pdf` (qpdf 11.9.0).
+AES_DATASHEET = Path(__file__).resolve().parent / "fixtures" / "datasheet-aes256.pdf"
 needs_pdftotext = unittest.skipIf(shutil.which("pdftotext") is None,
                                   "pdftotext is missing: run these in the dev image, which has it")
 
@@ -94,11 +97,12 @@ def rc4(key, data):
     return bytes(out)
 
 
-def encrypted_pdf(lines, user=b"", owner=b"owner"):
-    """A one-page PDF of lines, encrypted with the standard security handler, revision 2 (RC4, 40-bit key),
+def encrypted_pdf(pages, user=b"", owner=b"owner"):
+    """A PDF of pages (each a list of lines), encrypted with the standard security handler, revision 2 (RC4,
+    40-bit key),
     every stream with its object's key. With the default empty user password it is encrypted the way vendors
     encrypt datasheets: a viewer opens it with no password, and the owner password only limits what it may
-    do."""
+    do. Objects are numbered as pdf_of_pages numbers them."""
     file_id = bytes(range(16))
     padded_user = (user + PASSWORD_PAD)[:32]
     owner_key = hashlib.md5((owner + PASSWORD_PAD)[:32]).digest()[:5]
@@ -111,17 +115,19 @@ def encrypted_pdf(lines, user=b"", owner=b"owner"):
     def object_key(number):
         return hashlib.md5(key + number.to_bytes(3, "little") + (0).to_bytes(2, "little")).digest()[:10]
 
-    content = zlib.compress(text_ops(lines).encode("latin-1"))
-    objects = {
-        1: "<< /Type /Catalog /Pages 2 0 R >>",
-        2: "<< /Type /Pages /Kids [10 0 R] /Count 1 >>",
-        3: HELVETICA,
-        10: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> "
-            "/Contents 11 0 R >>",
-        11: f"<< /Length {len(content)} /Filter /FlateDecode >>\nstream\n".encode("latin-1")
-            + rc4(object_key(11), content) + b"\nendstream",
-        50: f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> /P {permissions} >>",
-    }
+    objects = {1: "<< /Type /Catalog /Pages 2 0 R >>", 3: HELVETICA,
+               50: f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> "
+                   f"/P {permissions} >>"}
+    kids = []
+    for index, lines in enumerate(pages):
+        page, body = 10 + 2 * index, 11 + 2 * index
+        kids.append(f"{page} 0 R")
+        objects[page] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {body} 0 R >>")
+        content = rc4(object_key(body), zlib.compress(text_ops(lines).encode("latin-1")))
+        objects[body] = (f"<< /Length {len(content)} /Filter /FlateDecode >>\nstream\n".encode("latin-1")
+                         + content + b"\nendstream")
+    objects[2] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
     trailer = f"/Encrypt 50 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]".encode("latin-1")
     return build_pdf(objects).replace(b"/Root 1 0 R >>", b"/Root 1 0 R " + trailer + b" >>")
 
@@ -197,14 +203,20 @@ class TextTests(ScriptTestCase):
         self.assertNotIn("Traceback", result.stderr)
 
     def test_reads_a_pdf_encrypted_with_an_empty_user_password(self):
-        result = self.text_of(encrypted_pdf(["Supply voltage 1.8 V"]))
+        result = self.text_of(encrypted_pdf([["Supply voltage 1.8 V"]]))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "[page 1]\nSupply voltage 1.8 V\n\n")
 
     def test_a_pdf_that_needs_a_user_password_fails(self):
-        result = self.text_of(encrypted_pdf(["Supply voltage 1.8 V"], user=b"secret"))
+        result = self.text_of(encrypted_pdf([["Supply voltage 1.8 V"]], user=b"secret"))
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("password", result.stderr)
+        self.assertIn("the PDF needs a password to open, and the script takes none", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_reads_a_pdf_encrypted_with_aes_and_an_empty_user_password(self):
+        result = self.run_script("text", AES_DATASHEET)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[page 2]\nTable 18: Memory map\nchip_id 0xD0 reads 0x60\n", result.stdout)
 
     def test_a_file_that_is_no_pdf_fails(self):
         result = self.run_script("text", self.write_pdf(b"<html>Download failed</html>"))
@@ -506,15 +518,25 @@ class CheckTests(PartSkillCase):
                                "bytes")
 
 
-    def test_a_pinned_pdf_that_needs_a_password_fails_naming_its_source(self):
-        folder = self.part_skill()
-        locked = encrypted_pdf(["Erratum 1"], user=b"secret")
-        (folder / "source" / "errata.pdf").write_bytes(locked)
-        facts = self.facts_with(lambda f: self.source(f, "errata").update(sha256=sha256(locked)))
-        (folder / "references" / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
-        self.assert_fails_with(self.check(folder),
-                               "errata: source/errata.pdf: pdftotext cannot read it: Command Line Error: "
-                               "Incorrect password")
+    def test_a_pinned_pdf_that_needs_a_password_is_an_error_naming_its_source(self):
+        self.errata = encrypted_pdf(ERRATA_PAGES, user=b"secret")
+        result = self.check(self.part_skill())
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("errata: source/errata.pdf: the PDF needs a password to open, and the script takes "
+                      "none", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_datasheet_encrypted_with_an_empty_user_password_passes(self):
+        self.datasheet = encrypted_pdf(DATASHEET_PAGES)
+        result = self.check(self.part_skill())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Part skill check PASSED: 3 facts found on their pages", result.stdout)
+
+    def test_a_datasheet_encrypted_with_aes_and_an_empty_user_password_passes(self):
+        self.datasheet = AES_DATASHEET.read_bytes()
+        result = self.check(self.part_skill())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Part skill check PASSED: 3 facts found on their pages", result.stdout)
 
     def test_a_pdf_from_the_command_line_that_does_not_match_fails_naming_that_file(self):
         other = self.write_pdf(self.errata, "downloaded.pdf")

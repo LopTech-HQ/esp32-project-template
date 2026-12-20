@@ -48,14 +48,15 @@ questions, and passes.
 
 pdftotext, from poppler-utils, reads the PDFs, so the script runs in the dev image, which has it, with the
 image's python3 and its standard library (docs/standards/definition-of-done.md, "Where the Commands Run").
-pdftotext reads a PDF encrypted with an empty user password, as vendors encrypt datasheets to limit
-printing or copying, and refuses one that needs a password to open. A scanned page has no text: make the
-facts read from it figure facts. The text of a PDF comes from one function, extract_pages.
+pdftotext reads a PDF encrypted with an empty user password (RC4 or AES), as vendors encrypt datasheets to
+limit printing or copying, so the source pin stays on the vendor's file. A PDF that needs a password to
+open stops the script with exit 2: it takes no password. A scanned page has no text: make the facts read
+from it figure facts. The text of a PDF comes from one function, extract_pages.
 
 Exit code: 0 when the text is printed or the check passes, 1 when the check fails (a pinned PDF that
 pdftotext cannot read among the reasons), 2 when pdftotext is missing, the text command cannot read its
-PDF, a file cannot be opened, facts.json is not JSON of the right shape, a Markdown file is not UTF-8, or
---pdf is not SOURCE=FILE for a source.
+PDF, a PDF needs a password to open, a file cannot be opened, facts.json is not JSON of the right shape, a
+Markdown file is not UTF-8, or --pdf is not SOURCE=FILE for a source.
 """
 
 import argparse
@@ -78,11 +79,16 @@ class PdfError(Exception):
     """A PDF pdftotext cannot read."""
 
 
+class PasswordRequired(Exception):
+    """A PDF that needs a password to open. The script takes none, so this stops a run (exit 2)."""
+
+
 def extract_pages(data):
     """The text of each page of the PDF file whose bytes are data, in page order, or PdfError.
 
     The one place the commands read a PDF. pdftotext (poppler) does the reading: it ends each page with a
-    form feed. A missing pdftotext is an OSError that names the dev image, which has it."""
+    form feed. A missing pdftotext is an OSError that names the dev image, which has it; a PDF that needs a
+    password to open is PasswordRequired."""
     if b"%PDF-" not in data[:1024]:
         raise PdfError("not a PDF: no %PDF- header in its first 1024 bytes (a failed download is often an "
                        "HTML page)")
@@ -100,6 +106,9 @@ def extract_pages(data):
     if result.returncode != 0:
         # pdftotext reports a broken file line by line as it reads; its last line says why it stopped.
         lines = result.stderr.decode("utf-8", "replace").strip().splitlines()
+        if lines and "Incorrect password" in lines[-1]:
+            raise PasswordRequired("the PDF needs a password to open, and the script takes none: a source "
+                                   "must open without one")
         reason = lines[-1] if lines else f"exit code {result.returncode}"
         raise PdfError(f"pdftotext cannot read it: {reason}")
     pages = result.stdout.decode("utf-8", "replace").split("\f")
@@ -359,6 +368,8 @@ class PartSkillCheck:
             self.pages[source_id] = [normalized(text) for text in extract_pages(data)]
         except PdfError as error:
             self.problems.append(f"{source_id}: {name}: {error}")
+        except PasswordRequired as error:
+            raise PasswordRequired(f"{source_id}: {name}: {error}") from None
 
     def check_fact(self, fact, fact_id):
         kind = fact.get("kind", "text")
@@ -483,7 +494,7 @@ def read_facts(facts_file):
 def command_text(args):
     try:
         texts = extract_pages(args.pdf.read_bytes())
-    except (OSError, PdfError) as error:
+    except (OSError, PdfError, PasswordRequired) as error:
         print(f"Error: {args.pdf}: {error}", file=sys.stderr)
         return 2
     sys.stdout.write(format_pages(texts))
@@ -511,7 +522,7 @@ def command_check(args):
     check = PartSkillCheck(args.folder, pdf_paths)
     try:
         check.run(data)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, PasswordRequired) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
     return check.report()
