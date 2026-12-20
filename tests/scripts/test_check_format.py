@@ -80,7 +80,7 @@ def ruff_pin_report(root):
     """None when every ruff version named under root is the dev image's, else a message that names each one
     that differs, with its file and line, so one run lists every place a bump has to change."""
     line, version = dev_image_ruff_pin(root)
-    differing = [mention for mention in ruff_mentions(root) if mention[2] != version]
+    differing = [(path, number, found) for path, number, found in ruff_mentions(root) if found != version]
     if not differing:
         return None
     return "\n".join(
