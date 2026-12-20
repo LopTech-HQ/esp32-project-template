@@ -26,7 +26,10 @@ hotfix/nvs-corruption
 
 ### Commit Messages
 
-Format: `<type>(<scope>): <subject>`
+Format: `<type>(<scope>): <Subject>`
+
+Pull requests are squash-merged, so the PR title becomes the commit subject on `main`. The subject rules below apply
+to the PR title.
 
 | Type | When to use |
 |---|---|
@@ -41,15 +44,17 @@ Format: `<type>(<scope>): <subject>`
 
 The `scope` is the component or area affected:
 ```
-feat(spi): add DMA transfer support
-fix(health): handle NXP timeout correctly
-test(gpio): add host unit tests for interrupt handler
-build(cmake): add sensor_manager to SRCS list
-ci(release): add signing key restore step
+feat(spi): Add DMA transfer support
+fix(health): Handle NXP timeout correctly
+test(gpio): Host unit tests for the interrupt handler
+build(cmake): Add sensor_manager to the SRCS list
+ci(release): Signing key restore step
 ```
 
 Rules:
-- Subject line: imperative mood, lowercase, no period, max 72 chars
+- Subject: starts with a capital letter after the colon, and is an imperative or a short noun phrase, with no
+  trailing period
+- Length: the PR title is at most 72 characters, not counting the ` (#NN)` that GitHub appends on merge
 - One logical change per commit
 - No "WIP" commits in PRs — squash before requesting review
 
