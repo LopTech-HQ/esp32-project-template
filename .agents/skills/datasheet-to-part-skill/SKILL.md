@@ -168,7 +168,9 @@ with its errata fact beside it:
 ```
 
 In a public repo, where `source/` is not committed, download the PDFs and name them:
-`--pdf datasheet=<file> --pdf errata=<file>`. Fix every problem it reports and run it again until it passes.
+`--pdf datasheet=<file> --pdf errata=<file>`. The `Part skills` pull request check runs it on every part
+skill whose PDFs are committed, and lists the others as not checked, so a public repo's proof is this run.
+Fix every problem it reports and run it again until it passes.
 A quote not found on its page is never "fixed" by changing the quote to something the page has: read the
 page again, and correct the fact.
 
