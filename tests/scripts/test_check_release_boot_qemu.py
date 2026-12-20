@@ -66,7 +66,8 @@ class CompareEfusesTest(unittest.TestCase):
         self.assertLessEqual(check.EXPECTED_FLAGS, set(qemu_efuse.SECURITY_FLAGS))
 
     def test_the_apps_burn_is_left_out_of_the_bootloader_comparison(self):
-        # The chip resets after the bootloader's last burn, so the app may have started before the file is read.
+        # The chip resets after the bootloader's last burn, so the app may have started before the file is
+        # read.
         actual = {**expected_state(), **check.APP_START_EFUSES}
         self.assertEqual(check.compare_efuses(check.bootloader_efuses(actual), check.EXPECTED_EFUSES), [])
         self.assertEqual(check.bootloader_efuses(expected_state()), expected_state())
@@ -96,7 +97,10 @@ class QemuBuildTest(unittest.TestCase):
     """The app's start is required only where QEMU can boot a locked release image."""
 
     def test_the_build_date_is_read_from_the_version_line(self):
-        text = "QEMU emulator version 9.2.2 (esp_develop_9.2.2_20261109)\nCopyright (c) 2003-2024 Fabrice Bellard"
+        text = (
+            "QEMU emulator version 9.2.2 (esp_develop_9.2.2_20261109)\n"
+            "Copyright (c) 2003-2024 Fabrice Bellard"
+        )
         self.assertEqual(check.qemu_build(text), 20261109)
         for line, build in (("QEMU emulator version 9.2.2 (esp_develop_9.2.2_20250817)", 20250817),
                             ("QEMU emulator version 10.1.0 (esp-develop-10.1.0-20270301)", 20270301)):
@@ -279,9 +283,13 @@ class FlashLayoutTest(unittest.TestCase):
 
     def test_flash_args_arguments_keep_the_options_and_make_the_paths_absolute(self):
         arguments = check.flash_args_arguments(self.folder)
-        self.assertEqual(arguments[:6], ["--flash_mode", "dio", "--flash_freq", "80m", "--flash_size", "16MB"])
-        self.assertEqual(arguments[6:10], ["0x0", str(self.folder / "bootloader/bootloader.bin"),
-                                           "0x10000", str(self.folder / "partition_table/partition-table.bin")])
+        self.assertEqual(
+            arguments[:6], ["--flash_mode", "dio", "--flash_freq", "80m", "--flash_size", "16MB"]
+        )
+        self.assertEqual(arguments[6:10], [
+            "0x0", str(self.folder / "bootloader/bootloader.bin"),
+            "0x10000", str(self.folder / "partition_table/partition-table.bin"),
+        ])
         self.assertEqual(len(arguments), 6 + 2 * 5)
         # What qemu_efuse.py passes on: no @file, no short option, no port.
         self.assertIsNone(qemu_efuse.forbidden_argument(["write_flash", *arguments]))
@@ -301,7 +309,8 @@ class CheckWrittenTest(unittest.TestCase):
 
     def test_a_changed_byte_fails(self):
         # Such as a flash size byte that esptool rewrote in a bootloader header.
-        (self.folder / "flash.bin").write_bytes(b"\x01\x01\x01\x09" + b"\x01" * 12 + b"\xff" * 16 + b"\x02" * 8)
+        flash = b"\x01\x01\x01\x09" + b"\x01" * 12 + b"\xff" * 16 + b"\x02" * 8
+        (self.folder / "flash.bin").write_bytes(flash)
         with self.assertRaisesRegex(qemu_efuse.RunError, "does not hold a.bin at 0x0"):
             check.check_written(self.folder / "flash.bin", self.folder, self.files)
 

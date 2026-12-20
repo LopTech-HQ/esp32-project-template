@@ -181,7 +181,8 @@ class ReadCoredumpOnABoardTests(unittest.TestCase):
             sys.modules["esp_coredump"] = saved
 
     def board_dut(self, partition):
-        app = types.SimpleNamespace(partition_table={"coredump": {"offset": 0xF20000, "size": len(partition)}},
+        coredump = {"offset": 0xF20000, "size": len(partition)}
+        app = types.SimpleNamespace(partition_table={"coredump": coredump},
                                     target="esp32s3", elf_file="app.elf", sdkconfig={})
         return types.SimpleNamespace(app=app, serial=FakeSerial(partition), logdir=self.logdir)
 

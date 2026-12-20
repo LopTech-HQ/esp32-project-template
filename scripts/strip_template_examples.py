@@ -21,8 +21,8 @@ refuses a git tree with uncommitted changes or untracked files, checks everythin
 and stages the result for one commit. The manifest, this script and its tests are examples too: the strip
 removes them, so a second run reports that there is nothing to strip.
 
-Exit code: 0 when stripped (or nothing to strip, or a dry run that found no problem), 1 on any problem (nothing
-is changed then), 2 on a usage error. Standard library only.
+Exit code: 0 when stripped (or nothing to strip, or a dry run that found no problem), 1 on any problem
+(nothing is changed then), 2 on a usage error. Standard library only.
 """
 
 import argparse
@@ -151,7 +151,9 @@ def strip_blocks(text, path):
         if block is None:
             raise StripError(f"{where}: {kind} {name} without a BEGIN")
         if name != block["name"]:
-            raise StripError(f"{where}: {kind} {name} does not match BEGIN {block['name']} (line {block['line']})")
+            raise StripError(
+                f"{where}: {kind} {name} does not match BEGIN {block['name']} (line {block['line']})"
+            )
 
         if kind == "ELSE":
             if block["part"] == "else":
@@ -292,7 +294,8 @@ def main(argv=None):
 
     apply(repo, plan)
     print_plan(plan, dry_run=False)
-    print("strip_template_examples: PASSED. The result is staged: review it with git diff --cached, then commit.")
+    print("strip_template_examples: PASSED. The result is staged: review it with git diff --cached, "
+          "then commit.")
     return 0
 
 

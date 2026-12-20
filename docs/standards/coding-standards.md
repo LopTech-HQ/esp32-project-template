@@ -94,6 +94,9 @@ The guard name reflects the full path from the repo root, with `/` replaced by `
 and C++ file an agent edits, and the pre-commit hook and the `Format` PR check refuse unformatted files. To
 format everything: `./scripts/check_format.sh --fix`.
 
+Python lines are at most 110 characters, the `line-length` in `ruff.toml`. The `Lint` check
+(`./scripts/lint.sh`, rule `E501`) fails a longer one. Wrap it by hand: ruff does not reformat.
+
 ### No Emojis
 
 No emojis anywhere in the repository: code, comments, log and script output, docs, commit messages and PR

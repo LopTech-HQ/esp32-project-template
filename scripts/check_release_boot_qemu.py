@@ -199,7 +199,8 @@ def flash_layout(folder):
     (CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT in sdkconfig.release).
     """
     folder = Path(folder)
-    _, files = create_release.parse_flash_args((folder / create_release.FLASH_ARGS).read_text(encoding="utf-8"))
+    flash_args = (folder / create_release.FLASH_ARGS).read_text(encoding="utf-8")
+    _, files = create_release.parse_flash_args(flash_args)
     with open(folder / create_release.FLASHER_ARGS, encoding="utf-8") as handle:
         flasher_args = json.load(handle)
     app = (int(flasher_args["app"]["offset"], 16), flasher_args["app"]["file"])
@@ -281,7 +282,9 @@ def build(work, kind):
         if folder.exists():
             shutil.rmtree(folder)
     copy_project(ROOT, project)
-    command = [qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build_dir), "-D", f"BOARD={BOARD}"]
+    command = [
+        qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build_dir), "-D", f"BOARD={BOARD}",
+    ]
     if kind == "release":
         key = project / KEY_FILE
         key.parent.mkdir()
@@ -289,7 +292,9 @@ def build(work, kind):
         version = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
         command += ["-D", "PROJECT_RELEASE_BUILD=ON", "-D", f"PROJECT_VER={version}"]
     # The project builds its own overlay chain; a leftover SDKCONFIG_DEFAULTS or IDF_TARGET would fail it.
-    env = {name: value for name, value in os.environ.items() if name not in ("SDKCONFIG_DEFAULTS", "IDF_TARGET")}
+    env = {
+        name: value for name, value in os.environ.items() if name not in ("SDKCONFIG_DEFAULTS", "IDF_TARGET")
+    }
     run(command + ["build"], log=work / "build.log", env=env)
     return build_dir
 
@@ -338,8 +343,8 @@ def check_written(flash, unpacked, files):
             data = (unpacked / name).read_bytes()
             handle.seek(offset)
             if handle.read(len(data)) != data:
-                raise RunError(f"After esptool.py write_flash, the flash does not hold {name} at {offset:#x} as it "
-                               "is in the ZIP.")
+                raise RunError(f"After esptool.py write_flash, the flash does not hold {name} at {offset:#x} "
+                               "as it is in the ZIP.")
 
 
 def key_digest(build, work):
@@ -370,8 +375,8 @@ def check(work, build, tcp_port, out=print):
     check_written(flash, unpacked, files)
     shutil.copyfile(flash, plain)
     out(f"Written with esptool.py write_flash 0x0 {merged}: "
-        f"{', '.join(f'{name} at {offset:#x}' for offset, name in files)}, each as it is in the ZIP. This flash "
-        "is booted.")
+        f"{', '.join(f'{name} at {offset:#x}' for offset, name in files)}, each as it is in the ZIP. "
+        "This flash is booted.")
 
     def decoded():
         return top_level_fields(qemu_efuse.decode_efuses(qemu_efuse.read_efuse_file(efuse), fields))
@@ -394,8 +399,8 @@ def check(work, build, tcp_port, out=print):
         out(f"    {name} = {shown}")
     problems = compare_efuses(actual, EXPECTED_EFUSES)
     if problems:
-        raise RunError("The eFuses after the first boot are not the ones docs/security_hardening.md lists:\n  "
-                       + "\n  ".join(problems))
+        raise RunError("The eFuses after the first boot are not the ones docs/security_hardening.md "
+                       "lists:\n  " + "\n  ".join(problems))
     out("    These are exactly the expected eFuses.")
 
     image = qemu_efuse.read_efuse_file(efuse)

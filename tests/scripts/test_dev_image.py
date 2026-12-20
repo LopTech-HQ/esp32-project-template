@@ -230,7 +230,7 @@ class RefTest(unittest.TestCase):
 
 
 class FindOrPullTest(unittest.TestCase):
-    """The lookup the board tools and the signing key script share: this machine, then the registry, then a pull.
+    """The lookup the board tools and the signing key script share: this machine, the registry, then a pull.
 
     The three steps are passed in, so no Docker runs. The checkout's tag and repository are patched in."""
 
@@ -245,7 +245,9 @@ class FindOrPullTest(unittest.TestCase):
             return pull_works
 
         with mock.patch.object(dev_image, "inputs_hash", return_value=HASH), \
-                mock.patch.object(dev_image.shutil, "which", return_value="/usr/bin/docker" if docker else None), \
+                mock.patch.object(
+                    dev_image.shutil, "which", return_value="/usr/bin/docker" if docker else None
+                ), \
                 mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}):
             reference = dev_image.find_or_pull(REPO_ROOT, local_has=set(local).__contains__,
                                                registry_has=set(published).__contains__, pull=pull,

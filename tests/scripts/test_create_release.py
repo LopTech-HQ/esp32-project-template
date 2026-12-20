@@ -169,8 +169,8 @@ class ZipContentsTest(Fixture):
         info, readme = self.check_contents("dev")
         self.assertEqual(info, {
             "project": "Project", "version": "1.2.3-dev+abc1234", "idf_version": "v5.5.2",
-            "esptool_version": ESPTOOL_VERSION, "chip": "esp32s3", "board": "esp32s3-qemu", "build_type": "dev",
-            "erase_first": False, "merged_image": "merged-binary.bin"})
+            "esptool_version": ESPTOOL_VERSION, "chip": "esp32s3", "board": "esp32s3-qemu",
+            "build_type": "dev", "erase_first": False, "merged_image": "merged-binary.bin"})
         self.assertNotIn("erase_flash", readme)
         self.assertNotIn("locks the chip", readme)
 
@@ -195,8 +195,8 @@ class ZipContentsTest(Fixture):
 
     def test_the_contents_table_says_the_merged_image_fills_the_gaps(self):
         _, readme = self.check_contents("dev")
-        self.assertIn("| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the gaps "
-                      "between them too, NVS included. |", readme)
+        self.assertIn("| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the "
+                      "gaps between them too, NVS included. |", readme)
         self.assertNotIn("The whole flash", readme)
 
     def test_a_dev_readme_says_which_ways_keep_nvs_before_the_ways(self):
@@ -204,14 +204,15 @@ class ZipContentsTest(Fixture):
         intro = " ".join(readme_section(readme, "## Flash it").split())
         self.assertIn("To keep the data the firmware has stored in the NVS partition, use the first esptool "
                       "command or the LopTech flasher: they write the separate images. The second esptool "
-                      "command and the Flash Download Tool write the merged image, which erases that data.", intro)
+                      "command and the Flash Download Tool write the merged image, which erases that "
+                      "data.", intro)
 
     def test_a_dev_readme_says_which_esptool_command_keeps_nvs(self):
         _, readme = self.check_contents("dev")
         esptool = readme_section(readme, "### esptool")
         keeps = esptool.index("This writes the separate images and keeps the data in NVS.")
-        erases = esptool.index("Or write the merged image instead. It fills the gaps between the images too, so it "
-                               "erases the data in NVS:")
+        erases = esptool.index("Or write the merged image instead. It fills the gaps between the images too, "
+                               "so it erases the data in NVS:")
         self.assertLess(esptool.index('write_flash "@flash_args"'), keeps)
         self.assertLess(keeps, erases)
         self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
@@ -228,7 +229,8 @@ class ZipContentsTest(Fixture):
         self.assertIn("It writes the separate images, so it keeps the data in NVS.", flasher)
 
     def test_a_release_readme_says_nothing_of_keeping_nvs(self):
-        # Every way erases the whole flash first, and after the erase both esptool commands write the same flash.
+        # Every way erases the whole flash first, and after the erase both esptool commands write the same
+        # flash.
         _, readme = self.check_contents("release")
         self.assertNotIn("the data in NVS", readme)
         self.assertIn("Or write the merged image instead, the same flash in one file:", readme)
@@ -549,7 +551,8 @@ class NvsTest(unittest.TestCase):
 
 class MainTest(Fixture):
     def run_main(self, *argv):
-        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
             code = create_release.main(list(argv))
         return code, out.getvalue() + err.getvalue()
 

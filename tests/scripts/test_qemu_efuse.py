@@ -170,7 +170,9 @@ class PortGuardTest(unittest.TestCase):
                 self.assertIsNone(qemu_efuse.forbidden_argument(args))
 
     def test_espefuse_command_line(self):
-        command = qemu_efuse.tool_command("espefuse.py", 5555, ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"])
+        command = qemu_efuse.tool_command(
+            "espefuse.py", 5555, ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"]
+        )
         self.assertEqual(command, [
             "espefuse.py", "--chip", "esp32s3", "--port", "socket://127.0.0.1:5555", "--before", "no_reset",
             "--do-not-confirm", "burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1",
@@ -233,7 +235,9 @@ class PortGuardTest(unittest.TestCase):
 class ListenerOwnerTest(unittest.TestCase):
     """listener_is_ours() against a made-up /proc."""
 
-    HEADER = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+    HEADER = (
+        "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+    )
 
     def setUp(self):
         self.proc = tempfile.mkdtemp()
@@ -347,7 +351,9 @@ class RepositoryTest(unittest.TestCase):
                 continue
             if "espefuse" in path.read_text(encoding="utf-8", errors="replace"):
                 offenders.append(name)
-        self.assertEqual(offenders, [], "espefuse belongs only in the QEMU scripts, which take no serial port")
+        self.assertEqual(
+            offenders, [], "espefuse belongs only in the QEMU scripts, which take no serial port"
+        )
 
 
 @NEEDS_IDF
@@ -417,7 +423,7 @@ class QemuTest(unittest.TestCase):
         self.port = free_tcp_port()
 
     def test_secure_download_mode_check(self):
-        """The whole check: blank eFuses, burn ENABLE_SECURITY_DOWNLOAD, summary refused, security info works."""
+        """The whole check: blank eFuses, burn ENABLE_SECURITY_DOWNLOAD, summary refused, security info ok."""
         lines = []
         qemu_efuse.check_secure_download(self.folder, self.port, out=lines.append)
         text = "\n".join(lines)

@@ -148,7 +148,10 @@ class BlockTests(StripTestCase):
             "components/x/Kconfig": ("    config FAULT_X", "    config OTHER"),
         }
         repo = self.make_repo(
-            {path: "first\n" + block.format(example=ex, other=ot) + "last\n" for path, (ex, ot) in files.items()}
+            {
+                path: "first\n" + block.format(example=ex, other=ot) + "last\n"
+                for path, (ex, ot) in files.items()
+            }
         )
 
         code, out = self.run_strip(repo)
@@ -335,7 +338,8 @@ class SafetyTests(StripTestCase):
 
 class TemplateTests(unittest.TestCase):
     def test_the_strip_never_edits_a_workflow_file(self):
-        """A new repository strips itself in CI, and GitHub refuses a workflow edit pushed with the default token.
+        """A new repository strips itself in CI, and GitHub refuses a workflow edit pushed with the default
+        token.
 
         Deleting a workflow file is allowed, so template-only workflows are listed in the manifest instead.
         """
