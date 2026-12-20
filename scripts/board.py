@@ -307,50 +307,26 @@ def tools_here(environ=None):
     return environ.get(DIRECT_ENV) == "1" or shutil.which("idf.py") is not None
 
 
-def choose_image(candidates, tag, local_has, registry_has):
-    """Returns (image reference, needs a pull): this checkout's tag under the first candidate that has it,
-    looking on this machine first and then in the registry."""
-    for name in candidates:
-        if local_has(f"{name}:{tag}"):
-            return f"{name}:{tag}", False
-    for name in candidates:
-        if registry_has(f"{name}:{tag}"):
-            return f"{name}:{tag}", True
-    looked = "\n".join(f"  {name}:{tag}" for name in candidates)
-    raise SetupError(
-        f"No dev image is published for this checkout (tag {tag}). Looked for:\n{looked}\n"
-        "Run the board tools inside the dev container, or publish the image for this commit: "
-        "./scripts/dev_image.py publish (CONTRIBUTING.md, \"Dev Image\")."
-    )
-
-
-def docker_has_image(reference):
-    result = subprocess.run(["docker", "image", "inspect", reference], stdin=subprocess.DEVNULL,
-                            capture_output=True, check=False)
-    return result.returncode == 0
-
-
 def find_image(root):
     """The dev image for this checkout, pulled when it is not on this machine yet."""
     import dev_image
 
-    if shutil.which("docker") is None:
-        raise SetupError("idf.py is not on PATH and Docker is not installed. Run the board tools in the dev "
-                         "container, source ESP-IDF's export.sh, or install Docker.")
     try:
-        tag = dev_image.image_tag(dev_image.inputs_hash(root))
-        candidates = dev_image.candidates(dev_image.repository(root))
         if dev_image.inputs_are_dirty(root):
             print("WARNING: .devcontainer/ has uncommitted changes. The dev image is the one for the "
                   "committed files.", file=sys.stderr)
+        return dev_image.find_or_pull(root)
     except dev_image.SetupError as error:
         raise SetupError(str(error)) from None
-    reference, pull = choose_image(candidates, tag, docker_has_image, dev_image.image_exists)
-    if pull:
-        print(f"Pulling the dev image {reference} (once) ...", file=sys.stderr, flush=True)
-        if subprocess.run(["docker", "pull", reference], stdin=subprocess.DEVNULL, check=False).returncode:
-            raise SetupError(f"docker pull {reference} failed.")
-    return reference
+    except dev_image.ImageError as error:
+        if error.kind == "docker_missing":
+            raise SetupError("idf.py is not on PATH and Docker is not installed. Run the board tools in the "
+                             "dev container, source ESP-IDF's export.sh, or install Docker.") from None
+        if error.kind == "not_published":
+            raise SetupError(f"{error}\nRun the board tools inside the dev container, or publish the image "
+                             "for this commit: ./scripts/dev_image.py publish (CONTRIBUTING.md, "
+                             "\"Dev Image\").") from None
+        raise SetupError(str(error)) from None
 
 
 def inside_project(path, root):

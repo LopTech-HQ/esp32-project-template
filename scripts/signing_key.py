@@ -151,37 +151,21 @@ def scrub(text):
     return "\n".join(lines).strip()
 
 
-def docker_has_image(reference):
-    result = subprocess.run(["docker", "image", "inspect", reference], stdin=subprocess.DEVNULL,
-                            capture_output=True, check=False)
-    return result.returncode == 0
-
-
 def find_or_pull_image(root):
     """<image>:<tag> of the dev image published for this checkout, pulled when it is not here yet."""
-    if shutil.which("docker") is None:
-        raise SetupError("Docker is not installed, and the key is made in the dev image. Nothing was made. "
-                         f"Install Docker (README, \"Common Setup\"), then run {RERUN} again.")
     try:
-        tag = dev_image.image_tag(dev_image.inputs_hash(root))
-        repository = dev_image.repository(root)
+        return dev_image.find_or_pull(root, announce=lambda message: print(message, flush=True))
     except dev_image.SetupError as error:
         raise SetupError(str(error)) from None
-    candidates = dev_image.candidates(repository)
-    for name in candidates:
-        if docker_has_image(f"{name}:{tag}"):
-            return f"{name}:{tag}"
-    name = dev_image.find_image(repository, tag)
-    if name is None:
-        looked = "\n".join(f"  {candidate}:{tag}" for candidate in candidates)
-        raise SetupError(f"No dev image is published for this checkout (tag {tag}), so no key was made. "
-                         f"Looked for:\n{looked}\nPublish it first: ./scripts/dev_image.py publish "
-                         "(CONTRIBUTING.md, \"Dev Image\").")
-    reference = f"{name}:{tag}"
-    print(f"Pulling the dev image {reference} (once) ...", flush=True)
-    if subprocess.run(["docker", "pull", reference], stdin=subprocess.DEVNULL, check=False).returncode:
-        raise SetupError(f"docker pull {reference} failed, so no key was made.")
-    return reference
+    except dev_image.ImageError as error:
+        if error.kind == "docker_missing":
+            raise SetupError("Docker is not installed, and the key is made in the dev image. Nothing was "
+                             f"made. Install Docker (README, \"Common Setup\"), then run {RERUN} again."
+                             ) from None
+        if error.kind == "not_published":
+            raise SetupError(f"{error}\nNo key was made. Publish it first: ./scripts/dev_image.py publish "
+                             "(CONTRIBUTING.md, \"Dev Image\").") from None
+        raise SetupError(f"{error} No key was made.") from None
 
 
 def make_key(image):

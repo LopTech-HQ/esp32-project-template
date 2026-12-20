@@ -229,5 +229,63 @@ class RefTest(unittest.TestCase):
         self.assertIn("Manage Actions access", err)
 
 
+class FindOrPullTest(unittest.TestCase):
+    """The lookup the board tools and the signing key script share: this machine, then the registry, then a pull.
+
+    The three steps are passed in, so no Docker runs. The checkout's tag and repository are patched in."""
+
+    OWN = "ghcr.io/example-org/my-project-dev"
+    TEMPLATE = dev_image.image_name(dev_image.TEMPLATE_REPOSITORY)
+
+    def find(self, local=(), published=(), pull_works=True, docker=True, announce=None):
+        pulled = []
+
+        def pull(reference):
+            pulled.append(reference)
+            return pull_works
+
+        with mock.patch.object(dev_image, "inputs_hash", return_value=HASH), \
+                mock.patch.object(dev_image.shutil, "which", return_value="/usr/bin/docker" if docker else None), \
+                mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}):
+            reference = dev_image.find_or_pull(REPO_ROOT, local_has=set(local).__contains__,
+                                               registry_has=set(published).__contains__, pull=pull,
+                                               announce=announce)
+        return reference, pulled
+
+    def test_an_image_on_this_machine_is_used_without_a_pull(self):
+        reference, pulled = self.find(local={f"{self.TEMPLATE}:{TAG}"}, published={f"{self.OWN}:{TAG}"})
+        self.assertEqual(reference, f"{self.TEMPLATE}:{TAG}")
+        self.assertEqual(pulled, [])
+
+    def test_an_image_only_the_registry_has_is_pulled_and_announced(self):
+        said = []
+        reference, pulled = self.find(published={f"{self.OWN}:{TAG}", f"{self.TEMPLATE}:{TAG}"},
+                                      announce=said.append)
+        self.assertEqual(reference, f"{self.OWN}:{TAG}")
+        self.assertEqual(pulled, [f"{self.OWN}:{TAG}"])
+        self.assertEqual(len(said), 1)
+        self.assertIn(f"{self.OWN}:{TAG}", said[0])
+
+    def test_an_image_nowhere_is_an_error_that_names_every_candidate(self):
+        with self.assertRaises(dev_image.ImageError) as stop:
+            self.find()
+        self.assertEqual(stop.exception.kind, "not_published")
+        message = str(stop.exception)
+        self.assertIn(f"{self.OWN}:{TAG}", message)
+        self.assertIn(f"{self.TEMPLATE}:{TAG}", message)
+
+    def test_a_failed_pull_is_an_error_that_names_the_image(self):
+        with self.assertRaises(dev_image.ImageError) as stop:
+            self.find(published={f"{self.OWN}:{TAG}"}, pull_works=False)
+        self.assertEqual(stop.exception.kind, "pull_failed")
+        self.assertIn(f"docker pull {self.OWN}:{TAG} failed", str(stop.exception))
+
+    def test_without_docker_it_is_an_error_before_any_step_runs(self):
+        with self.assertRaises(dev_image.ImageError) as stop:
+            self.find(local={f"{self.OWN}:{TAG}"}, docker=False)
+        self.assertEqual(stop.exception.kind, "docker_missing")
+        self.assertIn("Docker is not installed", str(stop.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
