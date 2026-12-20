@@ -362,6 +362,49 @@ class DockerCommandTest(unittest.TestCase):
                          ["erase", "--yes", "--port", "/dev/ttyACM0"])
 
 
+class SetupHintTest(unittest.TestCase):
+    """A missing tool is named, and the hint points to the README's "Host Tools" section, as check_host.py
+    does: a pip command is refused by a Python the system manages (PEP 668)."""
+
+    def test_missing_pyserial_points_to_the_pyserial_section(self):
+        with mock.patch.dict(sys.modules, {"serial_runner": None}):
+            with self.assertRaises(board.SetupError) as raised:
+                board.choose_port(None, {})
+        message = str(raised.exception)
+        self.assertIn("pyserial is not installed", message)
+        self.assertIn("Pass --port", message)
+        self.assertIn("README.md > Host Tools > pyserial", message)
+        # pyserial comes with esptool on macOS and Windows, and the pyserial section is for Linux only.
+        self.assertIn("macOS", message)
+        self.assertIn("Windows", message)
+        self.assertIn("README.md > Host Tools > esptool", message)
+        self.assertNotIn("pip install", message)
+        self.assertNotIn("-m pip", message)
+
+    def test_a_bridge_without_esptool_points_to_the_esptool_section(self):
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            with self.assertRaises(board.SetupError) as raised:
+                board.Bridge("/dev/ttyACM0").__enter__()
+        message = str(raised.exception)
+        self.assertIn(f"The bridge needs esptool for this Python ({sys.executable})", message)
+        self.assertIn("README.md > Host Tools > esptool", message)
+        # sys.executable is in the message, and a path such as a pipx venv has "pip" in it.
+        self.assertNotIn("pip install", message)
+        self.assertNotIn("-m pip", message)
+
+    def test_the_hint_does_not_trip_on_a_python_path_that_holds_pip(self):
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            with mock.patch.object(sys, "executable", "/home/me/.local/pipx/venvs/tool/bin/python"):
+                with self.assertRaises(board.SetupError) as raised:
+                    board.Bridge("/dev/ttyACM0").__enter__()
+        self.assertIn("/home/me/.local/pipx/venvs/tool/bin/python", str(raised.exception))
+        self.assertNotIn("-m pip", str(raised.exception))
+
+    def test_the_usage_text_points_to_the_esptool_section(self):
+        self.assertIn("README.md > Host Tools > esptool", board.__doc__)
+        self.assertNotIn("pip install", board.__doc__)
+
+
 class BridgeShimTest(unittest.TestCase):
     """The shim makes esptool's RFC 2217 server listen on one address. A stand-in server binds the way the
     real one does, to every interface, and reports the address it got."""
