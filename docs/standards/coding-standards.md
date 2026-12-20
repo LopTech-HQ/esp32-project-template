@@ -142,7 +142,12 @@ private:
 
 ### Conventional Commits
 
-Format: `<type>(<scope>): <subject>`
+Format: `<type>(<scope>): <Subject>`
+
+The subject starts with a capital letter, is an imperative or a short noun phrase, and has no trailing period.
+Pull requests are squash-merged, so the PR title is the commit subject on `main`: it follows this rule and is
+at most 72 characters, not counting the ` (#NN)` that GitHub appends on merge. `CONTRIBUTING.md`, "Commit
+Messages", states the same rule.
 
 | Type | When to use |
 |---|---|
@@ -157,10 +162,10 @@ Format: `<type>(<scope>): <subject>`
 
 Examples:
 ```
-feat(spi): add DMA transfer support
-fix(health): handle NXP timeout correctly
-test(gpio): add host unit tests for interrupt handler
-build(cmake): add new component to SRCS list
+feat(spi): Add DMA transfer support
+fix(health): Handle NXP timeout correctly
+test(gpio): Host unit tests for the interrupt handler
+build(cmake): Add new component to SRCS list
 ```
 
 ### Branch Naming

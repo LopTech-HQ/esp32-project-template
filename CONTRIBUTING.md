@@ -26,7 +26,10 @@ hotfix/nvs-corruption
 
 ### Commit Messages
 
-Format: `<type>(<scope>): <subject>`
+Format: `<type>(<scope>): <Subject>`
+
+Pull requests are squash-merged, so the PR title becomes the commit subject on `main`. The subject rules below apply
+to the PR title.
 
 | Type | When to use |
 |---|---|
@@ -41,15 +44,17 @@ Format: `<type>(<scope>): <subject>`
 
 The `scope` is the component or area affected:
 ```
-feat(spi): add DMA transfer support
-fix(health): handle NXP timeout correctly
-test(gpio): add host unit tests for interrupt handler
-build(cmake): add sensor_manager to SRCS list
-ci(release): add signing key restore step
+feat(spi): Add DMA transfer support
+fix(health): Handle NXP timeout correctly
+test(gpio): Host unit tests for the interrupt handler
+build(cmake): Add sensor_manager to the SRCS list
+ci(release): Signing key restore step
 ```
 
 Rules:
-- Subject line: imperative mood, lowercase, no period, max 72 chars
+- Subject: starts with a capital letter after the colon, and is an imperative or a short noun phrase, with no
+  trailing period
+- Length: the PR title is at most 72 characters, not counting the ` (#NN)` that GitHub appends on merge
 - One logical change per commit
 - No "WIP" commits in PRs — squash before requesting review
 
@@ -92,12 +97,13 @@ protection (Settings, Branches, "Require status checks to pass"):
 |---|---|---|
 | `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
 | `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding |
-| `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist |
+| `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
 | `Skill links` | `./scripts/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
 | `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
+| `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, no `name` or `description`, or a `name` that is not its folder's |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
 | `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
 | `Dev ZIP in QEMU` | `./scripts/check_release_boot_qemu.py --type dev` | a dev ZIP fails its check, or, written with plain esptool from its `flash_args`, does not boot in QEMU and print its version |

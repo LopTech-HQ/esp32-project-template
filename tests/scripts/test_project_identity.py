@@ -541,6 +541,18 @@ class RefusedInputTests(IdentityTestCase):
 class SetTests(IdentityTestCase):
     def test_sets_every_field_of_this_checkout(self):
         # This checkout's own history and description, whatever rows the template has by now, all reset.
+        # A project's files hold its identity and `set` refuses a different one, so there is nothing to
+        # set. The project's name is what tells: the setup writes it to all three places at once, so the
+        # test skips only when none of them holds a placeholder. A template whose one name line was
+        # changed still runs, and fails.
+        names = [field for field in project_identity.FIELDS
+                 if isinstance(field, (project_identity.CmakeName, project_identity.ReadmeTitle,
+                                       project_identity.RequirementsProject))]
+        values = [project_identity.current(field, project_identity.read_file(REPO_ROOT, field))
+                  for field in names]
+        if all(value != field.placeholder for field, value in zip(names, values)):
+            self.skipTest(f"this checkout is the project {values[0]}: its identity is already set, and "
+                          "only the template's files, which hold the placeholders, can be set")
         paths = ("CMakeLists.txt", "README.md", "docs/requirements.md", "CHANGELOG.md", "version.txt")
         root = self.make_project({path: (REPO_ROOT / path).read_text(encoding="utf-8") for path in paths})
 
