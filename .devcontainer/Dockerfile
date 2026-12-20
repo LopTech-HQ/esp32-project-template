@@ -164,18 +164,26 @@ RUN case "${INSTALL_AWS}" in \
     && rm /tmp/requirements-aws.txt
 
 # --- Format and lint tools ---
-# For .githooks/pre-commit, scripts/check_format.sh and scripts/lint.sh. Same versions as CI: Ubuntu 24.04's
-# clang-format is 18.1.3, and ruff is pinned here. ruff is linked onto PATH so the git hook finds it without
-# activating the ESP-IDF environment. gitleaks, for the hook's secrets scan (scripts/check_secrets.sh), is
-# the release archive the Secrets PR check installs, checked against the same SHA-256
-# (.github/workflows/pr_checks.yml; tests/scripts/test_check_secrets.py keeps the two pins equal): a
-# different archive fails the build. A late layer, so adding it does not rebuild the ESP-IDF install.
+# For .githooks/pre-commit, scripts/checks/check_format.sh and scripts/checks/lint.sh, at the versions CI
+# runs. clang-format is ESP-IDF's esp-clang, whose version comes with IDF_VERSION: the Format PR check pins
+# the same one, and tests/scripts/test_check_format.py fails when the two differ, so an IDF_VERSION bump
+# that moves it moves that pin too. It is the one clang-format here: Ubuntu's package would be a second
+# version. ruff is pinned here. Both are linked onto PATH so the git hook finds them without activating the
+# ESP-IDF environment. gitleaks, for the hook's secrets scan (scripts/checks/check_secrets.sh), is the release
+# archive the Secrets PR check installs, checked against the same SHA-256 (.github/workflows/pr_checks.yml;
+# tests/scripts/test_check_secrets.py keeps the two pins equal): a different archive fails the build. A late
+# layer, so adding it does not rebuild the ESP-IDF install.
 ARG RUFF_VERSION=0.17.6
 ARG GITLEAKS_VERSION=8.30.1
 ARG GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends clang-format shellcheck \
+    && apt-get install -y --no-install-recommends shellcheck \
     && rm -rf /var/lib/apt/lists/* \
+    && set -- /opt/esp/tools/esp-clang/*/esp-clang/bin/clang-format \
+    && if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then \
+        echo "Error: expected one esp-clang clang-format in /opt/esp/tools, found: $*" >&2; exit 1; \
+    fi \
+    && ln -sf "$1" /usr/local/bin/clang-format \
     && /opt/esp/python/bin/pip install --no-cache-dir "ruff==${RUFF_VERSION}" \
     && ln -sf /opt/esp/python/bin/ruff /usr/local/bin/ruff \
     && curl -sSfL --retry 3 -o /tmp/gitleaks.tar.gz \
@@ -185,8 +193,8 @@ RUN apt-get update \
     && rm /tmp/gitleaks.tar.gz
 
 # --- PDF tools ---
-# pdftotext from poppler-utils, for scripts/datasheet.py: it turns a part's datasheet into text, page by page,
-# and the part skill check reads the PDF the same way. A late layer, so adding it does not rebuild the
+# pdftotext from poppler-utils, for scripts/dev/datasheet.py: it turns a part's datasheet into text, page by
+# page, and the part skill check reads the PDF the same way. A late layer, so adding it does not rebuild the
 # ESP-IDF install.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends poppler-utils \
@@ -226,7 +234,7 @@ RUN mkdir -p /home/${CONTAINER_USER}/.shell_history \
 
 # --- Entrypoint ---
 # A plain `docker run <image> <command>` gets the ESP-IDF environment from here. That is how CI starts this
-# image (scripts/dev_image.py). The dev container does not run it: the Dev Containers tooling starts the
+# image (scripts/dev/dev_image.py). The dev container does not run it: the Dev Containers tooling starts the
 # container with an entrypoint of its own, and a terminal there gets the same environment from ~/.bashrc
 # above. The script is the argument of `bash -c` and not a file, because activate.sh only loads when $0 is
 # a shell.

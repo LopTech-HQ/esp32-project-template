@@ -43,9 +43,11 @@ jobs:
               run: bash -c "$SETUP"
 
             # The versions scripts/checks/check_format.sh names. Other versions format some code differently.
-            # ruff is the version the Lint job and .githooks/pre-commit name too.
+            # ruff is the version the Lint job and .githooks/pre-commit name too. clang-format is the dev
+            # image's, ESP-IDF's esp-clang, whose version comes with IDF_VERSION: the Script tests check
+            # fails when the two differ.
             - name: Install clang-format and ruff
-              run: pipx install clang-format==18.1.3 && pipx install ruff==0.17.6
+              run: pipx install clang-format==19.1.2 && pipx install ruff==0.17.6
 
             - name: Check formatting
               run: ./scripts/checks/check_format.sh
@@ -192,10 +194,11 @@ jobs:
                       command: CI=1 ./tests/esp32/run_tests.sh --build-only
                     - name: Host tests
                       command: ./tests/host/run_tests.sh
-                    # The dev image has gitleaks, pdftotext and ruff, so the tests that need them run here, and a
-                    # missing one fails them rather than skipping them.
+                    # The dev image has gitleaks, pdftotext, ruff and clang-format, so the tests that need them
+                    # run here, and a missing one fails them rather than skipping them. REQUIRE_CLANG_FORMAT=1
+                    # also checks that the image's clang-format is the version the Format job installs.
                     - name: Script tests
-                      command: REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 ./scripts/run_all_tests.sh --scripts
+                      command: REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 REQUIRE_CLANG_FORMAT=1 ./scripts/run_all_tests.sh --scripts
                     # Every shared skill's SKILL.md frontmatter parses, with the PyYAML of ESP-IDF's Python
                     # environment, which every ESP-IDF install has. The image's system Python has one only
                     # because an unrelated Ubuntu package pulls it in.

@@ -4,7 +4,8 @@ Each test makes a project folder with the repo's ruff.toml and .clang-format, ru
 JSON on stdin and CLAUDE_PROJECT_DIR set, the way Claude Code does, and reads the file afterwards.
 
 The Python tests need ruff and skip without it. The Script tests PR check sets REQUIRE_RUFF=1, which turns a
-missing ruff into a failure there, so there they always run: the dev image has ruff.
+missing ruff into a failure there, so there they always run: the dev image has ruff. The C tests need
+clang-format, and REQUIRE_CLANG_FORMAT=1 does the same for it.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -26,7 +27,10 @@ needs_ruff = unittest.skipIf(
     shutil.which("ruff") is None and os.environ.get("REQUIRE_RUFF") != "1",
     "ruff is not installed (the Script tests PR check sets REQUIRE_RUFF=1 and fails instead)",
 )
-needs_clang_format = unittest.skipIf(shutil.which("clang-format") is None, "clang-format is not installed")
+needs_clang_format = unittest.skipIf(
+    shutil.which("clang-format") is None and os.environ.get("REQUIRE_CLANG_FORMAT") != "1",
+    "clang-format is not installed (the Script tests PR check sets REQUIRE_CLANG_FORMAT=1 and fails instead)",
+)
 
 UNFORMATTED = "x = {  'a':1,'b':2 }\n"
 FORMATTED = 'x = {"a": 1, "b": 2}\n'
