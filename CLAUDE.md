@@ -12,3 +12,7 @@ The rules for every coding agent are in `AGENTS.md`, imported here. The lines be
 - The engineering skills under "Agent skills" come from the
   [mattpocock-skills](https://github.com/mattpocock/skills) Claude Code plugin. `.claude/settings.json` enables
   it, and the README, "Using with Claude Code", gives the command that installs it.
+- Two reviews share the short name `code-review`: the plugin's, which checks a branch against
+  `docs/standards/` and the issue it came from, and Claude Code's own review command, which is a different
+  review. When a skill such as `/implement` or `/implement-spec` says to run `code-review`, run
+  `mattpocock-skills:code-review`, the plugin's, by its full name.
