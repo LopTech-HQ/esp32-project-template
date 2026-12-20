@@ -97,6 +97,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 |---|---|---|
 | `Format` | `./scripts/check_format.sh` with clang-format 18.1.3 | a C or C++ file does not match `.clang-format` |
 | `Lint` | `./scripts/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding |
+| `Secrets` | `./scripts/check_secrets.sh <base>` with gitleaks 8.30.1, then the scan's own tests on a generated key | a commit the change adds holds a key, a token or a certificate's private key, or the scan no longer finds a generated one |
 | `Agent docs` | `./scripts/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README names a path that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
 | `Skill links` | `./scripts/check_skill_links.py` | a skill in `.agents/skills/` has no link in `.claude/skills/`, or a link there is broken, absolute or points to another skill |
 | `Interface includes` | `./scripts/check_interface_includes.py` | a file includes another module's concrete header (`foo/foo.hpp`) where the module has an interface (`foo/foo_if.hpp`); `main/main.cpp` and a module's own test are exempt |
@@ -177,13 +178,16 @@ the check and your editor disagree, install the same version with `pipx install 
 
 ### Commit Hook
 
-`.githooks/pre-commit` checks the staged C, C++, shell and Python files with the same tools as the `Format`
-and `Lint` checks, and refuses the commit with the fix command on a finding. The devcontainer turns it on when
-it is created. In a clone used outside the devcontainer, turn it on once:
+`.githooks/pre-commit` scans every staged file for keys and tokens with the `Secrets` check's gitleaks
+(`./scripts/check_secrets.sh --staged`), checks the staged C, C++, shell and Python files with the same tools
+as the `Format` and `Lint` checks, and refuses the commit with the fix command on a finding. A secrets finding
+names the file and the line, never the secret. The devcontainer turns it on when it is created. In a clone
+used outside the devcontainer, turn it on once:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has all
-three (clang-format, shellcheck, ruff). Skip the hook once with `git commit --no-verify`.
+A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has
+clang-format, shellcheck and ruff, but not gitleaks: install gitleaks on the host ([README](README.md), "Host
+Tools") to have the hook scan there. Skip the hook once with `git commit --no-verify`.

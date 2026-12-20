@@ -11,8 +11,8 @@
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/project,type=bind",
   "remoteUser": "ubuntu",
   "workspaceFolder": "/workspace/project",
-  // Turns on the format and lint check before each commit (.githooks/pre-commit). The setting lives in the
-  // repo's .git/config, so commits from the host use it too.
+  // Turns on the secrets scan, format and lint check before each commit (.githooks/pre-commit). The setting
+  // lives in the repo's .git/config, so commits from the host use it too.
   "postCreateCommand": "git config core.hooksPath .githooks",
   "mounts": [
     // Keeps VS Code's extensions across container rebuilds. One volume per dev container; the Dockerfile
