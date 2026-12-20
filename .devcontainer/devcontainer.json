@@ -52,6 +52,16 @@
           110
         ],
         "C_Cpp.formatting": "clangFormat",
+        // clangd, for scripts/code_nav.py (code navigation for agents) and for the clangd extension if
+        // you add it. The binary is ESP-IDF's esp-clang, on the PATH of the ESP-IDF environment. It reads
+        // the compile list of the dev build named in .clangd. query-driver lets it ask the toolchain's GCC
+        // for the target and the standard library headers.
+        "clangd.path": "clangd",
+        "clangd.arguments": [
+          "--query-driver=/opt/esp/tools/xtensa-esp-elf/**/bin/xtensa-esp32s3-elf-*",
+          "--background-index",
+          "--header-insertion=never"
+        ],
         // Doxygen documentation generator configuration
         // Type "/**" then "enter" at the beginning of a line to generate a description
         "doxdocgen.c.triggerSequence": "/**",
