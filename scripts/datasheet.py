@@ -34,14 +34,17 @@ The check fails, naming the entry and the problem, when:
 - a figure fact has no reading, an errata fact names no datasheet fact, or another fact overrides one;
 - an open question has no question or does not say where the datasheet was searched;
 - an id is missing, is not letters, digits, ".", "_" and "-", or two entries share it;
-- the Markdown cites an id facts.json does not have, writes "not in the datasheet" with no [open:<id>] in
-  the same item (a paragraph, a list item with its wrapped lines, a table row), or cites a datasheet fact the
-  errata correct with none of its errata facts in the same item.
+- the Markdown has a citation with an empty id or a space in it, cites an id facts.json does not have,
+  writes "not in the datasheet" with no [open:<id>] in the same item (a paragraph, a list item with its
+  wrapped lines, a table row), or cites a datasheet fact the errata correct with none of its errata facts
+  in the same item.
 
 Quotes are matched as whole words, each run of whitespace (a line break too) as one space, Unicode
 compatibility forms folded (ligatures, full-width forms), and dashes and quote marks in their plain forms:
-"12" does not match "1 2", and "0x6" does not match "0x60". Figure facts cannot be matched as text: the
-check lists them for a person to check by the PDF, with the open questions, and passes.
+"12" does not match "1 2", and "0x6" does not match "0x60". A minus sign stays with its number: "40" does
+not match "-40", and "-40" does not match the dash of "0 -40", though "3.6" matches in "1.71-3.6". Figure
+facts cannot be matched as text: the check lists them for a person to check by the PDF, with the open
+questions, and passes.
 
 The PDF reader is this script's own, standard library only, so it runs wherever the other scripts run: the
 host's python3 (3.9 or later) and the dev image, with nothing to install. It reads Flate-compressed streams,
@@ -52,8 +55,10 @@ filter and the page), scanned pages (no text: make those facts figure facts), or
 symbolic font's program, the standard Symbol and ZapfDingbats fonts included (those characters show as
 U+FFFD).
 
-Exit code: 0 when the text is printed or the check passes, 1 when the check fails, 2 when the PDF or
-facts.json cannot be read, or --pdf names no source.
+The text of a PDF comes from one function, extract_pages, so another PDF reader can take this one's place.
+
+Exit code: 0 when the text is printed or the check passes, 1 when the check fails, 2 when a file cannot be
+read (the PDF, facts.json, a Markdown file that is not UTF-8), or --pdf names no source.
 """
 
 import argparse
@@ -541,6 +546,8 @@ class Font:
                     self.to_unicode[code] = utf16(target[offset])
             elif isinstance(target, bytes) and target:
                 value = int.from_bytes(target, "big") + offset
+                if value.bit_length() > 8 * len(target):
+                    return  # the range runs past the largest value its target can hold
                 self.to_unicode[code] = utf16(value.to_bytes(len(target), "big"))
 
     def codes(self, data):
@@ -719,6 +726,13 @@ def inline_image_end(content, pos):
     return match.end() if match else len(content)
 
 
+def extract_pages(data):
+    """The text of each page of the PDF file whose bytes are data, in page order, or PdfError.
+
+    The one place the commands call the PDF reader, so another reader can take its place."""
+    return page_texts(Document(data))
+
+
 def page_texts(doc):
     """The text of each page, in page order."""
     texts = []
@@ -736,7 +750,7 @@ def page_texts(doc):
 
 def read_pdf(path):
     """The text of each page of the PDF at path."""
-    return page_texts(Document(Path(path).read_bytes()))
+    return extract_pages(Path(path).read_bytes())
 
 
 def format_pages(texts):
@@ -749,8 +763,9 @@ def format_pages(texts):
 SOURCE_TYPES = ("datasheet", "errata")
 FACTS_FILE = "references/facts.json"
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-# A citation in a part skill's Markdown: [fact:<id>] or [open:<id>].
-CITATION = re.compile(r"\[(fact|open):([^\]\s]+)\]")
+# A citation in a part skill's Markdown, [fact:<id>] or [open:<id>], as written: the id may be empty or
+# hold spaces, which the check reports.
+CITATION = re.compile(r"\[(fact|open):([^\]]*)\]")
 NOT_IN_DATASHEET = re.compile(r"not\s+in\s+the\s+datasheet", re.IGNORECASE)
 # A line that starts an item of its own in Markdown: a list item, a table row, a heading, a code fence.
 ITEM_START = re.compile(r"^\s*([-*+]\s|\d+[.)]\s|\||#|```|~~~)")
@@ -819,16 +834,33 @@ def normalized(text):
 
 
 def occurrences(text, part):
-    """The start of every place part occurs in text as whole words: a quote that starts or ends with a letter
-    or digit does not match inside a longer word or number ("0x6" is not in "0x60")."""
+    """The start of every place part occurs in text as whole words and whole numbers.
+
+    A quote that starts or ends with a letter or digit does not match inside a longer word or number ("0x6"
+    is not in "0x60"). A sign is kept with its number: a quote that starts with a number does not match
+    right after a minus sign ("40" is not in "-40"), though it does after a dash between two numbers (the
+    "3.6" of "1.71-3.6"); a quote that starts with a minus sign does not match a dash after a number (the
+    "0 -40" of a range from 0 to 40)."""
     start = text.find(part)
     while start >= 0:
-        end = start + len(part)
-        cut_before = start > 0 and text[start - 1].isalnum() and part[0].isalnum()
-        cut_after = end < len(text) and text[end].isalnum() and part[-1].isalnum()
-        if not cut_before and not cut_after:
+        if whole(text, start, part):
             yield start
         start = text.find(part, start + 1)
+
+
+def whole(text, start, part):
+    """True when part, found in text at start, is whole words and whole numbers there (see occurrences)."""
+    end = start + len(part)
+    if start > 0 and text[start - 1].isalnum() and part[0].isalnum():
+        return False
+    if end < len(text) and text[end].isalnum() and part[-1].isalnum():
+        return False
+    before = text[:start]
+    if part[0].isdigit() and before.endswith("-") and not before[:-1][-1:].isdigit():
+        return False  # the number's own minus sign is left out
+    if part[0] == "-" and before.rstrip(" ")[-1:].isdigit():
+        return False  # a dash after a number, not a minus sign
+    return True
 
 
 def touches_unreadable(text, start, length):
@@ -900,12 +932,20 @@ class PartSkillCheck:
             if not path.is_file():
                 continue
             rel = path.relative_to(self.folder).as_posix()
-            for item in markdown_items(path.read_text(encoding="utf-8")):
+            try:
+                markdown = path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                raise ValueError(f"{path}: not UTF-8 text") from None
+            for item in markdown_items(markdown):
                 text = " ".join(line for _, line in item)
-                cited = set(CITATION.findall(text))
+                cited = {(kind, entry_id) for kind, entry_id in CITATION.findall(text)
+                         if ID.fullmatch(entry_id)}
                 for number, line in item:
                     for kind, entry_id in CITATION.findall(line):
-                        if entry_id not in (fact_ids if kind == "fact" else question_ids):
+                        if not ID.fullmatch(entry_id):
+                            self.problems.append(f"{rel}:{number}: [{kind}:{entry_id}] is no citation the "
+                                                 f"check can read: write [{kind}:<id>], with no spaces")
+                        elif entry_id not in (fact_ids if kind == "fact" else question_ids):
                             self.problems.append(f"{rel}:{number}: [{kind}:{entry_id}] is not in "
                                                  f"{FACTS_FILE}")
                         elif kind == "fact" and entry_id in corrections and not any(
@@ -914,7 +954,7 @@ class PartSkillCheck:
                             self.problems.append(f"{rel}:{number}: [fact:{entry_id}] is corrected by the "
                                                  f"errata: cite {errata} with it")
                 match = NOT_IN_DATASHEET.search(text)
-                if match and "[open:" not in text:
+                if match and not any(kind == "open" for kind, _ in cited):
                     number = line_of(item, match.start())
                     self.problems.append(f'{rel}:{number}: "not in the datasheet" with no [open:<id>] in the '
                                          f"same item: add the question to open_questions")
@@ -959,7 +999,7 @@ class PartSkillCheck:
                                  f"{name} is {digest}")
             return
         try:
-            self.pages[source_id] = [normalized(text) for text in page_texts(Document(data))]
+            self.pages[source_id] = [normalized(text) for text in extract_pages(data)]
         except PdfError as error:
             self.problems.append(f"{source_id}: {name}: {error}")
 
@@ -1096,7 +1136,11 @@ def command_check(args):
         print(f"Error: --pdf {unknown[0]}=: no source has this id in {facts_file}", file=sys.stderr)
         return 2
     check = PartSkillCheck(args.folder, pdf_paths)
-    check.run(data)
+    try:
+        check.run(data)
+    except (OSError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
     return check.report()
 
 

@@ -9,6 +9,7 @@ Run from the repository root:
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -271,6 +272,28 @@ class TextTests(ScriptTestCase):
         result = self.text_of(pdf + update)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "[page 1]\nSecond version\n\n")
+
+    def test_a_unicode_map_range_that_runs_past_its_last_code_does_not_crash(self):
+        # <FFFF> plus one does not fit in two bytes: the codes past it get no character from the map.
+        cmap = ("begincmap 1 begincodespacerange <00> <FF> endcodespacerange "
+                "1 beginbfrange <00> <02> <FFFF> endbfrange endcmap")
+        font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 51 0 R >>"
+        pdf = pdf_of_pages(["BT /F1 10 Tf 72 720 Td <0001> Tj ET"], font=font, extra={51: stream(cmap)})
+        result = self.text_of(pdf)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\n\uffff\ufffd\n\n")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
+                     "root reads a file with no read permission")
+    def test_a_pdf_it_may_not_read_fails_with_a_message(self):
+        path = self.write_pdf(pdf_of_pages([text_ops(["Locked"])]))
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o600)
+        result = self.run_script("text", path)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("Permission denied", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_a_file_that_is_no_pdf_fails(self):
         result = self.run_script("text", self.write_pdf(b"<html>Download failed</html>"))
@@ -741,6 +764,67 @@ class CheckTests(ScriptTestCase):
         self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
                                "SKILL.md:12: [fact:chip-id] is corrected by the errata: cite "
                                "[fact:chip-id-rev-b] with it")
+
+
+    def datasheet_with_page_one(self, line):
+        """The good datasheet, with line as the text of page 1."""
+        return pdf_of_pages([text_ops([line])] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]])
+
+    def test_a_quote_that_starts_with_a_minus_does_not_match_a_dash_after_a_number(self):
+        # "0 -40" is a range from 0 to 40, not -40.
+        self.datasheet = self.datasheet_with_page_one("Range 0 \x9640 \xb0C")
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="-40 \u00b0C"))
+        self.assert_fails_with(self.check(self.part_skill(facts)),
+                               'vdd-range: quote not found on datasheet page 1: "-40 \u00b0C"')
+
+    def test_a_quote_that_starts_with_a_number_does_not_match_after_its_minus_sign(self):
+        # "40 to 85" on a page that reads "-40 to 85" would drop the sign.
+        self.datasheet = self.datasheet_with_page_one("Range -40 to 85 C")
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
+        self.assert_fails_with(self.check(self.part_skill(facts)),
+                               'vdd-range: quote not found on datasheet page 1: "40 to 85 C"')
+
+    def test_a_quote_that_starts_with_a_number_matches_after_a_range_dash(self):
+        # In "1.71-3.6 V" the dash joins two numbers: "3.6 V" is the upper end, not a negative value.
+        self.datasheet = self.datasheet_with_page_one("VDD 1.71-3.6 V")
+        facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="3.6 V"))
+        result = self.check(self.part_skill(facts))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_an_open_citation_with_no_id_does_not_count(self):
+        skill_md = SKILL_MD + "- The I2C clock stretching limit: not in the datasheet [open:].\n"
+        result = self.check(self.part_skill(skill_md=skill_md))
+        self.assert_fails_with(result, "SKILL.md:12: [open:] is no citation the check can read: write "
+                                       "[open:<id>], with no spaces")
+        self.assertIn('SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item',
+                      result.stdout)
+
+    def test_a_citation_with_a_space_in_it_fails(self):
+        skill_md = SKILL_MD + "- chip_id reads 0x60 [fact: chip-id].\n"
+        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
+                               "SKILL.md:12: [fact: chip-id] is no citation the check can read: write "
+                               "[fact:<id>], with no spaces")
+
+    def test_markdown_that_is_not_utf8_is_an_error(self):
+        folder = self.part_skill()
+        (folder / "SKILL.md").write_bytes(SKILL_MD.encode("utf-8") + b"- Range \xb0C\n")
+        result = self.check(folder)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("SKILL.md: not UTF-8 text", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
+                     "root reads a file with no read permission")
+    def test_a_pinned_pdf_it_may_not_read_is_an_error(self):
+        folder = self.part_skill()
+        path = folder / "source" / "datasheet.pdf"
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o600)
+        result = self.check(folder)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("Permission denied", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":

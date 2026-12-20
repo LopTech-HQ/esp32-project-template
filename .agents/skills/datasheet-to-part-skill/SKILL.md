@@ -23,9 +23,15 @@ facts are cited, never assumed. `./scripts/datasheet.py check` proves every cite
 
 ## Tools
 
-`./scripts/datasheet.py`, with Python 3.9 or later and nothing to install: it runs on the host and in the
-dev image. It reads most datasheets as they come. It refuses encrypted PDFs and says so, names a stream
-filter it cannot decode, reads a scanned page as empty, and shows a character it cannot read as U+FFFD.
+`./scripts/datasheet.py` needs Python 3.9 or later and its standard library, nothing else: it runs on the
+host and in the dev image. It names a stream filter it cannot decode, reads a scanned page as empty, and
+shows a character it cannot read as U+FFFD.
+
+**Encrypted PDFs.** Many vendors encrypt their datasheets with an empty user password: a PDF viewer opens
+them with no password, but their text is encrypted. The script refuses every encrypted PDF, that kind
+included, and says so. Stop there and tell the user; issue #120 settles how such a datasheet is read. Do not
+work around it with a decrypted copy or another tool's text: the check would then prove the quotes against
+a file the source pin does not name.
 
 ## 1. Get the sources
 
@@ -132,10 +138,10 @@ it is and to use it for driver work on that part.
 ```
 
 - `id`: letters, digits, `.`, `_` and `-`; one per fact or open question.
-- `quote`: the source text, copied from the text of step 3. It is matched as whole words, each run of
-  whitespace as one space, so a quote may run across lines and table cells; dashes and quote marks match
-  their plain forms. Quote enough to carry the value and what it belongs to, from one page: a fact that
-  spans two pages gets a fact per page.
+- `quote`: the source text, copied from the text of step 3. It is matched as whole words and whole
+  numbers, a minus sign kept with its number, each run of whitespace as one space, so a quote may run
+  across lines and table cells; dashes and quote marks match their plain forms. Quote enough to carry the
+  value and what it belongs to, from one page: a fact that spans two pages gets a fact per page.
 - `kind: "figure"` with a `reading` (what was read, and where on the figure) in place of `quote`.
 - `overrides` on every errata fact: the id of the datasheet fact it corrects, or `false` when the datasheet
   has no fact on it.

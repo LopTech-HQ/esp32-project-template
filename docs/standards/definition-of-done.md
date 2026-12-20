@@ -51,6 +51,9 @@ docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspac
     --user "$(id -u):$(id -g)" -e HOME=/tmp "$image:$tag" ./tests/host/run_tests.sh
 ```
 
+The part skill check, `./scripts/datasheet.py`, needs Python 3.9 or later and its standard library only, so it
+runs on the host as well as in the dev image.
+
 ### The Steps in Detail
 
 - **E2E suites.** Every suite boots the firmware, so a change to code that runs at boot reaches all of them.
