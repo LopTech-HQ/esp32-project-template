@@ -34,7 +34,8 @@ from a copy of the main checkout's index. The index lives in .cache/ in the chec
 
 Docker runs the container as this account, so what it writes into the checkout stays this account's. When
 the docker command is Podman (podman-docker), it runs as container root, which rootless Podman maps to this
-account. CODE_NAV_DEBUG=1 shows clangd's log.
+account. On a host with no docker command but a podman command, the containers run through `podman`, the
+same way: as container root. CODE_NAV_DEBUG=1 shows clangd's log.
 
 Exit code: 0 answered, 1 no answer (no result, check found errors, or clangd failed or did not answer in
 time), 2 usage error, 3 not set up here (use grep), 4 no answer yet because the index is still being built.
@@ -89,7 +90,7 @@ SYMBOL_KINDS = {5: "class", 6: "method", 8: "field", 9: "constructor", 10: "enum
                 12: "function", 13: "variable", 14: "constant", 22: "enum-member", 23: "struct",
                 26: "type-parameter"}
 
-NO_DOCKER = "Docker is not installed, so clangd cannot run in the dev image. Use grep."
+NO_DOCKER = "Neither docker nor podman is installed, so clangd cannot run in the dev image. Use grep."
 # Exit codes besides 0 (answered) and 1 (no answer): a usage error, a machine or checkout not set up for
 # lookups (use grep), and an index not built yet.
 USAGE = 2
@@ -118,13 +119,16 @@ class Config:
 
 @dataclass(frozen=True)
 class Engine:
-    """The container engine behind the docker command: Docker, or Podman's Docker-compatible command."""
+    """The container engine and the command that runs it: Docker, Podman behind the docker command
+    (podman-docker), or the podman command itself on a host that has no docker command."""
 
     podman: bool
+    command: str = "docker"
 
 
 DOCKER = Engine(podman=False)
 PODMAN = Engine(podman=True)
+PODMAN_COMMAND = Engine(podman=True, command="podman")
 
 
 @dataclass(frozen=True)
@@ -140,32 +144,36 @@ def engine_from_version(version):
 
 
 def find_engine():
-    """The engine behind the docker command. Raises CodeNavError when there is none this account can use."""
-    try:
-        version = subprocess.run(["docker", "--version"], capture_output=True, text=True, check=False)
-        usable = subprocess.run(["docker", "info"], capture_output=True, check=False).returncode == 0
-    except FileNotFoundError:
-        raise CodeNavError(NO_DOCKER) from None
-    if not usable:
+    """The engine to run the dev image with: the docker command (Docker, or Podman behind it), and only when
+    there is none the podman command. Raises CodeNavError when there is none this account can use."""
+    if shutil.which("docker") is None:
+        if shutil.which("podman") is None:
+            raise CodeNavError(NO_DOCKER)
+        if subprocess.run(["podman", "info"], capture_output=True, check=False).returncode != 0:
+            raise CodeNavError("podman info failed: this account cannot use Podman (is rootless Podman set "
+                               "up for it?). Use grep.")
+        return PODMAN_COMMAND
+    version = subprocess.run(["docker", "--version"], capture_output=True, text=True, check=False)
+    if subprocess.run(["docker", "info"], capture_output=True, check=False).returncode != 0:
         raise CodeNavError("docker info failed: this account cannot use Docker (is it in the docker group, "
                            "is the daemon running?). Use grep.")
     return engine_from_version(version.stdout)
 
 
-def find_image(checkout, *, pull, local_has=None, registry_has=None, pull_image=None):
-    """<image>:<tag>, the dev image of the checkout, through dev_image's lookup. With pull=False (a lookup)
-    only an image already on this machine counts; with pull=True (setup) the published one is pulled when it
-    is not. Raises CodeNavError with what to do."""
+def find_image(checkout, engine, *, pull, local_has=None, registry_has=None, pull_image=None):
+    """<image>:<tag>, the dev image of the checkout, through dev_image's lookup with the engine's command.
+    With pull=False (a lookup) only an image already on this machine counts; with pull=True (setup) the
+    published one is pulled when it is not. Raises CodeNavError with what to do."""
     if not pull:
         registry_has = lambda reference: False  # noqa: E731 - nothing is asked of the registry
     try:
-        return dev_image.find_or_pull(checkout.root, local_has=local_has, registry_has=registry_has,
-                                      pull=pull_image, announce=info)
+        return dev_image.find_or_pull(checkout.root, engine=engine.command, local_has=local_has,
+                                      registry_has=registry_has, pull=pull_image, announce=info)
     except dev_image.SetupError as error:
         raise CodeNavError(str(error)) from None
     except dev_image.ImageError as error:
         if error.kind == "docker_missing":
-            raise CodeNavError(NO_DOCKER) from None
+            raise CodeNavError(f"{error} Use grep.") from None
         if error.kind == "not_published" and not pull:
             raise CodeNavError("The dev image is not on this machine yet. Use grep for now: "
                                "./scripts/code_nav.py setup pulls it once (several GB, can take a long "
@@ -192,7 +200,7 @@ def container_command(engine, image, checkout, config, command, *, workdir=None,
     container's path. The image's entrypoint loads the ESP-IDF environment first."""
     # Rootless Podman: container root is this account. Any other user maps to a borrowed ID.
     user = "0:0" if engine.podman else f"{os.getuid()}:{os.getgid()}"
-    argv = ["docker", "run", "--rm"]
+    argv = [engine.command, "run", "--rm"]
     if interactive:
         argv += ["-i", "--init"]
     argv += ["--user", user, "-e", "HOME=/tmp"]
@@ -722,7 +730,7 @@ def run(args):
     if path is not None and not path.is_relative_to(checkout.root):
         raise CodeNavError(f"{path} is not in this checkout ({checkout.root}).", USAGE)
     engine = find_engine()
-    image = find_image(checkout, pull=args.command == "setup")
+    image = find_image(checkout, engine, pull=args.command == "setup")
     ensure_compile_list(engine, image, checkout, config)
     seed_index(checkout, config)
     write_clangd_config(checkout)
