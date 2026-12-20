@@ -32,8 +32,8 @@ Where the tools run:
     On Linux the port is passed into the container (docker run --device). Docker on macOS and Windows cannot
     pass a USB serial port into a container, so there, and on Linux with --bridge, the tool starts esptool's
     RFC 2217 server (esp_rfc2217_server) for the port on this machine, listening on 127.0.0.1 only, and
-    points the container at it. That needs esptool for the Python that runs this script; on Linux, run it
-    with the python3 of a virtualenv that has esptool. How to get it: README.md > Host Tools > esptool.
+    points the container at it. That needs esptool for the Python that runs this script.
+    How to get it: README.md > Host Tools > esptool.
 
 A unit that booted a release image is in secure download mode: its flash cannot be read over serial. info,
 coredump and erase stop with a plain message there instead of an esptool error.
@@ -413,10 +413,9 @@ class Bridge:
         if importlib.util.find_spec("esp_rfc2217_server") is None:
             message = f"The bridge needs esptool for this Python ({sys.executable}). "
             if platform.system() == "Linux":
-                # pipx keeps esptool in a venv of its own, and Ubuntu 23.04 and later refuse a system pip
-                # install, so what works is a virtualenv that board.py itself runs with.
-                message += ("On Linux, install it in a virtualenv and run board.py with that virtualenv's "
-                            "python3. ")
+                # Linux needs no esptool: the README's esptool section is for macOS and Windows only.
+                raise SetupError(message + "On Linux the port is passed into the container, so leave out "
+                                 "--bridge; it only tests the macOS and Windows route here.")
             raise SetupError(message + "See README.md > Host Tools > esptool")
         self.tcp_port = free_tcp_port()
         command = [sys.executable, "-c", BRIDGE_SHIM, BRIDGE_HOST, "-p", str(self.tcp_port), self.port]

@@ -33,8 +33,8 @@ for testing BLE provisioning with Python script.
 
 1. **Install the host tools**:
 
-    - Docker, git, the GitHub CLI and Python 3; on Linux also pyserial, and esptool for `--bridge` only; on
-      macOS and Windows also esptool and the board's USB serial driver. "Host Tools" below says how for each.
+    - Docker, git, the GitHub CLI and Python 3; on Linux also pyserial; on macOS and Windows also esptool and
+      the board's USB serial driver. "Host Tools" below says how for each.
     - `./scripts/check_host.py` lists the ones missing, each with its section there. It installs nothing.
 
 2. **Install VS Code**:
@@ -78,7 +78,7 @@ ESP-IDF and the other toolchains live in the dev container, so the host needs on
 | GitHub CLI (`gh`) | yes | yes | in WSL |
 | Python 3.9 or later, as `python3` | yes | yes | in WSL |
 | pyserial | for `python3` | not needed | not needed |
-| esptool | only for `--bridge` | for `python3` | in Windows |
+| esptool | not needed | for `python3` | in Windows |
 | USB serial driver | built in | built in | in Windows |
 | gitleaks 8.30.1, optional | release archive | release archive | in WSL |
 
@@ -136,23 +136,9 @@ Windows ("esptool" below). It has to be installed for the same `python3` the scr
 
 ### esptool
 
-macOS and Windows need it; Linux only for `./scripts/board.py <command> --bridge`. Docker on macOS and Windows
-cannot pass the board's USB serial port into the container, so esptool's RFC 2217 server serves it from the
-host ("The serial port" under "Flash the Board"). `--bridge` does the same on Linux; without it the port is
-passed in.
+macOS and Windows only. Docker there cannot pass the board's USB serial port into the container, so esptool's
+RFC 2217 server serves it from the host ("The serial port" under "Flash the Board").
 
-- **Linux**: the bridge imports `esp_rfc2217_server`, so esptool has to be installed for the `python3` that runs
-  `board.py`. `pipx install esptool` does not do: pipx keeps esptool in a virtualenv of its own, not in that
-  `python3`. Neither does `sudo apt install esptool`: Ubuntu 24.04's package is 4.7.0, which ships no
-  `esp_rfc2217_server` module and is older than the esptool in the dev image. Ubuntu 23.04 and later also
-  refuse `pip install` into the system's Python. Use a virtualenv, and run `board.py` with its `python3`
-  (esptool brings pyserial, so the board is found too):
-    ```bash
-    sudo apt install python3-venv    # Debian and Ubuntu; the venv module is a package of its own there
-    python3 -m venv ~/.venvs/board-tools
-    ~/.venvs/board-tools/bin/python3 -m pip install esptool
-    ~/.venvs/board-tools/bin/python3 ./scripts/board.py info --bridge
-    ```
 - **macOS**: `python3 -m pip install esptool`, for the same `python3` the scripts run with: the board tools
   start the server with it.
 - **Windows**: in Windows, not in WSL. Install [Python for Windows](https://www.python.org/downloads/windows/)
