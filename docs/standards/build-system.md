@@ -259,6 +259,10 @@ To clear the warning, either:
 - move the value into the overlay file it belongs to, with the maintainer's OK, and then delete
   `<build dir>/sdkconfig`.
 
+Before you flash, check the `<build dir>/sdkconfig` of the folder the image comes from, not another
+variant's. Reason: each build folder keeps its own sdkconfig, and one that is older than a changed default can
+carry a value that no file in the repository gives.
+
 Release builds fail on drift because a release must be exactly what the committed files describe; a value
 from someone's menuconfig session must never reach a signed image. `build_release.sh` starts each release from
 an empty folder, so a release only drifts when something edits the configuration during the build. There is
