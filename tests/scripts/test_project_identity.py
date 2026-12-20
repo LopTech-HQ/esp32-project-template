@@ -131,7 +131,7 @@ class ShowTests(IdentityTestCase):
             "docs/requirements.md: Project `<project name>` (placeholder)",
             "docs/requirements.md: the template's changelog (placeholder)",
             "CHANGELOG.md: an empty [Unreleased] (placeholder)",
-            "version.txt: 0.0.0 (placeholder)",
+            "version.txt: 0.0.0 (nothing released yet)",
             ".github/CODEOWNERS: no file (placeholder)",
         ])
 
@@ -153,6 +153,28 @@ class ShowTests(IdentityTestCase):
             "version.txt: 0.1.0",
             ".github/CODEOWNERS: * @alice",
         ])
+
+    def test_a_version_of_0_0_0_reads_as_nothing_released_after_a_full_setup(self):
+        # The skill leaves 0.0.0 on purpose for a project with no release: that is no step still to do.
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "alice",
+                                         "--description", "A smart plug.")[0], 0)
+
+        code, out, err = self.run_script(root, "show")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("version.txt: 0.0.0 (nothing released yet)", out.splitlines())
+        self.assertNotIn("(placeholder)", out)
+
+    def test_the_owners_show_as_the_file_holds_them(self):
+        root = self.make_project()
+        self.assertEqual(self.run_script(root, "set", "smart_plug", "--owner", "@MixedCase",
+                                         "--owner", "@Example-Org/Firmware-Team")[0], 0)
+
+        code, out, err = self.run_script(root, "show")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn(".github/CODEOWNERS: * @MixedCase @Example-Org/Firmware-Team", out.splitlines())
 
     def test_reads_every_field_of_this_checkout(self):
         # The template's own files hold the placeholders, a project's hold its identity: both read cleanly.
@@ -413,6 +435,30 @@ class SecondRunTests(IdentityTestCase):
 
         self.assertEqual(code, 0, out + err)
         self.assertIn("Already set: .github/CODEOWNERS", out)
+
+    def test_set_prints_each_owner_as_written_and_a_run_in_another_case_changes_nothing(self):
+        root = self.make_project()
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "@MixedCase")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("Set: .github/CODEOWNERS: * @MixedCase", out.splitlines())
+        self.assertIn("* @MixedCase", self.read(root, ".github/CODEOWNERS").splitlines())
+        before = self.snapshot(root)
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "@mixedcase")
+
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Already set: .github/CODEOWNERS: * @MixedCase", out.splitlines())
+        self.assertEqual(self.snapshot(root), before)
+
+    def test_a_refusal_names_the_owners_as_the_file_holds_them(self):
+        root = self.make_project(dict(TEMPLATE_FILES, **{".github/CODEOWNERS": "* @Dave\n"}))
+
+        code, out, err = self.run_script(root, "set", "smart_plug", "--owner", "@Alice")
+
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(".github/CODEOWNERS holds * @Dave, not * @Alice", err)
 
     def test_folder_rules_added_to_codeowners_keep_it_set(self):
         # The file invites them: a folder gets its own owners from a line below the * rule.
