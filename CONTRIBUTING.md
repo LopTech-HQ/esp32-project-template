@@ -114,9 +114,11 @@ The ESP-IDF jobs run in the dev image: the dev container's image, pulled from th
 locally in the dev container.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
-In the template itself every check also runs with the examples stripped (`scripts/strip_template_examples.py`):
-`.github/workflows/template_checks.yml` calls these checks with the strip as their setup command, and its jobs
-are named `Examples stripped / <check>`. Require them too. The strip removes this paragraph and that workflow.
+In the template itself every check also runs on the tree a new project is in after `/new-project`: the
+examples stripped (`scripts/strip_template_examples.py`), then the identity set with made-up values that say
+they are a CI probe (`scripts/project_identity.py set`). `.github/workflows/template_checks.yml` calls these
+checks with those two commands as their setup, and its jobs are named `Examples stripped / <check>`. Require
+them too. The strip removes this paragraph and that workflow.
 <!-- TEMPLATE-EXAMPLE-END strip -->
 
 ### Dev Image
