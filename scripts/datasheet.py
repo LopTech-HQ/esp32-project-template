@@ -79,7 +79,7 @@ class PdfError(Exception):
     """A PDF pdftotext cannot read."""
 
 
-class PasswordRequired(Exception):
+class PasswordError(Exception):
     """A PDF that needs a password to open. The script takes none, so this stops a run (exit 2)."""
 
 
@@ -88,7 +88,7 @@ def extract_pages(data):
 
     The one place the commands read a PDF. pdftotext (poppler) does the reading: it ends each page with a
     form feed. A missing pdftotext is an OSError that names the dev image, which has it; a PDF that needs a
-    password to open is PasswordRequired."""
+    password to open is PasswordError."""
     if b"%PDF-" not in data[:1024]:
         raise PdfError("not a PDF: no %PDF- header in its first 1024 bytes (a failed download is often an "
                        "HTML page)")
@@ -107,7 +107,7 @@ def extract_pages(data):
         # pdftotext reports a broken file line by line as it reads; its last line says why it stopped.
         lines = result.stderr.decode("utf-8", "replace").strip().splitlines()
         if lines and "Incorrect password" in lines[-1]:
-            raise PasswordRequired("the PDF needs a password to open, and the script takes none: a source "
+            raise PasswordError("the PDF needs a password to open, and the script takes none: a source "
                                    "must open without one")
         reason = lines[-1] if lines else f"exit code {result.returncode}"
         raise PdfError(f"pdftotext cannot read it: {reason}")
@@ -368,8 +368,8 @@ class PartSkillCheck:
             self.pages[source_id] = [normalized(text) for text in extract_pages(data)]
         except PdfError as error:
             self.problems.append(f"{source_id}: {name}: {error}")
-        except PasswordRequired as error:
-            raise PasswordRequired(f"{source_id}: {name}: {error}") from None
+        except PasswordError as error:
+            raise PasswordError(f"{source_id}: {name}: {error}") from None
 
     def check_fact(self, fact, fact_id):
         kind = fact.get("kind", "text")
@@ -494,7 +494,7 @@ def read_facts(facts_file):
 def command_text(args):
     try:
         texts = extract_pages(args.pdf.read_bytes())
-    except (OSError, PdfError, PasswordRequired) as error:
+    except (OSError, PdfError, PasswordError) as error:
         print(f"Error: {args.pdf}: {error}", file=sys.stderr)
         return 2
     sys.stdout.write(format_pages(texts))
@@ -522,7 +522,7 @@ def command_check(args):
     check = PartSkillCheck(args.folder, pdf_paths)
     try:
         check.run(data)
-    except (OSError, ValueError, PasswordRequired) as error:
+    except (OSError, ValueError, PasswordError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
     return check.report()

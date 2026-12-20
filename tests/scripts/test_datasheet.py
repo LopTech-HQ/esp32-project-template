@@ -97,49 +97,13 @@ def rc4(key, data):
     return bytes(out)
 
 
-def encrypted_pdf(pages, user=b"", owner=b"owner"):
-    """A PDF of pages (each a list of lines), encrypted with the standard security handler, revision 2 (RC4,
-    40-bit key),
-    every stream with its object's key. With the default empty user password it is encrypted the way vendors
-    encrypt datasheets: a viewer opens it with no password, and the owner password only limits what it may
-    do. Objects are numbered as pdf_of_pages numbers them."""
-    file_id = bytes(range(16))
-    padded_user = (user + PASSWORD_PAD)[:32]
-    owner_key = hashlib.md5((owner + PASSWORD_PAD)[:32]).digest()[:5]
-    o_entry = rc4(owner_key, padded_user)
-    permissions = -4
-    key = hashlib.md5(padded_user + o_entry + permissions.to_bytes(4, "little", signed=True)
-                      + file_id).digest()[:5]
-    u_entry = rc4(key, PASSWORD_PAD)
-
-    def object_key(number):
-        return hashlib.md5(key + number.to_bytes(3, "little") + (0).to_bytes(2, "little")).digest()[:10]
-
-    objects = {1: "<< /Type /Catalog /Pages 2 0 R >>", 3: HELVETICA,
-               50: f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> "
-                   f"/P {permissions} >>"}
-    kids = []
-    for index, lines in enumerate(pages):
-        page, body = 10 + 2 * index, 11 + 2 * index
-        kids.append(f"{page} 0 R")
-        objects[page] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {body} 0 R >>")
-        content = rc4(object_key(body), zlib.compress(text_ops(lines).encode("latin-1")))
-        objects[body] = (f"<< /Length {len(content)} /Filter /FlateDecode >>\nstream\n".encode("latin-1")
-                         + content + b"\nendstream")
-    objects[2] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
-    trailer = f"/Encrypt 50 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]".encode("latin-1")
-    return build_pdf(objects).replace(b"/Root 1 0 R >>", b"/Root 1 0 R " + trailer + b" >>")
-
-
 HELVETICA = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
 
 
-def pdf_of_pages(contents, extra=None):
-    """A PDF with one page per content stream in contents, every page with Helvetica as /F1.
-
-    Objects: 1 catalog, 2 page tree, 3 the font, then a page and its content per page; extra adds objects
-    from number 50 on, for a test that needs more."""
+def page_objects(contents, content_stream):
+    """The objects of a PDF with one page per content stream in contents, every page with Helvetica as /F1:
+    1 catalog, 2 page tree, 3 the font, then a page and its content per page, from number 10 on.
+    content_stream(number, content) makes the body of content object number."""
     objects = {1: "<< /Type /Catalog /Pages 2 0 R >>", 3: HELVETICA}
     kids = []
     for index, content in enumerate(contents):
@@ -147,10 +111,43 @@ def pdf_of_pages(contents, extra=None):
         kids.append(f"{page} 0 R")
         objects[page] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
                          f"/Resources << /Font << /F1 3 0 R >> >> /Contents {body} 0 R >>")
-        objects[body] = stream(content)
+        objects[body] = content_stream(body, content)
     objects[2] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    return objects
+
+
+def pdf_of_pages(contents, extra=None):
+    """A PDF with one page per content stream in contents (see page_objects); extra adds objects from
+    number 50 on, for a test that needs more."""
+    objects = page_objects(contents, lambda number, content: stream(content))
     objects.update(extra or {})
     return build_pdf(objects)
+
+
+def encrypted_pdf(pages, user=b"", owner=b"owner", permissions=-4):
+    """A PDF of pages (each a list of lines), encrypted with the standard security handler, revision 2 (RC4,
+    40-bit key), every content stream with its object's key; permissions is /P, everything allowed by
+    default. With the default empty user password it is encrypted the way vendors encrypt datasheets: a
+    viewer opens it with no password, and the owner password only limits what it may do."""
+    file_id = bytes(range(16))
+    padded_user = (user + PASSWORD_PAD)[:32]
+    owner_key = hashlib.md5((owner + PASSWORD_PAD)[:32]).digest()[:5]
+    o_entry = rc4(owner_key, padded_user)
+    key = hashlib.md5(padded_user + o_entry + permissions.to_bytes(4, "little", signed=True)
+                      + file_id).digest()[:5]
+    u_entry = rc4(key, PASSWORD_PAD)
+
+    def encrypted_stream(number, content):
+        object_key = hashlib.md5(key + number.to_bytes(3, "little") + (0).to_bytes(2, "little")).digest()[:10]
+        data = rc4(object_key, zlib.compress(content.encode("latin-1")))
+        header = f"<< /Length {len(data)} /Filter /FlateDecode >>\nstream\n".encode("latin-1")
+        return header + data + b"\nendstream"
+
+    objects = page_objects([text_ops(lines) for lines in pages], encrypted_stream)
+    objects[50] = (f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> "
+                   f"/P {permissions} >>")
+    trailer = f"/Encrypt 50 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]".encode("latin-1")
+    return build_pdf(objects).replace(b"/Root 1 0 R >>", b"/Root 1 0 R " + trailer + b" >>")
 
 
 class ScriptTestCase(unittest.TestCase):
@@ -212,6 +209,12 @@ class TextTests(ScriptTestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("the PDF needs a password to open, and the script takes none", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_reads_a_pdf_that_forbids_printing_and_copying(self):
+        # The owner password's limits: no printing (bit 3) and no copying of text (bit 5) in /P.
+        result = self.text_of(encrypted_pdf([["Supply voltage 1.8 V"]], permissions=-4 - 4 - 16))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "[page 1]\nSupply voltage 1.8 V\n\n")
 
     def test_reads_a_pdf_encrypted_with_aes_and_an_empty_user_password(self):
         result = self.run_script("text", AES_DATASHEET)
