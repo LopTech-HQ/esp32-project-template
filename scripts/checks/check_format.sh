@@ -13,9 +13,9 @@
 #
 # A tool is needed only when the tree has files for it: a tree without Python files needs no ruff.
 #
-# CI pins clang-format 18.1.3 and ruff 0.17.6 (.github/workflows/pr_checks.yml, Format job). Other versions
+# CI pins clang-format 19.1.2 and ruff 0.17.6 (.github/workflows/pr_checks.yml, Format job). Other versions
 # format a few constructs differently, so install the same versions when this check and your editor disagree:
-#   pipx install clang-format==18.1.3
+#   pipx install clang-format==19.1.2
 #   pipx install ruff==0.17.6
 #
 # Exit code: 0 when every file is formatted (or was rewritten with --fix), 1 when a file is not, 2 on a usage
@@ -56,7 +56,7 @@ if [[ ${#C_FILES[@]} -eq 0 && ${#PY_FILES[@]} -eq 0 ]]; then
 fi
 
 if [[ ${#C_FILES[@]} -gt 0 ]] && ! command -v "${CLANG_FORMAT}" >/dev/null 2>&1; then
-    echo "Error: ${CLANG_FORMAT} not found. Install the CI version: pipx install clang-format==18.1.3" >&2
+    echo "Error: ${CLANG_FORMAT} not found. Install the CI version: pipx install clang-format==19.1.2" >&2
     exit 2
 fi
 if [[ ${#PY_FILES[@]} -gt 0 ]] && ! command -v "${RUFF}" >/dev/null 2>&1; then

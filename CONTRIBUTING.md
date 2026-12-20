@@ -95,7 +95,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 
 | Check | Runs | Fails when |
 |---|---|---|
-| `Format` | `./scripts/checks/check_format.sh` with clang-format 18.1.3 and ruff 0.17.6 | a C or C++ file does not match `.clang-format`, or a Python file is not what `ruff format` makes of it (`ruff.toml`) |
+| `Format` | `./scripts/checks/check_format.sh` with clang-format 19.1.2 and ruff 0.17.6 | a C or C++ file does not match `.clang-format`, or a Python file is not what `ruff format` makes of it (`ruff.toml`) |
 | `Lint` | `./scripts/checks/lint.sh`: shellcheck, and ruff 0.17.6 with `ruff.toml` | a shell or Python file has a finding, a Python line over 110 characters included |
 | `Secrets` | `./scripts/checks/check_secrets.sh <base>` with gitleaks 8.30.1, then the scan's own tests on a generated key | a commit the change adds holds a key, a token or a certificate's private key, or the scan no longer finds a generated one |
 | `Agent docs` | `./scripts/checks/check_agent_docs.py` | an agent doc names a path or slash command that does not exist, or the README names a path that does not exist, or the README, `AGENTS.md` and `docs/agent-usage-guide.md` name different skills, or the README's and `AGENTS.md`'s skill tables differ in their words |
@@ -104,7 +104,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
-| `Script tests` | `REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 ./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails, or the dev image lacks gitleaks, pdftotext or ruff |
+| `Script tests` | `REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 REQUIRE_CLANG_FORMAT=1 ./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails, or the dev image lacks gitleaks, pdftotext, ruff or clang-format, or its clang-format is not the version the `Format` check installs |
 | `Skill frontmatter` | `./scripts/checks/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
 | `Part skills` | `./scripts/checks/check_part_skills.py`: `./scripts/dev/datasheet.py check` on each `.agents/skills/part-*/` whose pinned PDFs are committed under its `source/`; a part skill whose PDF is not committed is listed as not checked, and CI downloads nothing | a fact of a part skill is not on its PDF's page, a pin's checksum does not match, or a citation is wrong (`datasheet.py`'s own list); a template or project with no part skill passes |
 | `Build variants` | `./scripts/checks/check_variants.sh` | the dev, test and release configurations leak into each other |
@@ -130,7 +130,11 @@ calls these checks with those two commands as their setup, and its jobs are name
 
 CI does not build the dev container's image, it pulls it: `ghcr.io/<owner>/<repository>-dev`, tagged with a
 hash of the committed files the image is built from. So `.devcontainer/Dockerfile` is the only place that
-names the ESP-IDF version, the QEMU build and the tool versions, and CI runs with exactly those.
+names the ESP-IDF version, the QEMU build and the tool versions of the jobs that run in the image, and they
+run with exactly those. The `Format`, `Lint` and `Secrets` jobs run outside it and install clang-format,
+ruff and gitleaks at the image's versions: its ruff and gitleaks are pinned in the Dockerfile, its
+clang-format is ESP-IDF's esp-clang, and the `Script tests` check fails when a pinned version differs from
+the image's.
 
 The image is built from every file in `.devcontainer/` except `devcontainer.json`. That file holds the dev
 container's own settings: editor settings, and build arguments such as the AWS tools
@@ -149,6 +153,12 @@ docker logout ghcr.io             # the login is only for the push; without a cr
 ```
 
 To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
+The image's clang-format is ESP-IDF's esp-clang: the new ESP-IDF's `tools/tools.json` gives its version, in
+the `esp-clang` entry. If that is not the pin's version, then before you publish, move the `Format` job's
+pin to it, then the Dockerfile's comment and each other place the pin test lists: a Dockerfile edit after
+publishing changes the tag again. The `Script tests` check fails, naming the image's clang-format, when they
+differ. Then run `./scripts/checks/check_format.sh --fix` in the dev container, which has the new
+clang-format.
 `./scripts/dev/dev_image.py name` prints the image a checkout belongs to.
 
 The first push of a package needs two more steps, on the package's page on GitHub. Connect it to the
@@ -178,9 +188,9 @@ everything:
 ./scripts/checks/check_format.sh --fix
 ```
 
-The `Format` check uses clang-format 18.1.3 and ruff 0.17.6. Other versions format a few constructs
+The `Format` check uses clang-format 19.1.2 and ruff 0.17.6. Other versions format a few constructs
 differently; when the check and your editor disagree, install the same versions with
-`pipx install clang-format==18.1.3` and `pipx install ruff==0.17.6`.
+`pipx install clang-format==19.1.2` and `pipx install ruff==0.17.6`.
 
 ### Commit Hook
 

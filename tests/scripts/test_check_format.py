@@ -4,11 +4,14 @@ Each test builds a small git repository with a copy of the script, the repo's ru
 runs the script there the way CI does, and reads its exit code, its report and the files afterwards.
 
 The Python tests need ruff and skip without it. The Script tests PR check sets REQUIRE_RUFF=1, which turns a
-missing ruff into a failure there, so there they always run: the dev image has ruff.
+missing ruff into a failure there, so there they always run: the dev image has ruff. The C tests need
+clang-format, and REQUIRE_CLANG_FORMAT=1 does the same for it.
 
 The pin tests keep every ruff and clang-format version the repo names equal to the one place that sets it, the
 dev image's ARG for ruff and the Format job's install for clang-format: CI's installs, the install hints and
-the prose, so a bump that misses one place fails and names it.
+the prose, so a bump that misses one place fails and names it. With REQUIRE_CLANG_FORMAT=1 one more test
+checks that the installed clang-format, the dev image's in the Script tests check, is the Format job's
+version.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -26,12 +29,17 @@ from typing import NamedTuple
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "checks" / "check_format.sh"
 
-# REQUIRE_RUFF=1, set by the Script tests PR check, turns a missing ruff into failures, never skips.
+# REQUIRE_RUFF=1 and REQUIRE_CLANG_FORMAT=1, set by the Script tests PR check, turn a missing ruff or
+# clang-format into failures, never skips.
 needs_ruff = unittest.skipIf(
     shutil.which("ruff") is None and os.environ.get("REQUIRE_RUFF") != "1",
     "ruff is not installed (the Script tests PR check sets REQUIRE_RUFF=1 and fails instead)",
 )
-needs_clang_format = unittest.skipIf(shutil.which("clang-format") is None, "clang-format is not installed")
+REQUIRE_CLANG_FORMAT = os.environ.get("REQUIRE_CLANG_FORMAT") == "1"
+needs_clang_format = unittest.skipIf(
+    shutil.which("clang-format") is None and not REQUIRE_CLANG_FORMAT,
+    "clang-format is not installed (the Script tests PR check sets REQUIRE_CLANG_FORMAT=1 and fails instead)",
+)
 
 # Misformatted, and what ruff format makes of it.
 UNFORMATTED = "x = {  'a':1,'b':2 }\n"
@@ -45,7 +53,7 @@ DOCKERFILE = ".devcontainer/Dockerfile"
 PR_CHECKS = ".github/workflows/pr_checks.yml"
 # The one place that sets each tool's version: the file, and the line there that sets it. ruff's is the dev
 # image's ARG; its install line, ruff==${RUFF_VERSION}, names no version. clang-format's is the Format job's
-# install, because the dev image takes Ubuntu's clang-format package and has no ARG for it.
+# install, because the dev image's clang-format is ESP-IDF's esp-clang, whose version comes with IDF_VERSION.
 VERSION_PINS = {
     "ruff": (DOCKERFILE, re.compile(r"^ARG RUFF_VERSION=(\S+)$", re.MULTILINE)),
     "clang-format": (PR_CHECKS, re.compile(r"pipx install clang-format==(\d+\.\d+\.\d+)(?![.\d])")),
@@ -104,6 +112,21 @@ def version_report(tool, root):
     return "\n".join(
         [f"{tool} versions differ from the version pin ({pin.path}:{pin.line}: {pin.text}):"]
         + [f"  {path}:{number}: {tool} {found}" for path, number, found in differing]
+    )
+
+
+def installed_clang_format_report(path, printed, pin):
+    """None when printed, what the clang-format at path printed for --version, names pin's version, else a
+    message that names the version printed (or says it could not be read), pin's version and its file and
+    line."""
+    found = re.search(r"clang-format version (\d+\.\d+\.\d+)", printed)
+    if found and found.group(1) == pin.version:
+        return None
+    return (
+        f"{path} is clang-format {found.group(1) if found else 'of an unknown version'}, but the Format job"
+        f" installs {pin.version} ({pin.path}:{pin.line}: {pin.text}). check_format.sh and the commit hook"
+        f" run {path}, so they may format differently from CI."
+        f" --version printed: {printed.strip()}"
     )
 
 
@@ -355,6 +378,57 @@ class ClangFormatPinTests(VersionPinTestCase):
         (repo / PR_CHECKS).write_text(ci, encoding="utf-8")
         self.assertEqual(version_pin(self.TOOL, repo).version, self.SAME)
         self.assertIsNone(version_report(self.TOOL, repo))
+
+
+class InstalledClangFormatTests(unittest.TestCase):
+    """The clang-format that check_format.sh and the commit hook run in the dev image (CLANG_FORMAT, else
+    clang-format on PATH) is the Format job's. The dev image's is ESP-IDF's esp-clang, so a new ESP-IDF can
+    bring another one, and then those may format differently from CI."""
+
+    # Made-up versions, filled in at run time so the pin tests do not read them as versions the repo names.
+    # OTHER starts with SAME, so a check that compared only a prefix would pass it.
+    SAME, OTHER = "1.2.3", "1.2.30"
+    PIN = VersionPin(PR_CHECKS, 7, f"pipx install clang-format=={SAME}", SAME)
+    # What --version prints, for a version X.Y.Z, from each build of clang-format the repo meets.
+    PRINTED = {
+        "pipx": "clang-format version {0}\n",
+        "Ubuntu": "Ubuntu clang-format version {0} (1ubuntu1)\n",
+        "ESP-IDF": "Espressif clang-format version {0} (https://github.com/espressif/llvm-project.git)\n",
+    }
+
+    def test_each_build_at_the_pinned_version_passes(self):
+        for build, printed in self.PRINTED.items():
+            with self.subTest(build):
+                report = installed_clang_format_report("/bin/cf", printed.format(self.SAME), self.PIN)
+                self.assertIsNone(report)
+
+    def test_another_version_is_named_with_the_pins_file_and_line(self):
+        for build, printed in self.PRINTED.items():
+            with self.subTest(build):
+                report = installed_clang_format_report("/bin/cf", printed.format(self.OTHER), self.PIN)
+                self.assertIsNotNone(report)
+                found = f"/bin/cf is clang-format {self.OTHER}, but the Format job installs {self.SAME}"
+                self.assertIn(found, report)
+                self.assertIn(f"({PR_CHECKS}:7: pipx install clang-format=={self.SAME})", report)
+
+    def test_a_version_that_cannot_be_read_fails(self):
+        report = installed_clang_format_report("/bin/cf", f"LLVM version {self.SAME}\n", self.PIN)
+        self.assertIsNotNone(report)
+        self.assertIn("/bin/cf is clang-format of an unknown version", report)
+
+    @unittest.skipUnless(
+        REQUIRE_CLANG_FORMAT,
+        "checked only with REQUIRE_CLANG_FORMAT=1, which the Script tests PR check sets in the dev image: "
+        "another host may have another clang-format, or none",
+    )
+    def test_the_installed_clang_format_is_the_format_jobs(self):
+        binary = os.environ.get("CLANG_FORMAT", "clang-format")
+        path = shutil.which(binary)
+        self.assertIsNotNone(path, f"{binary} is not installed")
+        printed = subprocess.run([path, "--version"], check=True, capture_output=True, text=True).stdout
+        report = installed_clang_format_report(path, printed, version_pin("clang-format"))
+        if report:
+            self.fail(report)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@
 # tool configs. A tool missing on this machine is skipped with a warning; CI still runs it.
 #   Every file  gitleaks, through scripts/checks/check_secrets.sh (GITLEAKS, else gitleaks on PATH;
 #               CI pins 8.30.1)
-#   C and C++   clang-format (CLANG_FORMAT, else clang-format on PATH; CI pins clang-format 18.1.3)
+#   C and C++   clang-format (CLANG_FORMAT, else clang-format on PATH; CI pins clang-format 19.1.2)
 #   Shell       shellcheck
 #   Python      ruff format (layout) and ruff check (rules), both set in ruff.toml; CI pins ruff 0.17.6
 
@@ -76,7 +76,7 @@ if [[ ${#C_FILES[@]} -gt 0 ]]; then
             FAILED=1
         fi
     else
-        skip clang-format "the format check" "pipx install clang-format==18.1.3"
+        skip clang-format "the format check" "pipx install clang-format==19.1.2"
     fi
 fi
 
