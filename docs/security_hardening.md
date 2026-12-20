@@ -19,6 +19,7 @@ Sources are named where a fact is stated:
 | `src:` | A file in ESP-IDF at tag v5.5.2, path relative to `components/` |
 | `esptool:` | A file of esptool 4.14.0 |
 | (QEMU) | Seen in QEMU 9.2.2 with the scripts in [QEMU](#qemu). QEMU runs a real ROM image of the chip (`esp32s3-20210327`), so what the ROM answers there is what a chip with that ROM answers |
+| (board) | Seen on a spare ESP32-S3 (QFN56, revision v0.2, ROM `esp32s3-20210327`, 16 MB flash, 8 MB PSRAM) locked by this template's release build on 2026-12-20; the results are in [The spare-board run](#the-spare-board-run) |
 
 ---
 
@@ -166,8 +167,8 @@ In this order. Steps 1 to 4 can be repeated as often as needed. From step 6 on, 
    serial monitor or the flasher, resets the chip when it connects. The first boot burns the eFuses in
    [What the first boot burns](#what-the-first-boot-burns) and encrypts the flash in place. "Do not interrupt
    power to the ESP32-S3 while the first boot encryption pass is running" [FE, "Key Points About Flash
-   Encryption"]. A release unit prints nothing, so only the time tells when it is done. The 2 minutes are a
-   margin, not a measurement (see [Open points](#open-points)).
+   Encryption"]. A release unit prints nothing, so only the time tells when it is done. It took about 11 s on
+   the spare board (board); the 2 minutes are the margin.
 8. **Check each unit.** `esptool.py --no-stub get_security_info` must show the state in
    [Serial after release](#serial-after-release). A unit that shows anything else does not ship.
 9. **Update only by signed OTA.** See [Updates](#updates).
@@ -237,8 +238,8 @@ first line locks the board: **Irreversible**, on the spare board only.
 | 3 | Send an OTA update that is not signed, or signed with another key | The unit rejects it and keeps running the old version |
 | 4 | Connect a JTAG probe, on the pins and over USB | Both are refused |
 | 5 | Put the unit in download mode and run `esptool.py --no-stub get_security_info` | Secure Boot enabled, flash encryption enabled, `SPI_BOOT_CRYPT_CNT` 0x7, secure download mode on (flag bit 2), the unused key slots revoked, JTAG permanently disabled. The expected output is in [Serial after release](#serial-after-release) |
-| 6 | Watch UART0 and the USB serial port through a reset, a normal run and a forced crash if the product has a way to cause one | No output at all. Note what a crash prints: that is an open point |
-| 7 | Plug the USB port into a host | Record whether a USB serial device still appears. The sources do not say (open point); the result goes into this guide |
+| 6 | Watch UART0 and the USB serial port through a reset, a normal run and a forced crash if the product has a way to cause one | No output at all. The one exception is the ROM's banner on UART0 when the unit is reset into download mode (see [Serial after release](#serial-after-release)) |
+| 7 | Plug the USB port into a host | A USB serial device appears (`303a:1001`), as on the spare board (board). Record it if a unit differs |
 | 8 | Write and read a value through NVS, then power-cycle | The value is still there. This is the only check that the NVS keys were made and work |
 
 Lines 2 and 3 need the product's update path, which the template does not have. A project adds them when it
@@ -247,6 +248,33 @@ adds OTA. Until then they are not checked and the release is not proven.
 Lines 1, 6 and 8 are the app's first start. QEMU shows only that the app starts and burns
 `UART_PRINT_CONTROL`, and only in the dev container's QEMU build (see [QEMU](#qemu)), so the spare board is
 the only place these lines are checked.
+
+### The spare-board run
+
+The template's own release config went through every line but 4 (no JTAG probe) on a spare board on
+2026-12-20 (board). The template has no interface and no OTA, so a throwaway proof app stood in for the
+product: the template's firmware plus a task that joins WiFi, reports over HTTPS to a server on the LAN, and
+takes `esp_https_ota` updates and test commands from it. It was built with this repository's release build
+(`sdkconfig.release` as it is, the strict layer check, `create_release.py` and its ZIP check), signed with a
+throwaway key, and flashed with the ZIP README's esptool commands. The proof app never merged into the
+template.
+
+| # | Result |
+| --- | --- |
+| 1 | The app reported `1.0.0`, Secure Boot on, flash encryption on in release mode, NVS working. The first boot took about 11 s: 16 s from the reset to the app's first report, of which the app's own start and WiFi took 4.9 s. The app's first start reports reset reason software: the bootloader restarts the chip once after encrypting |
+| 2 | Signed 1.0.1 was taken and booted from `ota_1`; signed 1.0.2 after it from `ota_0` |
+| 3 | An unsigned image and one signed with another key were both refused, `ESP_ERR_OTA_VALIDATE_FAILED`, and the unit kept running 1.0.0 |
+| 4 | Not run: no probe |
+| 5 | The answer in [Checking a unit](#checking-a-unit), flags `0x000006f5`, the same over UART0 and over the USB port. `read_flash` and `espefuse.py summary` refused as [Serial after release](#serial-after-release) says |
+| 6 | No byte on UART0 or the USB port in normal boots after a software restart, a crash, two OTA reboots and a reset over USB, and none on the USB port after resets on the EN pin (UART0 was esptool's then). The crash printed nothing; the next boot reported reset reason panic. Reset into download mode, the ROM printed its banner on UART0 (see [Serial after release](#serial-after-release)) and nothing on the USB port |
+| 7 | The USB serial device (`303a:1001`) still appears. It stays connected through software and panic resets and comes back after each EN reset |
+| 8 | The boot count in NVS went from 1 to 7 over those resets and both updates. The power was not cut: an EN reset, which the chip reports as power-on, stood in for the power cycle |
+
+Before the lock the same proof app went through lines 1 to 3 and 8, and its crash command, as a dev build that checks
+signatures on OTA (`CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT`, signed with the same key), and once more
+with every release setting that burns no eFuse (no console, memory protection locked, release
+optimisation). `espefuse.py summary` read the same blank eFuses before and after both, so a rehearsal like
+that burns nothing and catches an app that would be unreachable once locked.
 
 ---
 
@@ -259,15 +287,29 @@ alone is not enough: the secondary console on the USB port is a choice of its ow
 (`src: esp_system/Kconfig`, `ESP_CONSOLE_SECONDARY`). The ROM still prints on UART0 during the very first
 boots, until the app's first start burns `UART_PRINT_CONTROL` (QEMU shows the ROM lines of those boots).
 
+One exception stays after that: when the unit is reset into download mode (what esptool does when it
+connects), the ROM prints its banner on UART0, `UART_PRINT_CONTROL` or not (board):
+
+```
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x15 (USB_UART_CHIP_RESET),boot:0x0 (DOWNLOAD(USB/UART0))
+Saved PC:0x4037926a
+wait uart download(secure mode)
+```
+
+It names the ROM, the reset reason and secure download mode, and nothing of the firmware or its data. The
+USB port stays silent in download mode as well (board).
+
 Download mode stays, as **secure download mode** (`CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE`). Disabling
 download mode completely was rejected for this template, because nothing could check a unit afterwards.
 
 | In secure download mode | Result | Source |
 | --- | --- | --- |
-| `esptool.py --no-stub get_security_info` | Works | [SEC, "UART Download Mode"], (QEMU) |
+| `esptool.py --no-stub get_security_info` | Works, over UART0 and over the USB port | [SEC, "UART Download Mode"], (QEMU), (board) |
 | `esptool.py --no-stub write_flash --flash_size <size> ...` | The ROM accepts the write | [SEC, "UART Download Mode"], (QEMU) |
-| `espefuse.py summary`, and every other `espefuse.py` command | Refused: "Secure Download Mode is enabled. The tool can not read eFuses." | (QEMU) |
-| `esptool.py read_flash` | Refused: "This command (0xe) is not supported in Secure Download Mode" | (QEMU) |
+| `espefuse.py summary`, and every other `espefuse.py` command | Refused: "Secure Download Mode is enabled. The tool can not read eFuses." | (QEMU), (board) |
+| `esptool.py read_flash` | Refused: "This command (0xe) is not supported in Secure Download Mode" | (QEMU), (board) |
 | Reading or writing RAM and registers, running the flasher stub, encrypted download | Refused | `src: bootloader/Kconfig.projbuild`, help of `SECURE_ENABLE_SECURE_ROM_DL_MODE` |
 
 esptool only works with `--no-stub` there [SEC, "UART Download Mode"].
@@ -628,16 +670,17 @@ version, are lines 1, 6 and 8 of the spare-board checklist.
 
 ## Open points
 
-The sources leave these open. Each is settled by the spare-board run (issue #18 of the template repository),
-and its result belongs in this guide.
+None is left. The sources left the points below open, and the spare-board run of 2026-12-20 settled each one
+([The spare-board run](#the-spare-board-run), issue #18 of the template repository). A new open point goes in
+this table, with the checklist line that settles it.
 
-| Open | What is known |
+| Was open | Settled |
 | --- | --- |
-| Does a USB serial device still appear on the host after the lock? | `DIS_USB_SERIAL_JTAG` is not burned by this config, and after the first boot it is write-protected at 0 (`WR_DIS` bit 2), so the USB Serial/JTAG device is not disabled by eFuse. Whether the host sees a port is not stated. Checklist line 7 |
-| How long does the first boot take on a real unit? | Not measured. It encrypts the bootloader, the app and the partitions flagged `encrypted` in place, so seconds to tens of seconds is expected; the release flow and the ZIP's README wait 2 minutes as a margin. Time it in checklist line 1 |
-| Does the ROM still print on the USB port? | `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF` burns `UART_PRINT_CONTROL` only. It does not burn `DIS_USB_SERIAL_JTAG_ROM_PRINT` (`src: efuse/esp32s3/esp_efuse_fields.c`). Checklist line 6 |
-| What does a crash print with the console off? | The panic path with `CONFIG_ESP_CONSOLE_NONE` was not traced. Checklist line 6 |
-| Does the app start on a real chip with this exact config? | It starts in the dev container's QEMU (see [QEMU](#qemu)). A real chip is checklist line 1 |
+| Does a USB serial device still appear on the host after the lock? | Yes: `303a:1001`, and it answers `get_security_info` (board). `DIS_USB_SERIAL_JTAG` is not burned by this config, and after the first boot it is write-protected at 0 (`WR_DIS` bit 2) |
+| How long does the first boot take on a real unit? | About 11 s (board). The release flow and the ZIP's README keep 2 minutes as the margin |
+| Does the ROM still print on the USB port? | No, in normal boots and in download mode (board), although `CONFIG_BOOT_ROM_LOG_ALWAYS_OFF` does not burn `DIS_USB_SERIAL_JTAG_ROM_PRINT` (`src: efuse/esp32s3/esp_efuse_fields.c`). On UART0 the ROM prints in download mode only ([Serial after release](#serial-after-release)) |
+| What does a crash print with the console off? | Nothing on either port (board). The unit resets, and its next boot reports reset reason panic |
+| Does the app start on a real chip with this exact config? | Yes (board) |
 
 Burning `DIS_USB_SERIAL_JTAG` to close the first point is not an option: `espefuse.py` refuses to burn it on
 a chip that has `DIS_USB_JTAG`, "due to a bug in the ROM bootloader" (`esptool:
