@@ -236,7 +236,7 @@ first line locks the board: **Irreversible**, on the spare board only.
 | 1 | Flash the ZIP to the blank spare board ([Flashing a blank unit](#flashing-a-blank-unit)) and let it boot | The unit comes up and reports the release version through the product's own interface (the plain version, with no `-dev+`). There is no serial log to read it from |
 | 2 | Send a signed OTA update to the next version | The unit accepts it and reports the new version |
 | 3 | Send an OTA update that is not signed, or signed with another key | The unit rejects it and keeps running the old version |
-| 4 | Connect a JTAG probe, on the pins and over USB | Both are refused |
+| 4 | Connect a JTAG probe to the pins, and run OpenOCD over the USB port where the chip has one (`openocd -f board/<chip>-builtin.cfg -c "init; exit"`: the USB port is its own JTAG adapter, no probe needed) | Both are refused. Over USB, OpenOCD finds the adapter but no chip behind it: `JTAG scan chain interrogation failed: all zeroes` (board) |
 | 5 | Put the unit in download mode and run `esptool.py --no-stub get_security_info` | Secure Boot enabled, flash encryption enabled, `SPI_BOOT_CRYPT_CNT` 0x7, secure download mode on (flag bit 2), the unused key slots revoked, JTAG permanently disabled. The expected output is in [Serial after release](#serial-after-release) |
 | 6 | Watch UART0 and the USB serial port through a reset, a normal run and a forced crash if the product has a way to cause one | No output at all. The one exception is the ROM's banner on UART0 when the unit is reset into download mode (see [Serial after release](#serial-after-release)) |
 | 7 | Plug the USB port into a host | A USB serial device appears (`303a:1001`), as on the spare board (board). Record it if a unit differs |
@@ -251,8 +251,8 @@ the only place these lines are checked.
 
 ### The spare-board run
 
-The template's own release config went through every line but 4 (no JTAG probe) on a spare board on
-2026-12-20 (board). The template has no interface and no OTA, so a throwaway proof app stood in for the
+The template's own release config went through every line on a spare board on 2026-12-20 (board), line 4
+over USB only (no probe for the pins). The template has no interface and no OTA, so a throwaway proof app stood in for the
 product: the template's firmware plus a task that joins WiFi, reports over HTTPS to a server on the LAN, and
 takes `esp_https_ota` updates and test commands from it. It was built with this repository's release build
 (`sdkconfig.release` as it is, the strict layer check, `create_release.py` and its ZIP check), signed with a
@@ -264,7 +264,7 @@ template.
 | 1 | The app reported `1.0.0`, Secure Boot on, flash encryption on in release mode, NVS working. The first boot took about 11 s: 16 s from the reset to the app's first report, of which the app's own start and WiFi took 4.9 s. The app's first start reports reset reason software: the bootloader restarts the chip once after encrypting |
 | 2 | Signed 1.0.1 was taken and booted from `ota_1`; signed 1.0.2 after it from `ota_0` |
 | 3 | An unsigned image and one signed with another key were both refused, `ESP_ERR_OTA_VALIDATE_FAILED`, and the unit kept running 1.0.0 |
-| 4 | Not run: no probe |
+| 4 | Over USB, OpenOCD (`board/esp32s3-builtin.cfg`, run in the dev image as root, because the USB device node was root's on the host) opened the chip's USB JTAG adapter and found nothing behind it: `JTAG scan chain interrogation failed: all zeroes`. No unlocked board was run the same way as a control. The pins were not tried: no probe |
 | 5 | The answer in [Checking a unit](#checking-a-unit), flags `0x000006f5`, the same over UART0 and over the USB port. `read_flash` and `espefuse.py summary` refused as [Serial after release](#serial-after-release) says |
 | 6 | No byte on UART0 or the USB port in normal boots after a software restart, a crash, two OTA reboots and a reset over USB, and none on the USB port after resets on the EN pin (UART0 was esptool's then). The crash printed nothing; the next boot reported reset reason panic. Reset into download mode, the ROM printed its banner on UART0 (see [Serial after release](#serial-after-release)) and nothing on the USB port |
 | 7 | The USB serial device (`303a:1001`) still appears. It stays connected through software and panic resets and comes back after each EN reset |
