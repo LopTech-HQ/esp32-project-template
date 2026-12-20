@@ -115,16 +115,17 @@ def version_report(tool, root):
     )
 
 
-def installed_version_report(path, printed, pin):
+def installed_clang_format_report(path, printed, pin):
     """None when printed, what the clang-format at path printed for --version, names pin's version, else a
-    message that names both versions and the pin's file and line."""
+    message that names the version printed (or says it could not be read), pin's version and its file and
+    line."""
     found = re.search(r"clang-format version (\d+\.\d+\.\d+)", printed)
     if found and found.group(1) == pin.version:
         return None
     return (
         f"{path} is clang-format {found.group(1) if found else 'of an unknown version'}, but the Format job"
         f" installs {pin.version} ({pin.path}:{pin.line}: {pin.text}). check_format.sh, the commit hook and"
-        f" the editor hook run {path}, so they format differently from CI."
+        f" the editor hook run {path}, so they may format differently from CI."
         f" --version printed: {printed.strip()}"
     )
 
@@ -382,9 +383,10 @@ class ClangFormatPinTests(VersionPinTestCase):
 class InstalledClangFormatTests(unittest.TestCase):
     """The clang-format that check_format.sh, the commit hook and the editor hook run (CLANG_FORMAT, else
     clang-format on PATH) is the Format job's. The dev image's is ESP-IDF's esp-clang, so a new ESP-IDF can
-    bring another one, and then those format differently from CI."""
+    bring another one, and then those may format differently from CI."""
 
     # Made-up versions, filled in at run time so the pin tests do not read them as versions the repo names.
+    # OTHER starts with SAME, so a check that compared only a prefix would pass it.
     SAME, OTHER = "1.2.3", "1.2.30"
     PIN = VersionPin(PR_CHECKS, 7, f"pipx install clang-format=={SAME}", SAME)
     # What --version prints, for a version X.Y.Z, from each build of clang-format the repo meets.
@@ -397,19 +399,20 @@ class InstalledClangFormatTests(unittest.TestCase):
     def test_each_build_at_the_pinned_version_passes(self):
         for build, printed in self.PRINTED.items():
             with self.subTest(build):
-                self.assertIsNone(installed_version_report("/bin/cf", printed.format(self.SAME), self.PIN))
+                report = installed_clang_format_report("/bin/cf", printed.format(self.SAME), self.PIN)
+                self.assertIsNone(report)
 
     def test_another_version_is_named_with_the_pins_file_and_line(self):
         for build, printed in self.PRINTED.items():
             with self.subTest(build):
-                report = installed_version_report("/bin/cf", printed.format(self.OTHER), self.PIN)
+                report = installed_clang_format_report("/bin/cf", printed.format(self.OTHER), self.PIN)
                 self.assertIsNotNone(report)
                 found = f"/bin/cf is clang-format {self.OTHER}, but the Format job installs {self.SAME}"
                 self.assertIn(found, report)
                 self.assertIn(f"({PR_CHECKS}:7: pipx install clang-format=={self.SAME})", report)
 
     def test_a_version_that_cannot_be_read_fails(self):
-        report = installed_version_report("/bin/cf", f"LLVM version {self.SAME}\n", self.PIN)
+        report = installed_clang_format_report("/bin/cf", f"LLVM version {self.SAME}\n", self.PIN)
         self.assertIsNotNone(report)
         self.assertIn("/bin/cf is clang-format of an unknown version", report)
 
@@ -423,7 +426,7 @@ class InstalledClangFormatTests(unittest.TestCase):
         path = shutil.which(binary)
         self.assertIsNotNone(path, f"{binary} is not installed")
         printed = subprocess.run([path, "--version"], check=True, capture_output=True, text=True).stdout
-        report = installed_version_report(path, printed, version_pin("clang-format"))
+        report = installed_clang_format_report(path, printed, version_pin("clang-format"))
         if report:
             self.fail(report)
 

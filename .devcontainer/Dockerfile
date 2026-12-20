@@ -165,14 +165,16 @@ RUN case "${INSTALL_AWS}" in \
 
 # --- Format and lint tools ---
 # For .githooks/pre-commit, scripts/checks/check_format.sh and scripts/checks/lint.sh, at the versions CI
-# runs. clang-format is ESP-IDF's esp-clang, whose version comes with IDF_VERSION: the Format PR check pins
-# the same one, and tests/scripts/test_check_format.py fails when the two differ, so an IDF_VERSION bump
-# that moves it moves that pin too. It is the one clang-format here: Ubuntu's package would be a second
-# version. ruff is pinned here. Both are linked onto PATH so the git hook finds them without activating the
-# ESP-IDF environment. gitleaks, for the hook's secrets scan (scripts/checks/check_secrets.sh), is the release
-# archive the Secrets PR check installs, checked against the same SHA-256 (.github/workflows/pr_checks.yml;
-# tests/scripts/test_check_secrets.py keeps the two pins equal): a different archive fails the build. A late
-# layer, so adding it does not rebuild the ESP-IDF install.
+# runs. clang-format is ESP-IDF's esp-clang, which for this IDF_VERSION is clang-format 19.1.2, the version
+# the Format PR check pins. tests/scripts/test_check_format.py fails when the image's clang-format, this
+# comment or any other place differs from that pin, so an IDF_VERSION bump that moves esp-clang must move
+# them all, and the Script tests check names each one until it does. It is the one clang-format here:
+# Ubuntu's package would be a second version. ruff is pinned here. Both are linked onto PATH so the git
+# hook finds them without activating the ESP-IDF environment. gitleaks, for the hook's
+# secrets scan (scripts/checks/check_secrets.sh), is the release archive the Secrets PR check installs,
+# checked against the same SHA-256 (.github/workflows/pr_checks.yml; tests/scripts/test_check_secrets.py
+# keeps the two pins equal): a different archive fails the build. A late layer, so adding it does not
+# rebuild the ESP-IDF install.
 ARG RUFF_VERSION=0.17.6
 ARG GITLEAKS_VERSION=8.30.1
 ARG GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb

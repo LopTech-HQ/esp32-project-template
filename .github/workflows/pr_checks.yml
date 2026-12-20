@@ -194,9 +194,10 @@ jobs:
                       command: CI=1 ./tests/esp32/run_tests.sh --build-only
                     - name: Host tests
                       command: ./tests/host/run_tests.sh
-                    # The dev image has gitleaks, pdftotext, ruff and clang-format, so the tests that need them
-                    # run here, and a missing one fails them rather than skipping them. REQUIRE_CLANG_FORMAT=1
-                    # also checks that the image's clang-format is the version the Format job installs.
+                    # The dev image has gitleaks, pdftotext, ruff and clang-format, so the tests that need
+                    # them run here, and a missing one fails them rather than skipping them.
+                    # REQUIRE_CLANG_FORMAT=1 also checks that the image's clang-format is the version the
+                    # Format job installs.
                     - name: Script tests
                       command: REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 REQUIRE_RUFF=1 REQUIRE_CLANG_FORMAT=1 ./scripts/run_all_tests.sh --scripts
                     # Every shared skill's SKILL.md frontmatter parses, with the PyYAML of ESP-IDF's Python

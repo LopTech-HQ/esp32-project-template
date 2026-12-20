@@ -131,9 +131,10 @@ calls these checks with those two commands as their setup, and its jobs are name
 CI does not build the dev container's image, it pulls it: `ghcr.io/<owner>/<repository>-dev`, tagged with a
 hash of the committed files the image is built from. So `.devcontainer/Dockerfile` is the only place that
 names the ESP-IDF version, the QEMU build and the tool versions of the jobs that run in the image, and they
-run with exactly those. The `Format` and `Lint` jobs run outside it and install clang-format and ruff with
-pipx, at the image's versions: its ruff is pinned in the Dockerfile, its clang-format is ESP-IDF's esp-clang,
-and the `Script tests` check fails when a pinned version differs from the image's.
+run with exactly those. The `Format`, `Lint` and `Secrets` jobs run outside it and install clang-format,
+ruff and gitleaks at the image's versions: its ruff and gitleaks are pinned in the Dockerfile, its
+clang-format is ESP-IDF's esp-clang, and the `Script tests` check fails when a pinned version differs from
+the image's.
 
 The image is built from every file in `.devcontainer/` except `devcontainer.json`. That file holds the dev
 container's own settings: editor settings, and build arguments such as the AWS tools
@@ -154,7 +155,7 @@ docker logout ghcr.io             # the login is only for the push; without a cr
 To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
 When the new ESP-IDF brings another esp-clang, the `Script tests` check fails naming its clang-format
 version. Move the `Format` job's pin to it, then each place the check lists after that, and run
-`./scripts/checks/check_format.sh --fix`.
+`./scripts/checks/check_format.sh --fix` in the dev container, which has the new clang-format.
 `./scripts/dev/dev_image.py name` prints the image a checkout belongs to.
 
 The first push of a package needs two more steps, on the package's page on GitHub. Connect it to the
