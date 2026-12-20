@@ -73,3 +73,7 @@ Every fact taken from a datasheet, such as a register, a timing value or a limit
 A value the datasheet does not give is written as "not in the datasheet", never filled from memory or from a
 similar part, and becomes an open question. Errata win over the datasheet, and both are cited. The rule holds
 wherever the fact lands: `docs/requirements.md`, a ticket, a comment in the code.
+
+For a part the firmware drives, `/datasheet-to-part-skill` reads its datasheet and errata into a part skill,
+`.agents/skills/part-<name>/`, that follows this rule, and `./scripts/datasheet.py check` proves each quote
+against the pinned PDF (`docs/agent-usage-guide.md`, "Driver").

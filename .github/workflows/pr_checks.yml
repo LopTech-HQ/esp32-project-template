@@ -191,8 +191,10 @@ jobs:
                       command: CI=1 ./tests/esp32/run_tests.sh --build-only
                     - name: Host tests
                       command: ./tests/host/run_tests.sh
+                    # The dev image has gitleaks and pdftotext, so the tests that need them run here, and a
+                    # missing one fails them rather than skipping them.
                     - name: Script tests
-                      command: ./scripts/run_all_tests.sh --scripts
+                      command: REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 ./scripts/run_all_tests.sh --scripts
                     # Every shared skill's SKILL.md frontmatter parses, with the PyYAML of ESP-IDF's Python
                     # environment, which every ESP-IDF install has. The image's system Python has one only
                     # because an unrelated Ubuntu package pulls it in.

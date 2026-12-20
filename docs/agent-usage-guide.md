@@ -23,12 +23,14 @@ are in `docs/standards/`.
 | New project | `/new-project`, then `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`                        |
 | Change      | `/grill-with-docs`, an issue, `/triage`, `/implement` with `/tdd` and `/mattpocock-skills:code-review` |
 | Bug         | An issue, `/triage`, `/implement` with `/tdd`; `/diagnosing-bugs` for a hard one                       |
+| Driver      | `/datasheet-to-part-skill` for the part, then the Change flow                                          |
 | Review      | `/mattpocock-skills:code-review` against the branch the work started from                              |
 
-`/new-project` is the repo's own skill, in `.agents/skills/`; the rest come from the plugin. You type
-`/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/grill-with-docs`, `/triage` and `/implement`
-yourself: an agent can only suggest them. An agent may start `/new-project`, `/tdd`, `/diagnosing-bugs` and
-the review on its own. In Codex a skill starts with `$` in place of `/`.
+`/new-project` and `/datasheet-to-part-skill` are the repo's own skills, in `.agents/skills/`; the rest come
+from the plugin. You type `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/grill-with-docs`,
+`/triage` and `/implement` yourself: an agent can only suggest them. An agent may start `/new-project`,
+`/datasheet-to-part-skill`, `/tdd`, `/diagnosing-bugs` and the review on its own. In Codex a skill starts
+with `$` in place of `/`.
 
 The review skill is named in full because Claude Code ships a review command of the same short name.
 
@@ -107,6 +109,23 @@ Smaller asks need no skill. For a new module, the agent follows `docs/standards/
 
 For a crash on a board, `scripts/board.py` reads the core dump and the serial log ("Working with a Board"
 below).
+
+---
+
+## Driver
+
+Driver work on a part (a sensor, a radio, a memory) starts from its datasheet, read once into the project.
+
+1. **`/datasheet-to-part-skill`** with the part's datasheet and errata. It writes the part skill,
+   `.agents/skills/part-<name>/`: what the firmware uses and its traps in `SKILL.md`, registers, init
+   sequence, timing and errata under `references/`. Every fact cites its PDF page, its table, figure or
+   section, and a verbatim quote; a value the datasheet does not give becomes an open question. Skip this
+   step when the part has a part skill already.
+2. **`./scripts/datasheet.py check .agents/skills/part-<name>`** proves each quote against the pinned PDF and
+   lists the facts read from figures, for you to confirm, and the open questions, which go to the tracker.
+3. **The Change flow** for the driver itself: the issue names the part skill, and the agent reads it before
+   writing code. A fact the driver needs that the part skill lacks goes into the part skill first, cited the
+   same way.
 
 ---
 

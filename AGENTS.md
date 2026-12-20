@@ -121,11 +121,12 @@ its link, made from the repo root: `ln -s ../../.agents/skills/<name> .claude/sk
 environment, checks that each `SKILL.md` starts with frontmatter that parses and repeats no key, holding a
 `description` and a `name` that is its folder's.
 
-The skills below `/new-project` come from Matt Pocock's skills plugin ("Agent skills" below).
+The skills below `/datasheet-to-part-skill` come from Matt Pocock's skills plugin ("Agent skills" below).
 
 | Skill                            | Purpose                                                                                    |
 | -------------------------------- | ------------------------------------------------------------------------------------------ |
 | `/new-project`                   | Set up a copy of the template as a new project, from the host check to the first PR checks |
+| `/datasheet-to-part-skill`       | Turn a part's datasheet into a part skill, every fact cited and checked against the PDF    |
 | `/wayfinder`                     | Chart a new project's requirements as a map of decision tickets                            |
 | `/to-spec`                       | Write the spec from the map's decisions                                                    |
 | `/to-tickets`                    | Cut a spec into build tickets with their blocking edges                                    |

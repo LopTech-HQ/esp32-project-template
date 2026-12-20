@@ -104,7 +104,7 @@ protection (Settings, Branches, "Require status checks to pass"):
 | `Firmware build` | `CI=1 idf.py build` | the dev firmware does not build, or its sdkconfig drifts |
 | `On-target test app build` | `CI=1 ./tests/esp32/run_tests.sh --build-only` | the on-target test app does not build |
 | `Host tests` | `./tests/host/run_tests.sh` | a host test fails or does not build |
-| `Script tests` | `./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails |
+| `Script tests` | `REQUIRE_GITLEAKS=1 REQUIRE_PDFTOTEXT=1 ./scripts/run_all_tests.sh --scripts` | a test of the Python scripts fails, or the dev image lacks gitleaks or pdftotext |
 | `Skill frontmatter` | `./scripts/check_skill_frontmatter.py` | a skill's `SKILL.md` in `.agents/skills/` has no frontmatter, frontmatter that PyYAML cannot parse, a key given twice, no `name` or `description`, or a `name` that is not its folder's |
 | `Build variants` | `./scripts/check_variants.sh` | the dev, test and release configurations leak into each other |
 | `Release boot in QEMU` | `./scripts/check_release_boot_qemu.py` | a release ZIP fails its check, or, written with plain esptool, its first boot in QEMU burns other eFuses than `docs/security_hardening.md` lists, or the app does not start after the lock |
@@ -188,6 +188,6 @@ used outside the devcontainer, turn it on once:
 git config core.hooksPath .githooks
 ```
 
-A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has
-clang-format, shellcheck and ruff, but not gitleaks: install gitleaks on the host ([README](README.md), "Host
-Tools") to have the hook scan there. Skip the hook once with `git commit --no-verify`.
+A tool missing on the machine is skipped with a warning, since CI still runs it. The devcontainer has all
+four: clang-format, shellcheck, ruff and gitleaks. To have the hook scan where you commit on the host,
+install gitleaks there ([README](README.md), "Host Tools"). Skip the hook once with `git commit --no-verify`.

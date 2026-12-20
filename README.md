@@ -161,8 +161,8 @@ is plugged into. Linux has both. A board plugged in on the ESP32-S3's own USB po
 
 The commit hook's secrets scan (`scripts/check_secrets.sh`): it refuses a commit that stages a private key
 or a token, and names the file and the line. Version 8.30.1, the one the `Secrets` PR check pins. The dev
-container does not have it, so install it on the host, where you commit. Take the release archive and check
-it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
+container has it, so a commit made there is scanned. For a commit made on the host, install it there. Take
+the release archive and check it against the release's checksums file (`gitleaks_8.30.1_checksums.txt`), which
 `sha256sum --check --ignore-missing` reads:
 
 - **Linux and WSL**: `gitleaks_8.30.1_linux_x64.tar.gz` (`linux_arm64` on ARM), from the
@@ -381,13 +381,15 @@ Agents follow the rules in `docs/standards/`:
 
 ## Development Workflow
 
-The repo's own skill, `/new-project`, sets up a new project. It lives in `.agents/skills/`, and Claude Code
-reads it through `.claude/skills/`. The other skills come from Matt Pocock's skills plugin
+The repo's own skills are `/new-project`, which sets up a new project, and `/datasheet-to-part-skill`, which
+reads a part's datasheet into the project before driver work. They live in `.agents/skills/`, and Claude Code
+reads them through `.claude/skills/`. The other skills come from Matt Pocock's skills plugin
 ([mattpocock/skills](https://github.com/mattpocock/skills)):
 
 | Skill | Purpose |
 |---|---|
 | `/new-project` | Set up a copy of the template as a new project, from the host check to the first PR checks |
+| `/datasheet-to-part-skill` | Turn a part's datasheet into a part skill, every fact cited and checked against the PDF |
 | `/wayfinder` | Chart a new project's requirements as a map of decision tickets |
 | `/to-spec` | Write the spec from the map's decisions |
 | `/to-tickets` | Cut a spec into build tickets with their blocking edges |

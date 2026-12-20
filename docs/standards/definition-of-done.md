@@ -35,6 +35,7 @@ person. The issue's own acceptance criteria apply on top of this checklist, and 
 | Skill link check passes                                   | `./scripts/check_skill_links.py`                                | Always                            |
 | Interface include check passes                            | `./scripts/check_interface_includes.py`                         | Always                            |
 | Skill frontmatter check passes                            | `./scripts/check_skill_frontmatter.py`                          | Always                            |
+| Part skill check passes                                   | `./scripts/datasheet.py check .agents/skills/part-<name>`       | A part skill changed              |
 | Every pull request check passes                           | `gh pr checks <number>`                                         | Always, once the PR is open       |
 | The PR description lists every command run and its result | `gh pr view <number>`                                           | Always, once the PR is open       |
 
@@ -52,6 +53,10 @@ docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspac
     --user "$(id -u):$(id -g)" -e HOME=/tmp "$image:$tag" ./tests/host/run_tests.sh
 ```
 
+The part skill check, `./scripts/datasheet.py`, reads PDFs with pdftotext, from the poppler-utils package that
+the dev image installs, so it runs in the dev image, the same way. On a host without pdftotext, the script
+tests that read a PDF skip; CI runs them in the dev image.
+
 ### The Steps in Detail
 
 - **E2E suites.** Every suite boots the firmware, so a change to code that runs at boot reaches all of them.
@@ -66,8 +71,8 @@ docker run --rm -v "$PWD:/workspace/project" -v "$git_dir:$git_dir" -w /workspac
 - **Requirements.** What the update holds is in `AGENTS.md`, "Always Update Requirements". The diff against
   the branch the work started from shows it. A change with no behaviour change says so in the PR description.
 - **Secrets scan.** `check_secrets.sh` runs gitleaks, pinned to 8.30.1, on the commits from the base branch
-  to HEAD, and the commit hook runs it on the staged changes. gitleaks is not in the dev image: run it on a
-  host that has it (README, "Host Tools"), or read the `Secrets` PR check. A finding names the file, the line
+  to HEAD, and the commit hook runs it on the staged changes. The dev image has it, so run it there as the
+  other commands (above), or on a host that has it (README, "Host Tools"). A finding names the file, the line
   and the commit, never the secret. A key that reached a pushed commit is public: revoke it, then remove it.
 - **Pull request checks.** Every job in `.github/workflows/pr_checks.yml` (`CONTRIBUTING.md`, "Pull Request
   Checks"). Those the table does not name, such as the build variants and the release boot in QEMU, also run
