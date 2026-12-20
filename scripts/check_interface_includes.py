@@ -44,8 +44,13 @@ INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"')
 
 def source_files():
     """Return the repository paths of the C and C++ files git tracks or would track, in a stable order."""
-    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT,
-                         check=True, capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
     paths = {p for p in out.split("\0") if p and Path(p).suffix in SOURCE_SUFFIXES}
     # A file git still lists may be gone from the working tree, as after the template strip.
     return sorted(p for p in paths if (ROOT / p).is_file())
@@ -54,8 +59,11 @@ def source_files():
 def interfaces_by_module():
     """Return {module: sorted interface headers} for every module folder in the shared component."""
     core = ROOT / CORE
-    return {folder.name: sorted(f.name for f in folder.glob(f"*{INTERFACE_SUFFIX}"))
-            for folder in sorted(core.iterdir()) if folder.is_dir() and not folder.name.startswith(".")}
+    return {
+        folder.name: sorted(f.name for f in folder.glob(f"*{INTERFACE_SUFFIX}"))
+        for folder in sorted(core.iterdir())
+        if folder.is_dir() and not folder.name.startswith(".")
+    }
 
 
 def own_module(path, modules):

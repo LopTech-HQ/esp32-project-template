@@ -30,7 +30,8 @@ AES_DATASHEET = Path(__file__).resolve().parent / "fixtures" / "datasheet-aes256
 # REQUIRE_PDFTOTEXT=1, set by the Script tests PR check, turns a missing pdftotext into failures, never skips.
 needs_pdftotext = unittest.skipIf(
     shutil.which("pdftotext") is None and os.environ.get("REQUIRE_PDFTOTEXT") != "1",
-    "pdftotext is missing: run these in the dev image, which has it")
+    "pdftotext is missing: run these in the dev image, which has it",
+)
 
 
 # --- Building PDFs ---
@@ -61,8 +62,10 @@ def stream(text):
 
 def build_pdf(objects):
     """A PDF file of objects ({number: body}), object 1 the catalog, with its xref table."""
-    body = {number: (text.encode("latin-1") if isinstance(text, str) else text)
-            for number, text in objects.items()}
+    body = {
+        number: (text.encode("latin-1") if isinstance(text, str) else text)
+        for number, text in objects.items()
+    }
     out = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
     offsets = {}
     for number in sorted(body):
@@ -112,8 +115,10 @@ def page_objects(contents, content_stream):
     for index, content in enumerate(contents):
         page, body = 10 + 2 * index, 11 + 2 * index
         kids.append(f"{page} 0 R")
-        objects[page] = (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-                         f"/Resources << /Font << /F1 3 0 R >> >> /Contents {body} 0 R >>")
+        objects[page] = (
+            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 3 0 R >> >> /Contents {body} 0 R >>"
+        )
         objects[body] = content_stream(body, content)
     objects[2] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
     return objects
@@ -136,8 +141,9 @@ def encrypted_pdf(pages, user=b"", owner=b"owner", permissions=-4):
     padded_user = (user + PASSWORD_PAD)[:32]
     owner_key = hashlib.md5((owner + PASSWORD_PAD)[:32]).digest()[:5]
     o_entry = rc4(owner_key, padded_user)
-    key = hashlib.md5(padded_user + o_entry + permissions.to_bytes(4, "little", signed=True)
-                      + file_id).digest()[:5]
+    key = hashlib.md5(
+        padded_user + o_entry + permissions.to_bytes(4, "little", signed=True) + file_id
+    ).digest()[:5]
     u_entry = rc4(key, PASSWORD_PAD)
 
     def encrypted_stream(number, content):
@@ -147,8 +153,9 @@ def encrypted_pdf(pages, user=b"", owner=b"owner", permissions=-4):
         return header + data + b"\nendstream"
 
     objects = page_objects([text_ops(lines) for lines in pages], encrypted_stream)
-    objects[50] = (f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> "
-                   f"/P {permissions} >>")
+    objects[50] = (
+        f"<< /Filter /Standard /V 1 /R 2 /O <{o_entry.hex()}> /U <{u_entry.hex()}> /P {permissions} >>"
+    )
     trailer = f"/Encrypt 50 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]".encode("latin-1")
     return build_pdf(objects).replace(b"/Root 1 0 R >>", b"/Root 1 0 R " + trailer + b" >>")
 
@@ -160,8 +167,9 @@ class ScriptTestCase(unittest.TestCase):
         self.tmp = Path(tmp.name)
 
     def run_script(self, *args, env=None):
-        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True,
-                              env=env)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True, env=env
+        )
 
     def without_pdftotext(self):
         """An environment whose PATH finds no programs, pdftotext among them."""
@@ -185,14 +193,17 @@ class ScriptTestCase(unittest.TestCase):
 @needs_pdftotext
 class TextTests(ScriptTestCase):
     def test_prints_each_page_under_its_number(self):
-        result = self.text_of(pdf_of_pages([text_ops(["Supply voltage 1.8 V"]),
-                                            text_ops(["Register map", "WHO_AM_I (0x0F)"])]))
+        result = self.text_of(
+            pdf_of_pages([text_ops(["Supply voltage 1.8 V"]), text_ops(["Register map", "WHO_AM_I (0x0F)"])])
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "[page 1]\nSupply voltage 1.8 V\n\n"
-                                        "[page 2]\nRegister map\nWHO_AM_I (0x0F)\n\n")
+        self.assertEqual(
+            result.stdout, "[page 1]\nSupply voltage 1.8 V\n\n[page 2]\nRegister map\nWHO_AM_I (0x0F)\n\n"
+        )
 
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
-                     "root reads a file with no read permission")
+    @unittest.skipIf(
+        hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a file with no read permission"
+    )
     def test_a_pdf_it_may_not_read_fails_with_a_message(self):
         path = self.write_pdf(pdf_of_pages([text_ops(["Locked"])]))
         path.chmod(0)
@@ -230,18 +241,21 @@ class TextTests(ScriptTestCase):
         self.assertIn("not a PDF: no %PDF- header in its first 1024 bytes", result.stderr)
 
     def test_a_pdf_with_no_pages_fails(self):
-        result = self.text_of(build_pdf({1: "<< /Type /Catalog /Pages 2 0 R >>",
-                                         2: "<< /Type /Pages /Kids [] /Count 0 >>"}))
+        result = self.text_of(
+            build_pdf({1: "<< /Type /Catalog /Pages 2 0 R >>", 2: "<< /Type /Pages /Kids [] /Count 0 >>"})
+        )
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("pdftotext cannot read it: Command Line Error: Wrong page range given", result.stderr)
         self.assertNotIn("\n", result.stderr.rstrip("\n"))
 
     def test_a_page_with_no_text_keeps_its_number(self):
         # A scanned page or a drawing: the page after it is still page 3.
-        result = self.text_of(pdf_of_pages([text_ops(["Features"]), "0 0 m 100 100 l S",
-                                            text_ops(["Pin map"])]))
+        result = self.text_of(
+            pdf_of_pages([text_ops(["Features"]), "0 0 m 100 100 l S", text_ops(["Pin map"])])
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "[page 1]\nFeatures\n\n[page 2]\n\n\n[page 3]\nPin map\n\n")
+
 
 # --- The check command ---
 
@@ -274,26 +288,63 @@ def good_facts(datasheet, errata):
     """The facts.json of a part skill that is right in every way, for the PDFs datasheet and errata."""
     return {
         "sources": [
-            {"id": "datasheet", "type": "datasheet", "title": "Pressure sensor datasheet",
-             "url": "https://example.com/sensor.pdf", "revision": "Rev. 1.2, 2026-03",
-             "sha256": sha256(datasheet), "pdf": "source/datasheet.pdf"},
-            {"id": "errata", "type": "errata", "title": "Pressure sensor errata",
-             "url": "https://example.com/sensor-errata.pdf", "revision": "Rev. A", "sha256": sha256(errata),
-             "pdf": "source/errata.pdf"},
+            {
+                "id": "datasheet",
+                "type": "datasheet",
+                "title": "Pressure sensor datasheet",
+                "url": "https://example.com/sensor.pdf",
+                "revision": "Rev. 1.2, 2026-03",
+                "sha256": sha256(datasheet),
+                "pdf": "source/datasheet.pdf",
+            },
+            {
+                "id": "errata",
+                "type": "errata",
+                "title": "Pressure sensor errata",
+                "url": "https://example.com/sensor-errata.pdf",
+                "revision": "Rev. A",
+                "sha256": sha256(errata),
+                "pdf": "source/errata.pdf",
+            },
         ],
         "facts": [
-            {"id": "vdd-range", "source": "datasheet", "page": 1, "where": "Section 1, Specification",
-             "quote": "Supply voltage VDD 1.71 V to 3.6 V"},
-            {"id": "chip-id", "source": "datasheet", "page": 2, "where": "Table 18: Memory map",
-             "quote": "chip_id 0xD0 reads 0x60"},
-            {"id": "chip-id-rev-b", "source": "errata", "page": 1, "where": "Erratum 1",
-             "quote": "the chip_id register reads 0x61 on revision B silicon", "overrides": "chip-id"},
-            {"id": "power-on-delay", "source": "datasheet", "page": 3, "where": "Figure 4: Power-on timing",
-             "kind": "figure", "reading": "2 ms from VDD up to the first read, on the figure's time axis"},
+            {
+                "id": "vdd-range",
+                "source": "datasheet",
+                "page": 1,
+                "where": "Section 1, Specification",
+                "quote": "Supply voltage VDD 1.71 V to 3.6 V",
+            },
+            {
+                "id": "chip-id",
+                "source": "datasheet",
+                "page": 2,
+                "where": "Table 18: Memory map",
+                "quote": "chip_id 0xD0 reads 0x60",
+            },
+            {
+                "id": "chip-id-rev-b",
+                "source": "errata",
+                "page": 1,
+                "where": "Erratum 1",
+                "quote": "the chip_id register reads 0x61 on revision B silicon",
+                "overrides": "chip-id",
+            },
+            {
+                "id": "power-on-delay",
+                "source": "datasheet",
+                "page": 3,
+                "where": "Figure 4: Power-on timing",
+                "kind": "figure",
+                "reading": "2 ms from VDD up to the first read, on the figure's time axis",
+            },
         ],
         "open_questions": [
-            {"id": "spi-max-clock", "question": "What is the highest SPI clock?",
-             "searched": "Section 5, Table 22 and the errata"},
+            {
+                "id": "spi-max-clock",
+                "question": "What is the highest SPI clock?",
+                "searched": "Section 5, Table 22 and the errata",
+            },
         ],
     }
 
@@ -369,8 +420,11 @@ class NoPdfReadTests(PartSkillCase):
         (folder / "references" / "facts.json").unlink()
         result = self.check(folder)
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("references/facts.json not found: a part skill pins its sources and lists its facts "
-                      "and open questions there", result.stderr)
+        self.assertIn(
+            "references/facts.json not found: a part skill pins its sources and lists its facts "
+            "and open questions there",
+            result.stderr,
+        )
 
     def test_a_facts_file_that_is_no_json_is_an_error(self):
         folder = self.part_skill()
@@ -391,92 +445,117 @@ class CheckTests(PartSkillCase):
     def test_a_part_skill_whose_facts_all_hold_passes(self):
         result = self.check(self.part_skill())
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("Part skill check PASSED: 3 facts found on their pages, 1 to check by hand, "
-                      "1 open question.", result.stdout)
+        self.assertIn(
+            "Part skill check PASSED: 3 facts found on their pages, 1 to check by hand, 1 open question.",
+            result.stdout,
+        )
 
     def test_lists_the_facts_read_from_figures_for_a_person_to_check(self):
         result = self.check(self.part_skill())
-        self.assertIn("Check by hand, read from a figure:\n"
-                      "  power-on-delay: datasheet page 3, Figure 4: Power-on timing: "
-                      "2 ms from VDD up to the first read, on the figure's time axis\n", result.stdout)
+        self.assertIn(
+            "Check by hand, read from a figure:\n"
+            "  power-on-delay: datasheet page 3, Figure 4: Power-on timing: "
+            "2 ms from VDD up to the first read, on the figure's time axis\n",
+            result.stdout,
+        )
 
     def test_lists_the_open_questions(self):
         result = self.check(self.part_skill())
-        self.assertIn("Open questions:\n  spi-max-clock: What is the highest SPI clock? "
-                      "(searched: Section 5, Table 22 and the errata)\n", result.stdout)
-
+        self.assertIn(
+            "Open questions:\n  spi-max-clock: What is the highest SPI clock? "
+            "(searched: Section 5, Table 22 and the errata)\n",
+            result.stdout,
+        )
 
     def test_a_fact_with_no_quote_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").pop("quote"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: no quote: copy the source text the fact comes from")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "vdd-range: no quote: copy the source text the fact comes from",
+        )
 
     def test_a_quote_that_is_not_on_its_page_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(quote="chip_id 0xD0 reads 0x58"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "chip-id: quote not found on datasheet page 2: \"chip_id 0xD0 reads 0x58\"")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            'chip-id: quote not found on datasheet page 2: "chip_id 0xD0 reads 0x58"',
+        )
 
     def test_a_quote_on_another_page_fails_naming_that_page(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(page=1))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "chip-id: quote not found on datasheet page 1: \"chip_id 0xD0 reads 0x60\" "
-                               "(it is on page 2)")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            'chip-id: quote not found on datasheet page 1: "chip_id 0xD0 reads 0x60" (it is on page 2)',
+        )
 
     def test_a_quote_at_the_very_start_of_another_page_fails_naming_that_page(self):
         # "Table 18: Memory map" is the first text of page 2, at its offset 0.
         def move(facts):
             self.fact(facts, "chip-id").update(page=1, quote="Table 18: Memory map")
+
         facts = self.facts_with(move)
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "chip-id: quote not found on datasheet page 1: \"Table 18: Memory map\" "
-                               "(it is on page 2)")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            'chip-id: quote not found on datasheet page 1: "Table 18: Memory map" (it is on page 2)',
+        )
 
     def test_a_pdf_whose_checksum_does_not_match_its_pin_fails(self):
         folder = self.part_skill()
         changed = pdf_of_pages([text_ops(lines) for lines in DATASHEET_PAGES + [["Revision history"]]])
         (folder / "source" / "datasheet.pdf").write_bytes(changed)
-        self.assert_fails_with(self.check(folder),
-                               f"datasheet: checksum mismatch: the pin says {sha256(self.datasheet)}, "
-                               f"source/datasheet.pdf is {sha256(changed)}")
-
+        self.assert_fails_with(
+            self.check(folder),
+            f"datasheet: checksum mismatch: the pin says {sha256(self.datasheet)}, "
+            f"source/datasheet.pdf is {sha256(changed)}",
+        )
 
     def test_a_fact_with_no_page_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").pop("page"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: no page: give the PDF page as a PDF viewer counts it, from 1")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "vdd-range: no page: give the PDF page as a PDF viewer counts it, from 1",
+        )
 
     def test_a_page_the_pdf_does_not_have_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(page=9))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: page 9 is not in datasheet, which has 3 pages")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), "vdd-range: page 9 is not in datasheet, which has 3 pages"
+        )
 
     def test_a_fact_that_names_no_table_figure_or_section_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(where=""))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "chip-id: no where: name the table, figure or section")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), "chip-id: no where: name the table, figure or section"
+        )
 
     def test_a_figure_fact_with_no_reading_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "power-on-delay").pop("reading"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "power-on-delay: no reading: say what was read from the figure, and where "
-                               "on it")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "power-on-delay: no reading: say what was read from the figure, and where on it",
+        )
 
     def test_a_fact_of_an_unknown_kind_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(kind="table"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'chip-id: kind "table" is not text or figure')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), 'chip-id: kind "table" is not text or figure'
+        )
 
     def test_a_fact_from_a_source_that_is_not_pinned_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(source="manual"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'chip-id: source "manual" is not in sources')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), 'chip-id: source "manual" is not in sources'
+        )
 
     def test_two_entries_with_the_same_id_fail(self):
-        facts = self.facts_with(lambda f: f["open_questions"].append(
-            {"id": "chip-id", "question": "Which silicon revision?", "searched": "Section 1"}))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "chip-id: two entries have this id; each needs its own")
-
+        facts = self.facts_with(
+            lambda f: f["open_questions"].append(
+                {"id": "chip-id", "question": "Which silicon revision?", "searched": "Section 1"}
+            )
+        )
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), "chip-id: two entries have this id; each needs its own"
+        )
 
     def source(self, facts, source_id):
         return next(source for source in facts["sources"] if source["id"] == source_id)
@@ -485,6 +564,7 @@ class CheckTests(PartSkillCase):
         def unpin(facts):
             for key in ("url", "revision", "sha256"):
                 self.source(facts, "datasheet").pop(key)
+
         result = self.check(self.part_skill(self.facts_with(unpin)))
         self.assert_fails_with(result, "datasheet: no url in its pin")
         self.assertIn("datasheet: no revision in its pin", result.stdout)
@@ -492,24 +572,34 @@ class CheckTests(PartSkillCase):
 
     def test_a_source_of_an_unknown_type_fails(self):
         facts = self.facts_with(lambda f: self.source(f, "errata").update(type="appnote"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'errata: type "appnote" is not datasheet or errata')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), 'errata: type "appnote" is not datasheet or errata'
+        )
 
     def test_a_part_skill_with_no_sources_fails(self):
         facts = {"sources": [], "facts": [], "open_questions": []}
-        self.assert_fails_with(self.check(self.part_skill(facts, skill_md="# Sensor\n")),
-                               "no sources: pin the datasheet in sources")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts, skill_md="# Sensor\n")),
+            "no sources: pin the datasheet in sources",
+        )
 
     def test_a_pdf_that_is_not_there_fails_saying_where_to_get_it(self):
-        self.assert_fails_with(self.check(self.part_skill(pdfs=False)),
-                               "datasheet: source/datasheet.pdf not found: download Rev. 1.2, 2026-03 from "
-                               "https://example.com/sensor.pdf, then pass --pdf datasheet=<file>")
+        self.assert_fails_with(
+            self.check(self.part_skill(pdfs=False)),
+            "datasheet: source/datasheet.pdf not found: download Rev. 1.2, 2026-03 from "
+            "https://example.com/sensor.pdf, then pass --pdf datasheet=<file>",
+        )
 
     def test_takes_a_pdf_from_the_command_line(self):
         # How a public repo checks: the PDFs are not committed, so they are downloaded and named.
         folder = self.part_skill(pdfs=False)
-        result = self.check(folder, "--pdf", f"datasheet={self.write_pdf(self.datasheet)}",
-                            "--pdf", f"errata={self.write_pdf(self.errata, 'errata.pdf')}")
+        result = self.check(
+            folder,
+            "--pdf",
+            f"datasheet={self.write_pdf(self.datasheet)}",
+            "--pdf",
+            f"errata={self.write_pdf(self.errata, 'errata.pdf')}",
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Part skill check PASSED", result.stdout)
 
@@ -519,17 +609,19 @@ class CheckTests(PartSkillCase):
         moved = sha256(b"<html>Moved</html>")
         facts = self.facts_with(lambda f: self.source(f, "errata").update(sha256=moved))
         (folder / "references" / "facts.json").write_text(json.dumps(facts), encoding="utf-8")
-        self.assert_fails_with(self.check(folder),
-                               "errata: source/errata.pdf: not a PDF: no %PDF- header in its first 1024 "
-                               "bytes")
-
+        self.assert_fails_with(
+            self.check(folder),
+            "errata: source/errata.pdf: not a PDF: no %PDF- header in its first 1024 bytes",
+        )
 
     def test_a_pinned_pdf_that_needs_a_password_is_an_error_naming_its_source(self):
         self.errata = encrypted_pdf(ERRATA_PAGES, user=b"secret")
         result = self.check(self.part_skill())
         self.assertEqual(result.returncode, 2, result.stdout)
-        self.assertIn("errata: source/errata.pdf: the PDF needs a password to open, and the script takes "
-                      "none", result.stderr)
+        self.assertIn(
+            "errata: source/errata.pdf: the PDF needs a password to open, and the script takes none",
+            result.stderr,
+        )
         self.assertNotIn("Traceback", result.stderr)
 
     def test_a_datasheet_encrypted_with_an_empty_user_password_passes(self):
@@ -546,17 +638,27 @@ class CheckTests(PartSkillCase):
 
     def test_a_pdf_from_the_command_line_that_does_not_match_fails_naming_that_file(self):
         other = self.write_pdf(self.errata, "downloaded.pdf")
-        result = self.check(self.part_skill(pdfs=False), "--pdf", f"datasheet={other}",
-                            "--pdf", f"errata={self.write_pdf(self.errata, 'errata.pdf')}")
-        self.assert_fails_with(result, f"datasheet: checksum mismatch: the pin says "
-                                       f"{sha256(self.datasheet)}, {other} is {sha256(self.errata)}")
+        result = self.check(
+            self.part_skill(pdfs=False),
+            "--pdf",
+            f"datasheet={other}",
+            "--pdf",
+            f"errata={self.write_pdf(self.errata, 'errata.pdf')}",
+        )
+        self.assert_fails_with(
+            result,
+            f"datasheet: checksum mismatch: the pin says "
+            f"{sha256(self.datasheet)}, {other} is {sha256(self.errata)}",
+        )
 
     def test_an_errata_fact_that_names_no_datasheet_fact_fails(self):
         # Errata win over the datasheet, and both are cited: the erratum names the fact it corrects.
         facts = self.facts_with(lambda f: self.fact(f, "chip-id-rev-b").pop("overrides"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "chip-id-rev-b: an errata fact needs overrides: the id of the datasheet fact "
-                               "it corrects, or false when it corrects none")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "chip-id-rev-b: an errata fact needs overrides: the id of the datasheet fact "
+            "it corrects, or false when it corrects none",
+        )
 
     def test_an_errata_fact_that_corrects_no_datasheet_fact_says_so_and_passes(self):
         # An erratum may add a limit the datasheet never states: overrides false says so on purpose.
@@ -566,34 +668,44 @@ class CheckTests(PartSkillCase):
 
     def test_an_errata_fact_that_overrides_an_unknown_fact_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id-rev-b").update(overrides="chip-revision"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'chip-id-rev-b: overrides "chip-revision", which is no datasheet fact')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            'chip-id-rev-b: overrides "chip-revision", which is no datasheet fact',
+        )
 
     def test_a_datasheet_fact_that_overrides_another_fails(self):
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(overrides="chip-id"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: only an errata fact overrides a datasheet fact")
-
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), "vdd-range: only an errata fact overrides a datasheet fact"
+        )
 
     def test_a_citation_of_a_fact_that_is_not_there_fails(self):
         skill_md = SKILL_MD + "- Soft reset: write 0xB6 to reset [fact:soft-reset].\n"
-        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
-                               "SKILL.md:12: [fact:soft-reset] is not in references/facts.json")
+        self.assert_fails_with(
+            self.check(self.part_skill(skill_md=skill_md)),
+            "SKILL.md:12: [fact:soft-reset] is not in references/facts.json",
+        )
 
     def test_a_citation_in_a_reference_file_is_checked_too(self):
-        references = {"registers.md": "# Registers\n\n- ctrl_meas at 0xF4 [fact:ctrl-meas]\n"
-                                      "- Its reset value: not in the datasheet [open:ctrl-reset]\n"}
+        references = {
+            "registers.md": "# Registers\n\n- ctrl_meas at 0xF4 [fact:ctrl-meas]\n"
+            "- Its reset value: not in the datasheet [open:ctrl-reset]\n"
+        }
         result = self.check(self.part_skill(references=references))
-        self.assert_fails_with(result, "references/registers.md:3: [fact:ctrl-meas] is not in "
-                                       "references/facts.json")
-        self.assertIn("references/registers.md:4: [open:ctrl-reset] is not in references/facts.json",
-                      result.stdout)
+        self.assert_fails_with(
+            result, "references/registers.md:3: [fact:ctrl-meas] is not in references/facts.json"
+        )
+        self.assertIn(
+            "references/registers.md:4: [open:ctrl-reset] is not in references/facts.json", result.stdout
+        )
 
     def test_a_value_not_in_the_datasheet_with_no_open_question_fails(self):
         skill_md = SKILL_MD + "- The I2C clock stretching limit: Not in the datasheet.\n"
-        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
-                               'SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item: '
-                               "add the question to open_questions")
+        self.assert_fails_with(
+            self.check(self.part_skill(skill_md=skill_md)),
+            'SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item: '
+            "add the question to open_questions",
+        )
 
     def test_entries_with_no_id_are_named_by_their_place(self):
         def blank(facts):
@@ -602,6 +714,7 @@ class CheckTests(PartSkillCase):
             erratum = self.fact(facts, "chip-id-rev-b")
             erratum.pop("id")
             erratum.pop("overrides")
+
         result = self.check(self.part_skill(self.facts_with(blank), skill_md="# Sensor\n"))
         self.assert_fails_with(result, "open_questions entry 1: no question")
         self.assertIn("facts entry 3: an errata fact needs overrides", result.stdout)
@@ -612,82 +725,98 @@ class CheckTests(PartSkillCase):
         def blank(facts):
             facts["open_questions"][0].pop("question")
             facts["open_questions"][0].pop("searched")
+
         result = self.check(self.part_skill(self.facts_with(blank)))
         self.assert_fails_with(result, "spi-max-clock: no question")
-        self.assertIn("spi-max-clock: no searched: say where the datasheet and errata were searched",
-                      result.stdout)
-
+        self.assertIn(
+            "spi-max-clock: no searched: say where the datasheet and errata were searched", result.stdout
+        )
 
     def test_a_quote_on_a_page_with_no_readable_text_fails_saying_why(self):
         # A scanned page or a drawing: lines and images, no text.
         self.datasheet = pdf_of_pages(["0 0 m 100 100 l S"] * 3)
-        self.assert_fails_with(self.check(self.part_skill()),
-                               "vdd-range: quote not found on datasheet page 1: \"Supply voltage VDD 1.71 V "
-                               "to 3.6 V\" (the page has no text pdftotext can read: for a fact read "
-                               "from a figure or a scanned page, make it a figure fact)")
+        self.assert_fails_with(
+            self.check(self.part_skill()),
+            'vdd-range: quote not found on datasheet page 1: "Supply voltage VDD 1.71 V '
+            'to 3.6 V" (the page has no text pdftotext can read: for a fact read '
+            "from a figure or a scanned page, make it a figure fact)",
+        )
 
     def test_an_entry_with_no_id_or_an_id_a_citation_cannot_name_fails(self):
         def break_ids(facts):
             self.fact(facts, "chip-id").update(id="chip id")
             self.fact(facts, "vdd-range").pop("id")
+
         result = self.check(self.part_skill(self.facts_with(break_ids), skill_md="# Sensor\n"))
         self.assert_fails_with(result, "facts entry 1: no id")
         self.assertIn('facts entry 2: id "chip id" is not letters, digits, ".", "_" and "-"', result.stdout)
-
 
     def unreadable_minus_datasheet(self, gap=False):
         """A datasheet whose page 1 reads "Range: \ufffd40 to 85 C", or "Range: \ufffd 40 to 85 C" with gap:
         the minus sign is drawn in a font whose ToUnicode map gives U+FFFD for it, and pdftotext prints that.
         Td moves from the start of the line: "Range: " is 35 points wide at 10 points, the minus 6."""
-        minus = ("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 52 0 R /FirstChar 0 "
-                 "/LastChar 0 /Widths [584] >>")
-        cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
-                "1 begincodespacerange <00> <FF> endcodespacerange "
-                "1 beginbfchar <00> <FFFD> endbfchar endcmap end end")
+        minus = (
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 52 0 R /FirstChar 0 "
+            "/LastChar 0 /Widths [584] >>"
+        )
+        cmap = (
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap "
+            "1 begincodespacerange <00> <FF> endcodespacerange "
+            "1 beginbfchar <00> <FFFD> endbfchar endcmap end end"
+        )
         after = 10 if gap else 6
-        content = (f"BT /F1 10 Tf 72 720 Td (Range: ) Tj /F2 10 Tf 35 0 Td <00> Tj /F1 10 Tf {after} 0 Td "
-                   "(40 to 85 C) Tj ET")
-        pdf = pdf_of_pages([content] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]],
-                           extra={52: stream(cmap), 53: minus})
+        content = (
+            f"BT /F1 10 Tf 72 720 Td (Range: ) Tj /F2 10 Tf 35 0 Td <00> Tj /F1 10 Tf {after} 0 Td "
+            "(40 to 85 C) Tj ET"
+        )
+        pdf = pdf_of_pages(
+            [content] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]],
+            extra={52: stream(cmap), 53: minus},
+        )
         return pdf.replace(b"/Font << /F1 3 0 R >>", b"/Font << /F1 3 0 R /F2 53 0 R >>")
 
     def test_a_quote_with_an_unreadable_character_fails(self):
         self.datasheet = self.unreadable_minus_datasheet()
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="Range: \ufffd40 to 85 C"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: the quote has a character pdftotext could not read (U+FFFD): read "
-                               "that place on the PDF page and make the fact a figure fact")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "vdd-range: the quote has a character pdftotext could not read (U+FFFD): read "
+            "that place on the PDF page and make the fact a figure fact",
+        )
 
     def test_a_quote_that_starts_next_to_an_unreadable_character_fails(self):
         # "40 to 85 C" is on the page, but a lost minus sign may stand right before it.
         self.datasheet = self.unreadable_minus_datasheet()
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
-                               "pdftotext could not read (U+FFFD): read that place on the PDF page and make "
-                               "the fact a figure fact")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
+            "pdftotext could not read (U+FFFD): read that place on the PDF page and make "
+            "the fact a figure fact",
+        )
 
     def test_dashes_and_quote_marks_match_their_plain_forms(self):
         # A person types "-" and '"'; the datasheet prints an en dash, a minus sign and curly quotes.
-        self.datasheet = pdf_of_pages([text_ops(["Range \x96 40 to 85, offset \x93typ\x94"])]
-                                      + [text_ops(lines) for lines in DATASHEET_PAGES[1:]])
+        self.datasheet = pdf_of_pages(
+            [text_ops(["Range \x96 40 to 85, offset \x93typ\x94"])]
+            + [text_ops(lines) for lines in DATASHEET_PAGES[1:]]
+        )
         quote = 'Range - 40 to 85, offset "typ"'
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote=quote))
         result = self.check(self.part_skill(facts))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
 
     def test_values_of_the_wrong_type_fail_without_a_traceback(self):
         def mistype(facts):
             self.fact(facts, "chip-id").update(source=["datasheet"], page="2")
             self.fact(facts, "vdd-range").update(id=["vdd-range"])
             self.source(facts, "errata").update(id={"name": "errata"})
+
         result = self.check(self.part_skill(self.facts_with(mistype), skill_md="# Sensor\n"))
         self.assert_fails_with(result, "chip-id: source \"['datasheet']\" is not in sources")
         self.assertIn("facts entry 1: id \"['vdd-range']\" is not letters", result.stdout)
         self.assertIn("sources entry 2: id \"{'name': 'errata'}\" is not letters", result.stdout)
         self.assertNotIn("Traceback", result.stderr)
-
 
     def test_a_figure_fact_with_no_id_fails_without_a_traceback(self):
         facts = self.facts_with(lambda f: self.fact(f, "power-on-delay").pop("id"))
@@ -699,37 +828,46 @@ class CheckTests(PartSkillCase):
         def change(facts):
             self.fact(facts, "chip-id").update(quote="chip_id 0xD0 reads 0x58")
             self.fact(facts, "chip-id").pop("id")
+
         result = self.check(self.part_skill(self.facts_with(change), skill_md="# Sensor\n"))
         self.assert_fails_with(result, "facts entry 2: no id")
-        self.assertIn('facts entry 2: quote not found on datasheet page 2: "chip_id 0xD0 reads 0x58"',
-                      result.stdout)
+        self.assertIn(
+            'facts entry 2: quote not found on datasheet page 2: "chip_id 0xD0 reads 0x58"', result.stdout
+        )
         self.assertNotIn("Traceback", result.stderr)
 
     def test_a_quote_does_not_match_across_a_space_the_page_has(self):
         # "12" is not on a page that reads "Typ 1 2 ms" (min 1, typ 2).
-        self.datasheet = pdf_of_pages([text_ops(["Startup Typ 1 2 ms"])]
-                                      + [text_ops(lines) for lines in DATASHEET_PAGES[1:]])
+        self.datasheet = pdf_of_pages(
+            [text_ops(["Startup Typ 1 2 ms"])] + [text_ops(lines) for lines in DATASHEET_PAGES[1:]]
+        )
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="Typ 12 ms"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'vdd-range: quote not found on datasheet page 1: "Typ 12 ms"')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), 'vdd-range: quote not found on datasheet page 1: "Typ 12 ms"'
+        )
 
     def test_a_quote_does_not_match_part_of_a_longer_word_or_number(self):
         facts = self.facts_with(lambda f: self.fact(f, "chip-id").update(quote="reads 0x6"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'chip-id: quote not found on datasheet page 2: "reads 0x6"')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), 'chip-id: quote not found on datasheet page 2: "reads 0x6"'
+        )
 
     def test_a_quote_after_an_unreadable_character_and_a_space_fails(self):
         # How the minus sign of a TeX symbol font reads in a real datasheet: "\ufffd 40".
         self.datasheet = self.unreadable_minus_datasheet(gap=True)
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
-                               "pdftotext could not read (U+FFFD)")
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            "vdd-range: the quote on datasheet page 1 starts or ends next to a character "
+            "pdftotext could not read (U+FFFD)",
+        )
 
     def test_a_value_not_in_the_datasheet_wrapped_onto_the_next_line_needs_its_open_question(self):
         skill_md = SKILL_MD + "- The I2C clock stretching limit: not in the\n  datasheet.\n"
-        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
-                               'SKILL.md:12: "not in the datasheet" with no [open:<id>]')
+        self.assert_fails_with(
+            self.check(self.part_skill(skill_md=skill_md)),
+            'SKILL.md:12: "not in the datasheet" with no [open:<id>]',
+        )
 
     def test_a_wrapped_value_not_in_the_datasheet_with_its_open_question_passes(self):
         skill_md = SKILL_MD + "- The highest SPI clock again: not in the datasheet\n  [open:spi-max-clock].\n"
@@ -739,10 +877,10 @@ class CheckTests(PartSkillCase):
     def test_a_datasheet_fact_the_errata_correct_cited_without_the_erratum_fails(self):
         # Errata win: where the datasheet value is stated, the erratum that corrects it is cited too.
         skill_md = SKILL_MD + "- The chip ID to compare against: 0x60 [fact:chip-id].\n"
-        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
-                               "SKILL.md:12: [fact:chip-id] is corrected by the errata: cite "
-                               "[fact:chip-id-rev-b] with it")
-
+        self.assert_fails_with(
+            self.check(self.part_skill(skill_md=skill_md)),
+            "SKILL.md:12: [fact:chip-id] is corrected by the errata: cite [fact:chip-id-rev-b] with it",
+        )
 
     def datasheet_with_page_one(self, line):
         """The good datasheet, with line as the text of page 1."""
@@ -752,8 +890,10 @@ class CheckTests(PartSkillCase):
         # "0 -40" is a range from 0 to 40, not -40.
         self.datasheet = self.datasheet_with_page_one("Range 0 \x9640 \xb0C")
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="-40 \u00b0C"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'vdd-range: quote not found on datasheet page 1: "-40 \u00b0C"')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)),
+            'vdd-range: quote not found on datasheet page 1: "-40 \u00b0C"',
+        )
 
     def test_a_quote_that_starts_with_a_minus_matches_after_a_name_that_ends_in_a_digit(self):
         # A real datasheet: "JESD22-A113 -65 °C / 150 °C". A113 is a name, not a number, so the
@@ -774,8 +914,9 @@ class CheckTests(PartSkillCase):
         # "40 to 85" on a page that reads "-40 to 85" would drop the sign.
         self.datasheet = self.datasheet_with_page_one("Range -40 to 85 C")
         facts = self.facts_with(lambda f: self.fact(f, "vdd-range").update(quote="40 to 85 C"))
-        self.assert_fails_with(self.check(self.part_skill(facts)),
-                               'vdd-range: quote not found on datasheet page 1: "40 to 85 C"')
+        self.assert_fails_with(
+            self.check(self.part_skill(facts)), 'vdd-range: quote not found on datasheet page 1: "40 to 85 C"'
+        )
 
     def test_a_quote_that_starts_with_a_number_matches_after_a_range_dash(self):
         # In "1.71-3.6 V" the dash joins two numbers: "3.6 V" is the upper end, not a negative value.
@@ -787,16 +928,21 @@ class CheckTests(PartSkillCase):
     def test_an_open_citation_with_no_id_does_not_count(self):
         skill_md = SKILL_MD + "- The I2C clock stretching limit: not in the datasheet [open:].\n"
         result = self.check(self.part_skill(skill_md=skill_md))
-        self.assert_fails_with(result, "SKILL.md:12: [open:] is no citation the check can read: write "
-                                       "[open:<id>], with no spaces")
-        self.assertIn('SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item',
-                      result.stdout)
+        self.assert_fails_with(
+            result,
+            "SKILL.md:12: [open:] is no citation the check can read: write [open:<id>], with no spaces",
+        )
+        self.assertIn(
+            'SKILL.md:12: "not in the datasheet" with no [open:<id>] in the same item', result.stdout
+        )
 
     def test_a_citation_with_a_space_in_it_fails(self):
         skill_md = SKILL_MD + "- chip_id reads 0x60 [fact: chip-id].\n"
-        self.assert_fails_with(self.check(self.part_skill(skill_md=skill_md)),
-                               "SKILL.md:12: [fact: chip-id] is no citation the check can read: write "
-                               "[fact:<id>], with no spaces")
+        self.assert_fails_with(
+            self.check(self.part_skill(skill_md=skill_md)),
+            "SKILL.md:12: [fact: chip-id] is no citation the check can read: write "
+            "[fact:<id>], with no spaces",
+        )
 
     def test_markdown_that_is_not_utf8_is_an_error(self):
         folder = self.part_skill()
@@ -806,9 +952,9 @@ class CheckTests(PartSkillCase):
         self.assertIn("SKILL.md: not UTF-8 text", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
-
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0,
-                     "root reads a file with no read permission")
+    @unittest.skipIf(
+        hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a file with no read permission"
+    )
     def test_a_pinned_pdf_it_may_not_read_is_an_error(self):
         folder = self.part_skill()
         path = folder / "source" / "datasheet.pdf"

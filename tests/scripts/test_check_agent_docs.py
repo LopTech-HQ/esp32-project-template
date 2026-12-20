@@ -39,8 +39,9 @@ class CheckerRun:
         shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-        return subprocess.run([sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(repo / "scripts" / SCRIPT.name)], cwd=repo, capture_output=True, text=True
+        )
 
 
 class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
@@ -56,8 +57,12 @@ class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
         self.assertIn(f"{doc}:3: path docs/standards/gone.md: not in the repo", result.stdout)
 
     def test_claude_md_import_of_agents_md_passes(self):
-        result = self.run_checker({"CLAUDE.md": "# Claude Code\n\n@AGENTS.md\n",
-                                   "AGENTS.md": "# Agents\n\nRules: `docs/standards/coding-standards.md`.\n"})
+        result = self.run_checker(
+            {
+                "CLAUDE.md": "# Claude Code\n\n@AGENTS.md\n",
+                "AGENTS.md": "# Agents\n\nRules: `docs/standards/coding-standards.md`.\n",
+            }
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Agent doc check PASSED: 3 docs.", result.stdout)
 
@@ -67,29 +72,41 @@ class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
         self.assertIn("CLAUDE.md:3: import @AGENT.md: not in the repo", result.stdout)
 
     def test_slash_command_with_a_skill_folder_passes(self):
-        result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/new-project`.\n",
-                                   ".agents/skills/new-project/SKILL.md": "---\nname: new-project\n---\n"})
+        result = self.run_checker(
+            {
+                "AGENTS.md": "# Agents\n\nStart with `/new-project`.\n",
+                ".agents/skills/new-project/SKILL.md": "---\nname: new-project\n---\n",
+            }
+        )
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_slash_command_without_a_skill_folder_is_reported(self):
         result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/new-project`.\n"})
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/",
-                      result.stdout)
+        self.assertIn(
+            "AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/", result.stdout
+        )
 
     def test_slash_command_with_only_a_claude_command_file_is_reported(self):
         # Only Claude Code reads .claude/commands/; a shared skill goes in .agents/skills/ (ADR 0004).
-        result = self.run_checker({"AGENTS.md": "# Agents\n\nStart with `/new-project`.\n",
-                                   ".claude/commands/new-project.md": "# New Project\n"})
+        result = self.run_checker(
+            {
+                "AGENTS.md": "# Agents\n\nStart with `/new-project`.\n",
+                ".claude/commands/new-project.md": "# New Project\n",
+            }
+        )
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/",
-                      result.stdout)
+        self.assertIn(
+            "AGENTS.md:3: slash command /new-project: no skill .agents/skills/new-project/", result.stdout
+        )
 
     def test_plugin_skills_of_the_flows_pass(self):
-        flows = ("# Agents\n\n"
-                 "New project: `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`.\n"
-                 "Change: `/grill-with-docs`, `/triage`, `/implement`, `/tdd`.\n"
-                 "Bug: `/diagnosing-bugs`.\n")
+        flows = (
+            "# Agents\n\n"
+            "New project: `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`.\n"
+            "Change: `/grill-with-docs`, `/triage`, `/implement`, `/tdd`.\n"
+            "Bug: `/diagnosing-bugs`.\n"
+        )
         result = self.run_checker({"AGENTS.md": flows})
         self.assertEqual(result.returncode, 0, result.stdout)
 
@@ -103,16 +120,19 @@ class CheckAgentDocsTests(CheckerRun, unittest.TestCase):
         # Claude Code ships its own /code-review, so the docs name the plugin's in full.
         result = self.run_checker({"AGENTS.md": "# Agents\n\nReview with `/code-review`.\n"})
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("AGENTS.md:3: slash command /code-review: no skill .agents/skills/code-review/",
-                      result.stdout)
+        self.assertIn(
+            "AGENTS.md:3: slash command /code-review: no skill .agents/skills/code-review/", result.stdout
+        )
 
     def test_unknown_plugin_skill_named_in_full_is_reported(self):
         result = self.run_checker(
             {"AGENTS.md": "# Agents\n\nReview with `/mattpocock-skills:no-such-skill`.\n"}
         )
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("AGENTS.md:3: slash command /mattpocock-skills:no-such-skill: not a known plugin skill",
-                      result.stdout)
+        self.assertIn(
+            "AGENTS.md:3: slash command /mattpocock-skills:no-such-skill: not a known plugin skill",
+            result.stdout,
+        )
 
     def test_dead_path_in_a_skill_is_reported(self):
         skill = ".agents/skills/new-project/SKILL.md"
@@ -137,8 +157,12 @@ def skill_table(rows):
     return "\n".join(lines) + "\n"
 
 
-def skill_docs(readme_rows=SKILL_ROWS, agents_rows=SKILL_ROWS,
-               guide_skills=("/new-project", "/triage", "/tdd"), readme_extra=""):
+def skill_docs(
+    readme_rows=SKILL_ROWS,
+    agents_rows=SKILL_ROWS,
+    guide_skills=("/new-project", "/triage", "/tdd"),
+    readme_extra="",
+):
     """The three docs that name the skills, plus the repo skill's folder, as run_checker takes them."""
     guide_flow = ", ".join(f"`{skill}`" for skill in guide_skills)
     return {
@@ -153,28 +177,35 @@ class SkillNamesTests(CheckerRun, unittest.TestCase):
     def test_skill_missing_from_the_usage_guide_is_reported(self):
         result = self.run_checker(skill_docs(guide_skills=("/new-project", "/tdd")))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"{GUIDE}: skill /triage: not named here, but README.md:8, AGENTS.md:8 name it",
-                      result.stdout)
+        self.assertIn(
+            f"{GUIDE}: skill /triage: not named here, but README.md:8, AGENTS.md:8 name it", result.stdout
+        )
 
     def test_skill_missing_from_the_readme_is_reported(self):
         result = self.run_checker(skill_docs(readme_rows=SKILL_ROWS[:2]))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"README.md: skill /tdd: not named here, but AGENTS.md:9, {GUIDE}:3 name it",
-                      result.stdout)
+        self.assertIn(
+            f"README.md: skill /tdd: not named here, but AGENTS.md:9, {GUIDE}:3 name it", result.stdout
+        )
 
     def test_skill_missing_from_agents_md_is_reported(self):
         result = self.run_checker(skill_docs(agents_rows=SKILL_ROWS[1:]))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"AGENTS.md: skill /new-project: not named here, but README.md:7, {GUIDE}:3 name it",
-                      result.stdout)
+        self.assertIn(
+            f"AGENTS.md: skill /new-project: not named here, but README.md:7, {GUIDE}:3 name it",
+            result.stdout,
+        )
 
     def test_word_changed_in_a_skill_table_row_is_reported(self):
         rows = SKILL_ROWS[:2] + [("`/tdd`", "Write a failing test first, then code that passes it")]
         result = self.run_checker(skill_docs(readme_rows=rows))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn('README.md:9: skill table row /tdd: '
-                      '"Write a failing test first, then code that passes it" differs from AGENTS.md:9: '
-                      '"Write a failing test first, then the code that passes it"', result.stdout)
+        self.assertIn(
+            "README.md:9: skill table row /tdd: "
+            '"Write a failing test first, then code that passes it" differs from AGENTS.md:9: '
+            '"Write a failing test first, then the code that passes it"',
+            result.stdout,
+        )
 
     def test_row_missing_from_one_skill_table_is_reported(self):
         # The README still names /tdd, in prose, so only the table comparison catches the missing row.
@@ -186,10 +217,13 @@ class SkillNamesTests(CheckerRun, unittest.TestCase):
         rows = SKILL_ROWS[:2] + [("/tdd", SKILL_ROWS[2][1])]
         result = self.run_checker(skill_docs(readme_rows=rows))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn('README.md:9: skill table row /tdd: '
-                      '"/tdd | Write a failing test first, then the code that passes it" '
-                      'differs from AGENTS.md:9: '
-                      '"`/tdd` | Write a failing test first, then the code that passes it"', result.stdout)
+        self.assertIn(
+            "README.md:9: skill table row /tdd: "
+            '"/tdd | Write a failing test first, then the code that passes it" '
+            "differs from AGENTS.md:9: "
+            '"`/tdd` | Write a failing test first, then the code that passes it"',
+            result.stdout,
+        )
 
     def test_skill_tables_that_differ_only_in_padding_pass(self):
         # AGENTS.md pads its table to line the columns up; the README does not.
@@ -222,9 +256,11 @@ class SkillNamesTests(CheckerRun, unittest.TestCase):
 
     def test_host_paths_and_claude_commands_in_the_readme_pass(self):
         # Only a relative path is a repo path in the README, and Claude Code's own commands are not skills.
-        host = ("\nThe board is `/dev/ttyUSB0`; the container binds `/dev`, `/run/udev`, `/tmp/.X11-unix`.\n"
-                "A host path that starts like a repo folder is still a host path: `/scripts/gone.sh`.\n"
-                "Reload the plugins with `/reload-plugins`.\n")
+        host = (
+            "\nThe board is `/dev/ttyUSB0`; the container binds `/dev`, `/run/udev`, `/tmp/.X11-unix`.\n"
+            "A host path that starts like a repo folder is still a host path: `/scripts/gone.sh`.\n"
+            "Reload the plugins with `/reload-plugins`.\n"
+        )
         result = self.run_checker(skill_docs(readme_extra=host))
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("Agent doc check PASSED", result.stdout)
@@ -254,38 +290,46 @@ class SkillNamesTests(CheckerRun, unittest.TestCase):
         rows = [SKILL_ROWS[1], SKILL_ROWS[0], SKILL_ROWS[2]]
         result = self.run_checker(skill_docs(readme_rows=rows))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("README.md:7: skill table row 1 is /triage, but AGENTS.md:7 has /new-project there",
-                      result.stdout)
+        self.assertIn(
+            "README.md:7: skill table row 1 is /triage, but AGENTS.md:7 has /new-project there", result.stdout
+        )
 
     def test_duplicate_row_is_reported(self):
         result = self.run_checker(skill_docs(readme_rows=SKILL_ROWS + [SKILL_ROWS[2]]))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("README.md:10: skill table row /tdd: a second row for this skill "
-                      "(the first is on line 9)", result.stdout)
+        self.assertIn(
+            "README.md:10: skill table row /tdd: a second row for this skill (the first is on line 9)",
+            result.stdout,
+        )
 
     def test_header_changed_in_a_skill_table_is_reported(self):
         docs = skill_docs()
         docs["README.md"] = docs["README.md"].replace("| Skill | Purpose |", "| Skill | What it does |")
         result = self.run_checker(docs)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn('README.md:5: skill table header "Skill | What it does" differs from AGENTS.md:5: '
-                      '"Skill | Purpose"', result.stdout)
+        self.assertIn(
+            'README.md:5: skill table header "Skill | What it does" differs from AGENTS.md:5: '
+            '"Skill | Purpose"',
+            result.stdout,
+        )
 
     def test_missing_readme_is_reported(self):
         docs = skill_docs()
         del docs["README.md"]
         result = self.run_checker(docs)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("README.md: not in the repo, but it is one of the docs that name the skills",
-                      result.stdout)
+        self.assertIn(
+            "README.md: not in the repo, but it is one of the docs that name the skills", result.stdout
+        )
 
     def test_missing_usage_guide_is_reported(self):
         docs = skill_docs()
         del docs[GUIDE]
         result = self.run_checker(docs)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn(f"{GUIDE}: not in the repo, but it is one of the docs that name the skills",
-                      result.stdout)
+        self.assertIn(
+            f"{GUIDE}: not in the repo, but it is one of the docs that name the skills", result.stdout
+        )
         self.assertNotIn(f"{GUIDE}: skill", result.stdout)
 
 

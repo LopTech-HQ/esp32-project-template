@@ -33,9 +33,11 @@ from pathlib import Path
 try:
     import yaml
 except ImportError:
-    print("Error: PyYAML is missing. Run this check in ESP-IDF's Python environment: the dev container, or "
-          "the dev image (docs/standards/definition-of-done.md, \"Where the Commands Run\").",
-          file=sys.stderr)
+    print(
+        "Error: PyYAML is missing. Run this check in ESP-IDF's Python environment: the dev container, or "
+        'the dev image (docs/standards/definition-of-done.md, "Where the Commands Run").',
+        file=sys.stderr,
+    )
     sys.exit(2)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,8 +60,10 @@ def frontmatter_text(text):
         return None, "starts with a byte order mark; save it as UTF-8 without one"
     lines = text.split("\n")
     if lines[0].rstrip() != FENCE:
-        return None, (f"no frontmatter; start the file with a {FENCE} line, then name and description, "
-                      f"then a {FENCE} line")
+        return None, (
+            f"no frontmatter; start the file with a {FENCE} line, then name and description, "
+            f"then a {FENCE} line"
+        )
     for end, line in enumerate(lines[1:], start=1):
         if line.rstrip() == FENCE:
             return "\n".join(lines[1:end]), None

@@ -67,8 +67,17 @@ PARTITION_MAGIC = b"\xaa\x50"
 PARTITION_MD5_MAGIC = b"\xeb\xeb"
 NVS_TYPE = (0x01, 0x02)
 BUILD_TYPES = ("dev", "release")
-RELEASE_FIELDS = ("project", "version", "idf_version", "esptool_version", "chip", "board", "build_type",
-                  "erase_first", "merged_image")
+RELEASE_FIELDS = (
+    "project",
+    "version",
+    "idf_version",
+    "esptool_version",
+    "chip",
+    "board",
+    "build_type",
+    "erase_first",
+    "merged_image",
+)
 # Never in a ZIP's flash arguments. --force lets a plain write over a locked unit through, which bricks it.
 # --encrypt (and --encrypt-files) writes images the chip cannot boot until SPI_BOOT_CRYPT_CNT is burned; the
 # chip encrypts its flash itself at the first boot.
@@ -76,8 +85,10 @@ FORBIDDEN_OPTIONS = ("--force", "--encrypt")
 # Left out of idf.py's environment: the build folder already has its sdkconfig chain and target, and a
 # leftover value would make idf.py configure it again.
 BUILD_ENVIRONMENT_DROP = ("SDKCONFIG_DEFAULTS", "IDF_TARGET")
-FLASH_DOWNLOAD_TOOL = ("https://docs.espressif.com/projects/esp-test-tools/en/latest/{chip}/production_stage/"
-                       "tools/flash_download_tool.html")
+FLASH_DOWNLOAD_TOOL = (
+    "https://docs.espressif.com/projects/esp-test-tools/en/latest/{chip}/production_stage/"
+    "tools/flash_download_tool.html"
+)
 FLASHER = "https://github.com/LopTech-HQ/esp32-gui-flasher"
 # How long a release unit is left alone after its first reset. Not measured on a board: the first boot
 # encrypts the bootloader, the app and the encrypted partitions in place, which takes seconds to tens of
@@ -122,11 +133,16 @@ def build_type(sdkconfig):
 
 def board_of(description):
     """The board a build was made for: the boards/<name>.defaults file in its sdkconfig chain."""
-    boards = [Path(path).stem for path in description.get("config_defaults", "").split(";")
-              if Path(path).parent.name == "boards" and path.endswith(".defaults")]
+    boards = [
+        Path(path).stem
+        for path in description.get("config_defaults", "").split(";")
+        if Path(path).parent.name == "boards" and path.endswith(".defaults")
+    ]
     if len(boards) != 1:
-        raise SetupError(f"Cannot tell the board from the build's sdkconfig chain "
-                         f"({description.get('config_defaults')!r}): expected one boards/<name>.defaults.")
+        raise SetupError(
+            f"Cannot tell the board from the build's sdkconfig chain "
+            f"({description.get('config_defaults')!r}): expected one boards/<name>.defaults."
+        )
     return boards[0]
 
 
@@ -160,7 +176,7 @@ def nvs_partitions(table):
     """Returns [(offset, size)] of the NVS partitions (type data, subtype nvs) in a binary partition table."""
     found = []
     for start in range(0, len(table), PARTITION_ENTRY.size):
-        entry = table[start:start + PARTITION_ENTRY.size]
+        entry = table[start : start + PARTITION_ENTRY.size]
         if len(entry) != PARTITION_ENTRY.size:
             break
         if entry == b"\xff" * PARTITION_ENTRY.size:
@@ -192,16 +208,19 @@ def nvs_kept(nvs, images, merged_size):
     """
     if not nvs:
         return None
-    return NvsKept(separate=not any(_overlaps(offset, size, nvs) for offset, size in images),
-                   merged=not _overlaps(0, merged_size, nvs))
+    return NvsKept(
+        separate=not any(_overlaps(offset, size, nvs) for offset, size in images),
+        merged=not _overlaps(0, merged_size, nvs),
+    )
 
 
 def flashed_nvs_kept(files, read, merged_size):
     """nvs_kept for a build or a ZIP: files is flash_args' [(offset, name)], read(name) returns a file's
     bytes, and merged_size is the merged image's length."""
     if PARTITION_TABLE not in (name for _, name in files):
-        raise CheckError(f"{FLASH_ARGS} does not list {PARTITION_TABLE}, which the README's NVS notes are "
-                         "read from")
+        raise CheckError(
+            f"{FLASH_ARGS} does not list {PARTITION_TABLE}, which the README's NVS notes are read from"
+        )
     images = [(offset, len(read(name))) for offset, name in files]
     return nvs_kept(nvs_partitions(read(PARTITION_TABLE)), images, merged_size)
 
@@ -213,9 +232,14 @@ def merge_image(build_dir, project_dir):
     if idf is None:
         raise SetupError("idf.py not found: run this in the ESP-IDF environment (the dev container).")
     environment = {name: value for name, value in os.environ.items() if name not in BUILD_ENVIRONMENT_DROP}
-    result = subprocess.run([idf, "-C", str(project_dir), "-B", str(build_dir), "merge-bin"],
-                            env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True)
+    result = subprocess.run(
+        [idf, "-C", str(project_dir), "-B", str(build_dir), "merge-bin"],
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
     merged = Path(build_dir) / MERGED_IMAGE
     if result.returncode != 0 or not merged.is_file():
         tail = "\n".join(result.stdout.splitlines()[-20:])
@@ -284,53 +308,66 @@ NvsNotes = collections.namedtuple("NvsNotes", "table intro separate merged tool 
 NVS_NOTES = {
     None: NvsNotes(
         table="It fills the gaps between them too.",
-        intro=["Pick one of the three ways. This build's partition table has no NVS partition, so there is",
-               "no data in NVS to keep."],
+        intro=[
+            "Pick one of the three ways. This build's partition table has no NVS partition, so there is",
+            "no data in NVS to keep.",
+        ],
         separate=None,
         merged="Or write the merged image instead. It fills the gaps between the images too:",
         tool=":",
-        flasher=None),
+        flasher=None,
+    ),
     NvsKept(separate=True, merged=False): NvsNotes(
         table="It fills the gaps between them too, NVS included.",
-        intro=["Pick one of the three ways. To keep the data the firmware has stored in the NVS partition, "
-               "use the first",
-               "esptool command or the LopTech flasher: they write the separate images. The second esptool "
-               "command and",
-               "the Flash Download Tool write the merged image, which erases that data."],
+        intro=[
+            "Pick one of the three ways. To keep the data the firmware has stored in the NVS partition, "
+            "use the first",
+            "esptool command or the LopTech flasher: they write the separate images. The second esptool "
+            "command and",
+            "the Flash Download Tool write the merged image, which erases that data.",
+        ],
         separate="This writes the separate images and keeps the data in NVS.",
         merged="Or write the merged image instead. It fills the gaps between the images too, so it erases "
-               "the data in NVS:",
+        "the data in NVS:",
         tool=", so it erases the data in NVS:",
-        flasher="It writes the separate images, so it keeps the data in NVS."),
+        flasher="It writes the separate images, so it keeps the data in NVS.",
+    ),
     NvsKept(separate=True, merged=True): NvsNotes(
         table="It fills the gaps between them too.",
-        intro=["Pick one of the three ways. Each one keeps the data the firmware has stored in the NVS "
-               "partition: the separate",
-               "images do not reach it, and the merged image keeps it too, because it ends before that "
-               "partition."],
+        intro=[
+            "Pick one of the three ways. Each one keeps the data the firmware has stored in the NVS "
+            "partition: the separate",
+            "images do not reach it, and the merged image keeps it too, because it ends before that "
+            "partition.",
+        ],
         separate="This writes the separate images and keeps the data in NVS.",
         merged="Or write the merged image instead. It ends before NVS, so it keeps the data in NVS too:",
         tool=", which keeps the data in NVS:",
-        flasher="It writes the separate images, so it keeps the data in NVS."),
+        flasher="It writes the separate images, so it keeps the data in NVS.",
+    ),
     NvsKept(separate=False, merged=False): NvsNotes(
         table="It fills the gaps between them too, NVS included.",
-        intro=["Pick one of the three ways. Each one erases the data the firmware has stored in the NVS "
-               "partition: the merged",
-               "image fills the gaps between the images, and the separate images erase it too, because "
-               "`flash_args` writes",
-               "an image over it."],
+        intro=[
+            "Pick one of the three ways. Each one erases the data the firmware has stored in the NVS "
+            "partition: the merged",
+            "image fills the gaps between the images, and the separate images erase it too, because "
+            "`flash_args` writes",
+            "an image over it.",
+        ],
         separate="This writes the separate images, one of them over NVS, so it erases the data in NVS too.",
         merged="Or write the merged image instead. It erases the data in NVS as well:",
         tool=", so it erases the data in NVS:",
-        flasher="It writes the separate images, which erase the data in NVS too."),
+        flasher="It writes the separate images, which erase the data in NVS too.",
+    ),
 }
 
 
 def nvs_notes(kept):
     """The NvsNotes for nvs_kept's answer."""
     if kept not in NVS_NOTES:
-        raise CheckError(f"{MERGED_IMAGE} ends before an NVS partition that an image in {FLASH_ARGS} writes "
-                         "over")
+        raise CheckError(
+            f"{MERGED_IMAGE} ends before an NVS partition that an image in {FLASH_ARGS} writes over"
+        )
     return NVS_NOTES[kept]
 
 
@@ -347,8 +384,13 @@ def readme_nvs_texts(merged, release, notes):
     image's name; release is true for a release README."""
     texts = [merged_row(merged, notes)]
     if not release:
-        texts += [" ".join(notes.intro), notes.separate, notes.merged, tool_sentence_end(release, notes),
-                  notes.flasher]
+        texts += [
+            " ".join(notes.intro),
+            notes.separate,
+            notes.merged,
+            tool_sentence_end(release, notes),
+            notes.flasher,
+        ]
     return [text for text in texts if text is not None]
 
 
@@ -370,8 +412,9 @@ def readme_text(info, flasher, files, kept):
     if release:
         flash_it_intro = ["Pick one of the three ways. Each one erases the flash first."]
         merged_intro = "Or write the merged image instead, the same flash in one file:"
-        flasher_note = (" An older version burns eFuses from the PC for a release ZIP: never use one for "
-                        "this ZIP.")
+        flasher_note = (
+            " An older version burns eFuses from the PC for a release ZIP: never use one for this ZIP."
+        )
     else:
         flash_it_intro = notes.intro
         merged_intro = notes.merged
@@ -429,8 +472,7 @@ def readme_text(info, flasher, files, kept):
         "- Linux: `ls /dev/ttyACM* /dev/ttyUSB*`. The chip's own USB port shows up as `/dev/ttyACM0`, a",
         "  USB-to-serial chip as `/dev/ttyUSB0`.",
         "- macOS: `ls /dev/cu.usbmodem* /dev/cu.usbserial*`.",
-        "- Windows: Device Manager, \"Ports (COM & LPT)\": "
-        "the port that appears when the board is plugged in,",
+        '- Windows: Device Manager, "Ports (COM & LPT)": the port that appears when the board is plugged in,',
         "  such as `COM5`.",
         "",
         "If no port appears, hold the BOOT button while plugging the board in.",
@@ -448,10 +490,10 @@ def readme_text(info, flasher, files, kept):
         "  where the commands below say `python -m esptool`.",
         f"- macOS: `python3 -m pip install esptool=={version}`.",
         "- Windows: install [Python for Windows](https://www.python.org/downloads/windows/) with its",
-        "  \"Add python.exe to PATH\" option, then run in PowerShell:",
+        '  "Add python.exe to PATH" option, then run in PowerShell:',
         f"  `py -m pip install esptool=={version}`.",
         "",
-        "The project's README.md, section \"Host Tools\", has more on each tool.",
+        'The project\'s README.md, section "Host Tools", has more on each tool.',
         "",
         "Then, in the folder this ZIP was unpacked to, with the port in place of `<port>`:",
         "",
@@ -531,7 +573,7 @@ def readme_text(info, flasher, files, kept):
             esptool_command(chip, "--no-stub get_security_info"),
             "```",
             "",
-            "The project's `docs/security_hardening.md`, \"Checking a unit\", has the full list.",
+            'The project\'s `docs/security_hardening.md`, "Checking a unit", has the full list.',
         ]
     return "\n".join(lines) + "\n"
 
@@ -558,8 +600,9 @@ def package(build_dir, output_dir, custom_name=None):
     info = release_info(build_dir, esptool_version())
     _, files = parse_flash_args((build_dir / FLASH_ARGS).read_text(encoding="utf-8"))
     flasher = read_json(build_dir / FLASHER_ARGS)
-    kept = flashed_nvs_kept(files, lambda name: (build_dir / name).read_bytes(),
-                            (build_dir / MERGED_IMAGE).stat().st_size)
+    kept = flashed_nvs_kept(
+        files, lambda name: (build_dir / name).read_bytes(), (build_dir / MERGED_IMAGE).stat().st_size
+    )
 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -569,8 +612,10 @@ def package(build_dir, output_dir, custom_name=None):
             archive.write(build_dir / name, name)
         archive.writestr(RELEASE_JSON, json.dumps(info, indent=2) + "\n")
         archive.writestr(README, readme_text(info, flasher, files, kept))
-    print(f"{zip_path}: {info['build_type']} build of {info['project']} {info['version']} for "
-          f"{info['board']}; images: {', '.join(f'{name} at {offset:#x}' for offset, name in files)}.")
+    print(
+        f"{zip_path}: {info['build_type']} build of {info['project']} {info['version']} for "
+        f"{info['board']}; images: {', '.join(f'{name} at {offset:#x}' for offset, name in files)}."
+    )
     return zip_path
 
 
@@ -599,8 +644,9 @@ def check_zip(zip_path):
         if kind not in BUILD_TYPES:
             problems.append(f"{RELEASE_JSON}: build_type is {kind!r}, not one of {', '.join(BUILD_TYPES)}")
         elif info.get("erase_first") is not (kind == "release"):
-            problems.append(f"{RELEASE_JSON}: erase_first must be {str(kind == 'release').lower()} for a "
-                            f"{kind} build")
+            problems.append(
+                f"{RELEASE_JSON}: erase_first must be {str(kind == 'release').lower()} for a {kind} build"
+            )
         merged_name = info.get("merged_image", MERGED_IMAGE)
 
         listed = dict(files)
@@ -608,9 +654,11 @@ def check_zip(zip_path):
         if listed != in_json:
             problems.append(f"{FLASH_ARGS} and {FLASHER_ARGS} list different images")
         if BOOTLOADER not in files:
-            problems.append(f"{FLASH_ARGS} does not list {BOOTLOADER[1]} at {BOOTLOADER[0]:#x}. A Secure "
-                            "Boot build needs CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y "
-                            "(sdkconfig.release).")
+            problems.append(
+                f"{FLASH_ARGS} does not list {BOOTLOADER[1]} at {BOOTLOADER[0]:#x}. A Secure "
+                "Boot build needs CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT=y "
+                "(sdkconfig.release)."
+            )
 
         expected = {FLASH_ARGS, FLASHER_ARGS, RELEASE_JSON, README, merged_name} | set(listed.values())
         problems += [f"missing: {name}" for name in sorted(expected - names)]
@@ -631,7 +679,7 @@ def check_zip(zip_path):
                 if name not in names:
                     continue
                 data = archive.read(name)
-                if merged[offset:offset + len(data)] != data:
+                if merged[offset : offset + len(data)] != data:
                     problems.append(f"{merged_name} does not hold {name} at {offset:#x}")
 
         # A missing file and an unknown build type are reported above; the NVS notes are checked without them.
@@ -659,16 +707,23 @@ def readme_nvs_problems(archive, merged, release, files):
         detail = f"it also says {contradicting[0]!r}"
     else:
         return []
-    return [f"{README}: its notes on the data in NVS do not match {PARTITION_TABLE} and {FLASH_ARGS}; "
-            f"{detail}"]
+    return [
+        f"{README}: its notes on the data in NVS do not match {PARTITION_TABLE} and {FLASH_ARGS}; {detail}"
+    ]
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Pack an ESP-IDF build into a release ZIP, or check one.",
-                                     epilog="Full description: the comment at the top of this file.")
+    parser = argparse.ArgumentParser(
+        description="Pack an ESP-IDF build into a release ZIP, or check one.",
+        epilog="Full description: the comment at the top of this file.",
+    )
     parser.add_argument("--build-dir", metavar="<folder>", help="the ESP-IDF build folder")
-    parser.add_argument("--output-dir", metavar="<folder>", default=str(ROOT / "release"),
-                        help="where the ZIP goes (default: release/)")
+    parser.add_argument(
+        "--output-dir",
+        metavar="<folder>",
+        default=str(ROOT / "release"),
+        help="where the ZIP goes (default: release/)",
+    )
     parser.add_argument("--name", metavar="<name>", help="ZIP name after the project name (default: version)")
     parser.add_argument("--check", metavar="<zip>", help="only check a ZIP made earlier")
     args = parser.parse_args(argv)

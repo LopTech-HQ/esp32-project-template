@@ -82,30 +82,42 @@ QEMU_FIXED_BUILD = 20261109
 DEV_BOOT_TIMEOUT = 60.0
 
 # Never copied into the build copy: git data, build output, and any key material.
-COPY_IGNORE = (".git", "build", "build_*", "keys*", "release", "managed_components", "__pycache__",
-               ".pytest_cache", ".ruff_cache", "sdkconfig", "sdkconfig.old", "sdkconfig.chain")
+COPY_IGNORE = (
+    ".git",
+    "build",
+    "build_*",
+    "keys*",
+    "release",
+    "managed_components",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    "sdkconfig",
+    "sdkconfig.old",
+    "sdkconfig.chain",
+)
 
 # The eFuses a release unit holds after the bootloader's first boot, and why. This is the table in
 # docs/security_hardening.md, "What the first boot burns"; keep the two in step. None means "any value but
 # zero" (a key). WAFER_VERSION_MINOR_LO is not a burn: it is the chip revision of QEMU's blank chip.
 EXPECTED_EFUSES = {
-    "KEY0": None,                          # Secure Boot: digest of the signing key's public key
-    "KEY_PURPOSE_0": 9,                    # KEY0 holds SECURE_BOOT_DIGEST0
-    "SECURE_BOOT_EN": 1,                   # the ROM only starts a bootloader signed with that key
-    "SECURE_BOOT_KEY_REVOKE1": 1,          # the two unused digest slots are revoked
+    "KEY0": None,  # Secure Boot: digest of the signing key's public key
+    "KEY_PURPOSE_0": 9,  # KEY0 holds SECURE_BOOT_DIGEST0
+    "SECURE_BOOT_EN": 1,  # the ROM only starts a bootloader signed with that key
+    "SECURE_BOOT_KEY_REVOKE1": 1,  # the two unused digest slots are revoked
     "SECURE_BOOT_KEY_REVOKE2": 1,
-    "KEY1": None,                          # flash encryption key, made on the chip
-    "KEY_PURPOSE_1": 4,                    # KEY1 holds XTS_AES_128_KEY
-    "RD_DIS": 0x2,                         # KEY1 can no longer be read by software
-    "SPI_BOOT_CRYPT_CNT": 0x7,             # flash encryption on, with no plain-text flashes left
-    "DIS_DOWNLOAD_MANUAL_ENCRYPT": 1,      # download mode can no longer encrypt for the chip
-    "DIS_DOWNLOAD_ICACHE": 1,              # no flash cache in download mode
+    "KEY1": None,  # flash encryption key, made on the chip
+    "KEY_PURPOSE_1": 4,  # KEY1 holds XTS_AES_128_KEY
+    "RD_DIS": 0x2,  # KEY1 can no longer be read by software
+    "SPI_BOOT_CRYPT_CNT": 0x7,  # flash encryption on, with no plain-text flashes left
+    "DIS_DOWNLOAD_MANUAL_ENCRYPT": 1,  # download mode can no longer encrypt for the chip
+    "DIS_DOWNLOAD_ICACHE": 1,  # no flash cache in download mode
     "DIS_DOWNLOAD_DCACHE": 1,
-    "DIS_PAD_JTAG": 1,                     # JTAG on the pins off for good (also named HARD_DIS_JTAG)
-    "DIS_USB_JTAG": 1,                     # JTAG over USB off for good
-    "SOFT_DIS_JTAG": 0x7,                  # JTAG off in the "soft" field too
-    "DIS_DIRECT_BOOT": 1,                  # no direct boot (legacy SPI boot) around the bootloader
-    "ENABLE_SECURITY_DOWNLOAD": 1,         # download mode is secure download mode from now on
+    "DIS_PAD_JTAG": 1,  # JTAG on the pins off for good (also named HARD_DIS_JTAG)
+    "DIS_USB_JTAG": 1,  # JTAG over USB off for good
+    "SOFT_DIS_JTAG": 0x7,  # JTAG off in the "soft" field too
+    "DIS_DIRECT_BOOT": 1,  # no direct boot (legacy SPI boot) around the bootloader
+    "ENABLE_SECURITY_DOWNLOAD": 1,  # download mode is secure download mode from now on
     # Write protection: RD_DIS (bit 0), the DIS_ICACHE group (bit 2), the two key purposes (bits 8, 9) and
     # the two key blocks (bits 23, 24).
     "WR_DIS": 0x01800305,
@@ -114,8 +126,14 @@ EXPECTED_EFUSES = {
 
 # get_security_info flags of that state (bit names: qemu_efuse.SECURITY_FLAGS).
 EXPECTED_FLAGS = {
-    "SECURE_BOOT_EN", "SECURE_DOWNLOAD_ENABLE", "SECURE_BOOT_KEY_REVOKE1", "SECURE_BOOT_KEY_REVOKE2",
-    "SOFT_DIS_JTAG", "HARD_DIS_JTAG", "DIS_DOWNLOAD_DCACHE", "DIS_DOWNLOAD_ICACHE",
+    "SECURE_BOOT_EN",
+    "SECURE_DOWNLOAD_ENABLE",
+    "SECURE_BOOT_KEY_REVOKE1",
+    "SECURE_BOOT_KEY_REVOKE2",
+    "SOFT_DIS_JTAG",
+    "HARD_DIS_JTAG",
+    "DIS_DOWNLOAD_DCACHE",
+    "DIS_DOWNLOAD_ICACHE",
 }
 
 # What the app adds at its first start (components/efuse/src/esp_efuse_startup.c). Not reached in QEMU.
@@ -156,8 +174,9 @@ def app_must_start(build_date):
 def installed_qemu_build():
     """The build date of the QEMU the check runs, or None when that QEMU does not name its build."""
     program = qemu_efuse.find_tool(qemu_efuse.qemu_target().qemu_prog)
-    result = subprocess.run([program, "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                            check=False)
+    result = subprocess.run(
+        [program, "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
+    )
     return qemu_build(result.stdout)
 
 
@@ -252,15 +271,23 @@ def encrypted_partitions(build):
 
 def run(command, log=None, **kwargs):
     """Runs a build-side command (no chip involved). On failure raises RunError with the end of its output."""
-    result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, **kwargs)
+    result = subprocess.run(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        **kwargs,
+    )
     if log is not None:
         Path(log).write_text(result.stdout, encoding="utf-8")
     if result.returncode != 0:
         tail = "\n".join(result.stdout.splitlines()[-30:])
         where = f" Full log: {log}." if log is not None else ""
-        raise RunError(f"{' '.join(str(part) for part in command[:3])} ... failed with exit code "
-                       f"{result.returncode}.{where}\n{tail}")
+        raise RunError(
+            f"{' '.join(str(part) for part in command[:3])} ... failed with exit code "
+            f"{result.returncode}.{where}\n{tail}"
+        )
     return result.stdout
 
 
@@ -282,8 +309,15 @@ def build(work, kind):
         if folder.exists():
             shutil.rmtree(folder)
     copy_project(ROOT, project)
-    command = [qemu_efuse.find_tool("idf.py"), "-C", str(project), "-B", str(build_dir),
-               "-D", f"BOARD={BOARD}"]
+    command = [
+        qemu_efuse.find_tool("idf.py"),
+        "-C",
+        str(project),
+        "-B",
+        str(build_dir),
+        "-D",
+        f"BOARD={BOARD}",
+    ]
     if kind == "release":
         key = project / KEY_FILE
         key.parent.mkdir()
@@ -325,8 +359,9 @@ def write_flash(build_dir, efuse, flash, tcp_port, arguments):
     """
     qemu_efuse.create_flash(flash, int(flash_size(build_dir).removesuffix("MB")), force=True)
     qemu_efuse.create_efuse(efuse, force=True)
-    code, output = qemu_efuse.run_tool("esptool.py", ["write_flash", *arguments], efuse, flash, tcp_port,
-                                       capture=True)
+    code, output = qemu_efuse.run_tool(
+        "esptool.py", ["write_flash", *arguments], efuse, flash, tcp_port, capture=True
+    )
     if code != 0:
         raise RunError(f"esptool.py write_flash failed (exit {code}):\n{output}")
 
@@ -342,15 +377,25 @@ def check_written(flash, unpacked, files):
             data = (unpacked / name).read_bytes()
             handle.seek(offset)
             if handle.read(len(data)) != data:
-                raise RunError(f"After esptool.py write_flash, the flash does not hold {name} at {offset:#x} "
-                               "as it is in the ZIP.")
+                raise RunError(
+                    f"After esptool.py write_flash, the flash does not hold {name} at {offset:#x} "
+                    "as it is in the ZIP."
+                )
 
 
 def key_digest(build, work):
     """The Secure Boot V2 digest of the public key of the signing key the build used."""
     digest = work / "digest.bin"
-    run([qemu_efuse.find_tool("espsecure.py"), "digest_sbv2_public_key", "--keyfile",
-         str(project_folder(work, "release") / KEY_FILE), "--output", str(digest)])
+    run(
+        [
+            qemu_efuse.find_tool("espsecure.py"),
+            "digest_sbv2_public_key",
+            "--keyfile",
+            str(project_folder(work, "release") / KEY_FILE),
+            "--output",
+            str(digest),
+        ]
+    )
     return digest.read_bytes()
 
 
@@ -365,29 +410,41 @@ def check(work, build, tcp_port, out=print):
     files, (app_offset, app_file) = flash_layout(unpacked)
     merged = json.loads((unpacked / create_release.RELEASE_JSON).read_text(encoding="utf-8"))["merged_image"]
     # The other way the README gives, flash_args, on a flash file of its own: the same bytes must land.
-    write_flash(build, work / "qemu_efuse_args.bin", work / "flash_args_way.bin", tcp_port,
-                flash_args_arguments(unpacked))
+    write_flash(
+        build,
+        work / "qemu_efuse_args.bin",
+        work / "flash_args_way.bin",
+        tcp_port,
+        flash_args_arguments(unpacked),
+    )
     check_written(work / "flash_args_way.bin", unpacked, files)
-    out(f"Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: every image "
-        "in flash as it is in the ZIP.")
+    out(
+        f"Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: every image "
+        "in flash as it is in the ZIP."
+    )
     write_flash(build, efuse, flash, tcp_port, ["0x0", str(unpacked / merged)])
     check_written(flash, unpacked, files)
     shutil.copyfile(flash, plain)
-    out(f"Written with esptool.py write_flash 0x0 {merged}: "
+    out(
+        f"Written with esptool.py write_flash 0x0 {merged}: "
         f"{', '.join(f'{name} at {offset:#x}' for offset, name in files)}, each as it is in the ZIP. "
-        "This flash is booted.")
+        "This flash is booted."
+    )
 
     def decoded():
         return top_level_fields(qemu_efuse.decode_efuses(qemu_efuse.read_efuse_file(efuse), fields))
 
     # The bootloader sets SPI_BOOT_CRYPT_CNT last, after it has encrypted the flash.
-    output, reason = qemu_efuse.boot(efuse, flash, FIRST_BOOT_TIMEOUT, echo=False,
-                                     done=lambda: decoded().get("SPI_BOOT_CRYPT_CNT") == 7)
+    output, reason = qemu_efuse.boot(
+        efuse, flash, FIRST_BOOT_TIMEOUT, echo=False, done=lambda: decoded().get("SPI_BOOT_CRYPT_CNT") == 7
+    )
     (work / "first_boot_uart.log").write_text(output, encoding="utf-8")
     if reason != "done":
         burned = sorted(name for name in decoded() if EXPECTED_EFUSES.get(name, 0) is not None)
-        raise RunError(f"The first boot did not secure the chip in {FIRST_BOOT_TIMEOUT:g} s ({reason}). "
-                       f"eFuses burned so far: {', '.join(burned)}\nUART0 said:\n{output[-2000:]}")
+        raise RunError(
+            f"The first boot did not secure the chip in {FIRST_BOOT_TIMEOUT:g} s ({reason}). "
+            f"eFuses burned so far: {', '.join(burned)}\nUART0 said:\n{output[-2000:]}"
+        )
     # The chip resets right after the bootloader's last burn. Where QEMU boots the locked image, the app
     # starts at once and burns its own eFuse, which is then often in the file before it is read here. That
     # eFuse is left out of this comparison and checked at the end.
@@ -398,50 +455,67 @@ def check(work, build, tcp_port, out=print):
         out(f"    {name} = {shown}")
     problems = compare_efuses(actual, EXPECTED_EFUSES)
     if problems:
-        raise RunError("The eFuses after the first boot are not the ones docs/security_hardening.md "
-                       "lists:\n  " + "\n  ".join(problems))
+        raise RunError(
+            "The eFuses after the first boot are not the ones docs/security_hardening.md "
+            "lists:\n  " + "\n  ".join(problems)
+        )
     out("    These are exactly the expected eFuses.")
 
     image = qemu_efuse.read_efuse_file(efuse)
-    key0 = image[4 * sum(qemu_efuse._BLOCK_WORDS[:4]):][:32]
+    key0 = image[4 * sum(qemu_efuse._BLOCK_WORDS[:4]) :][:32]
     if key0 != key_digest(build, work):
         raise RunError("KEY0 is not the digest of the signing key's public key.")
     out("[2/5] KEY0 is the Secure Boot digest of the key the image was signed with.")
 
-    code, output = qemu_efuse.run_tool("esptool.py", ["get_security_info"], efuse, flash, tcp_port,
-                                       capture=True)
+    code, output = qemu_efuse.run_tool(
+        "esptool.py", ["get_security_info"], efuse, flash, tcp_port, capture=True
+    )
     flags = qemu_efuse.parse_security_flags(output)
     if code != 0 or flags is None:
         raise RunError(f"esptool.py get_security_info failed (exit {code}):\n{output}")
     names = set(qemu_efuse.security_flag_names(flags))
     out(f"[3/5] esptool.py --no-stub get_security_info: Flags {flags:#x}.")
-    out(qemu_efuse.indent(output[output.index("Security Information"):]))
+    out(qemu_efuse.indent(output[output.index("Security Information") :]))
     if names != EXPECTED_FLAGS:
-        raise RunError(f"get_security_info flags differ: missing {sorted(EXPECTED_FLAGS - names)}, "
-                       f"not expected {sorted(names - EXPECTED_FLAGS)}.")
+        raise RunError(
+            f"get_security_info flags differ: missing {sorted(EXPECTED_FLAGS - names)}, "
+            f"not expected {sorted(names - EXPECTED_FLAGS)}."
+        )
     for line in ("Secure Boot: Enabled", "Flash Encryption: Enabled"):
         if line not in output:
-            raise RunError(f"get_security_info does not say \"{line}\":\n{output}")
-    code, output = qemu_efuse.run_tool("esptool.py", ["read_flash", "0", "0x1000", str(work / "read.bin")],
-                                       efuse, flash, tcp_port, capture=True)
+            raise RunError(f'get_security_info does not say "{line}":\n{output}')
+    code, output = qemu_efuse.run_tool(
+        "esptool.py",
+        ["read_flash", "0", "0x1000", str(work / "read.bin")],
+        efuse,
+        flash,
+        tcp_port,
+        capture=True,
+    )
     if code == 0 or "not supported in Secure Download Mode" not in output:
         raise RunError(f"read_flash should be refused on the secured chip, but got exit {code}:\n{output}")
     out("    read_flash is refused: not supported in Secure Download Mode.")
     # A plain image written to this chip would brick it; esptool refuses without --force.
-    code, output = qemu_efuse.run_tool("esptool.py", ["write_flash", "--flash_size", flash_size(build),
-                                                      hex(app_offset), str(unpacked / app_file)],
-                                       efuse, flash, tcp_port, capture=True)
+    code, output = qemu_efuse.run_tool(
+        "esptool.py",
+        ["write_flash", "--flash_size", flash_size(build), hex(app_offset), str(unpacked / app_file)],
+        efuse,
+        flash,
+        tcp_port,
+        capture=True,
+    )
     if code == 0 or "Flashing plaintext binary may brick your device" not in output:
-        raise RunError(f"A plain write_flash should be refused on the secured chip, but got exit {code}:\n"
-                       f"{output}")
-    out("    A plain write_flash is refused: \"Flashing plaintext binary may brick your device!\"")
+        raise RunError(
+            f"A plain write_flash should be refused on the secured chip, but got exit {code}:\n{output}"
+        )
+    out('    A plain write_flash is refused: "Flashing plaintext binary may brick your device!"')
     # The README's first command, run on a unit that is already locked by mistake. esptool runs no stub in
     # secure download mode, and erase_flash needs the stub.
     before = flash.read_bytes()
     code, output = qemu_efuse.run_tool("esptool.py", ["erase_flash"], efuse, flash, tcp_port, capture=True)
     if code == 0 or "does not support function erase_flash" not in output or flash.read_bytes() != before:
         raise RunError(f"erase_flash should be refused on the secured chip, but got exit {code}:\n{output}")
-    out("    erase_flash is refused, the flash unchanged: \"ROM does not support function erase_flash\".")
+    out('    erase_flash is refused, the flash unchanged: "ROM does not support function erase_flash".')
 
     flagged = encrypted_partitions(unpacked)
     regions = [(offset, name) for offset, name in files if name.startswith("bootloader/") or name == app_file]
@@ -452,8 +526,10 @@ def check(work, build, tcp_port, out=print):
             before.seek(offset)
             if now.read(4096) == before.read(4096):
                 raise RunError(f"{name} at {offset:#x} is still in flash as plain text.")
-    out(f"[4/5] Encrypted in flash: the bootloader, the app, and the partitions flagged encrypted "
-        f"({', '.join(sorted(flagged))}).")
+    out(
+        f"[4/5] Encrypted in flash: the bootloader, the app, and the partitions flagged encrypted "
+        f"({', '.join(sorted(flagged))})."
+    )
     for expected in ("nvs_keys", "coredump"):
         if expected not in flagged:
             raise RunError(f"The {expected} partition is not flagged encrypted in the partition table.")
@@ -465,19 +541,25 @@ def check(work, build, tcp_port, out=print):
     final = decoded()
     problems = compare_efuses(final, final_efuses(final))
     if problems:
-        raise RunError("The eFuses after the app had its chance to start are not the ones "
-                       "docs/security_hardening.md lists:\n  " + "\n  ".join(problems))
+        raise RunError(
+            "The eFuses after the app had its chance to start are not the ones "
+            "docs/security_hardening.md lists:\n  " + "\n  ".join(problems)
+        )
     if app_started(final):
         out("[5/5] The app started after the lock and burned UART_PRINT_CONTROL (ROM boot log off).")
     elif must_start:
-        raise RunError(f"The app did not start after the lock, in {seconds:g} s. This QEMU build "
-                       f"({build_date}) boots a locked release image, so this is a fault of the image, not "
-                       "the limit of older QEMU builds (docs/security_hardening.md, \"QEMU\").")
+        raise RunError(
+            f"The app did not start after the lock, in {seconds:g} s. This QEMU build "
+            f"({build_date}) boots a locked release image, so this is a fault of the image, not "
+            'the limit of older QEMU builds (docs/security_hardening.md, "QEMU").'
+        )
     else:
-        out("[5/5] NOTE: the app did not start after the lock, and that is not checked here. QEMU builds "
+        out(
+            "[5/5] NOTE: the app did not start after the lock, and that is not checked here. QEMU builds "
             f"older than esp-develop-9.2.2-{QEMU_FIXED_BUILD} cannot boot a locked image (they read three "
             "flash pages wrongly during encryption), and this QEMU is older or does not name its build: "
-            "docs/security_hardening.md, \"QEMU\".")
+            'docs/security_hardening.md, "QEMU".'
+        )
     out("check_release_boot_qemu: PASSED")
 
 
@@ -496,8 +578,10 @@ def check_dev(work, build, tcp_port, out=print):
     arguments = flash_args_arguments(unpacked)
     write_flash(build, efuse, flash, tcp_port, arguments)
     check_written(flash, unpacked, flash_layout(unpacked)[0])
-    out(f"[1/2] Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: "
-        f"{' '.join(arguments).replace(str(unpacked) + os.sep, '')}")
+    out(
+        f"[1/2] Written with esptool.py write_flash and the arguments of {create_release.FLASH_ARGS}: "
+        f"{' '.join(arguments).replace(str(unpacked) + os.sep, '')}"
+    )
 
     version = json.loads((unpacked / create_release.RELEASE_JSON).read_text(encoding="utf-8"))["version"]
     # Stops as soon as the version shows up; a wrong version runs into the timeout and is reported below.
@@ -505,17 +589,25 @@ def check_dev(work, build, tcp_port, out=print):
     (work / "first_boot_uart.log").write_text(output, encoding="utf-8")
     printed = app_version(output)
     if printed != version:
-        raise RunError(f"The app should print version {version} ({create_release.RELEASE_JSON}), but printed "
-                       f"{printed!r} in {DEV_BOOT_TIMEOUT:g} s.\nUART0 said:\n{output[-2000:]}")
+        raise RunError(
+            f"The app should print version {version} ({create_release.RELEASE_JSON}), but printed "
+            f"{printed!r} in {DEV_BOOT_TIMEOUT:g} s.\nUART0 said:\n{output[-2000:]}"
+        )
     out(f"[2/2] The app booted and printed its version: App version: {printed}")
     out("check_release_boot_qemu --type dev: PASSED")
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check the first boot of a release ZIP in QEMU.",
-                                     epilog="Full description: the comment at the top of this file.")
-    parser.add_argument("--type", choices=create_release.BUILD_TYPES, default="release",
-                        help="the kind of ZIP to check (default: release)")
+    parser = argparse.ArgumentParser(
+        description="Check the first boot of a release ZIP in QEMU.",
+        epilog="Full description: the comment at the top of this file.",
+    )
+    parser.add_argument(
+        "--type",
+        choices=create_release.BUILD_TYPES,
+        default="release",
+        help="the kind of ZIP to check (default: release)",
+    )
     parser.add_argument("--keep", metavar="<folder>", help="work in this folder and keep it")
     parser.add_argument("--no-build", action="store_true", help="reuse the image built in the --keep folder")
     parser.add_argument("--tcp-port", type=int, default=qemu_efuse.DEFAULT_TCP_PORT, metavar="<n>")
@@ -528,8 +620,10 @@ def main(argv=None):
         if args.keep:
             work = Path(args.keep).resolve()
             if work == ROOT or ROOT in work.parents:
-                raise SetupError(f"--keep {args.keep} is inside the project. Use a folder outside it: the "
-                                 "project is copied into that folder.")
+                raise SetupError(
+                    f"--keep {args.keep} is inside the project. Use a folder outside it: the "
+                    "project is copied into that folder."
+                )
             work.mkdir(parents=True, exist_ok=True)
         else:
             temp = tempfile.TemporaryDirectory(prefix="release_boot_qemu.")

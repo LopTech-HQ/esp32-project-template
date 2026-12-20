@@ -24,9 +24,7 @@ MANIFEST = "scripts/template_examples.txt"
 
 
 def git(repo, *args):
-    return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
-    ).stdout
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
 
 
 class StripTestCase(unittest.TestCase):

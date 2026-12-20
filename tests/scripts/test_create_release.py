@@ -52,9 +52,10 @@ def partition_table(partitions):
     """A binary partition table the way ESP-IDF's gen_esp32part.py writes one: a 32-byte entry per partition,
     the MD5 entry, then 0xff to 0xC00 bytes. For TEMPLATE_PARTITIONS it gives the same bytes as
     `gen_esp32part.py --offset 0x10000 custom_partitions.csv` in ESP-IDF v5.5.2."""
-    entries = b"".join(struct.pack("<2sBBLL16sL", b"\xaa\x50", kind, subtype, offset, size, name.encode(),
-                                   flags)
-                       for name, kind, subtype, offset, size, flags in partitions)
+    entries = b"".join(
+        struct.pack("<2sBBLL16sL", b"\xaa\x50", kind, subtype, offset, size, name.encode(), flags)
+        for name, kind, subtype, offset, size, flags in partitions
+    )
     table = entries + b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(entries).digest()
     return table + b"\xff" * (0xC00 - len(table))
 
@@ -76,29 +77,39 @@ def make_build(folder, kind, bootloader_listed=True, partitions=TEMPLATE_PARTITI
     chain = ["/p/sdkconfig.defaults", "/p/boards/esp32s3-qemu.defaults"]
     if kind == "release":
         chain.append("/p/sdkconfig.release")
-    (folder / "project_description.json").write_text(json.dumps({
-        "project_name": "Project",
-        "project_version": "1.2.3" if kind == "release" else "1.2.3-dev+abc1234",
-        "project_path": "/p",
-        "git_revision": "v5.5.2",
-        "target": "esp32s3",
-        "config_defaults": ";".join(chain),
-    }))
-    (folder / "sdkconfig").write_text("CONFIG_SECURE_BOOT=y\n" if kind == "release"
-                                      else "# CONFIG_SECURE_BOOT is not set\n")
+    (folder / "project_description.json").write_text(
+        json.dumps(
+            {
+                "project_name": "Project",
+                "project_version": "1.2.3" if kind == "release" else "1.2.3-dev+abc1234",
+                "project_path": "/p",
+                "git_revision": "v5.5.2",
+                "target": "esp32s3",
+                "config_defaults": ";".join(chain),
+            }
+        )
+    )
+    (folder / "sdkconfig").write_text(
+        "CONFIG_SECURE_BOOT=y\n" if kind == "release" else "# CONFIG_SECURE_BOOT is not set\n"
+    )
     # What ESP-IDF 5.5.2 writes: a Secure Boot build keeps the signed bootloader's flash size, does not reset
     # the chip after the write and runs no stub.
     size = "keep" if kind == "release" else "16MB"
     (folder / "flash_args").write_text(
         f"--flash_mode dio --flash_freq 80m --flash_size {size}\n"
-        + "".join(f"{offset:#x} {name}\n" for offset, name in images.items()))
+        + "".join(f"{offset:#x} {name}\n" for offset, name in images.items())
+    )
     flasher = {
         "write_flash_args": ["--flash_mode", "dio", "--flash_size", size, "--flash_freq", "80m"],
         "flash_settings": {"flash_mode": "dio", "flash_size": size, "flash_freq": "80m"},
         "flash_files": {f"{offset:#x}": name for offset, name in images.items()},
         "app": {"offset": "0x20000", "file": "Project.bin", "encrypted": "false"},
-        "extra_esptool_args": {"after": "no_reset" if kind == "release" else "hard_reset",
-                               "before": "default_reset", "stub": kind != "release", "chip": "esp32s3"},
+        "extra_esptool_args": {
+            "after": "no_reset" if kind == "release" else "hard_reset",
+            "before": "default_reset",
+            "stub": kind != "release",
+            "chip": "esp32s3",
+        },
     }
     if bootloader_listed:
         flasher["bootloader"] = {"offset": "0x0", "file": "bootloader/bootloader.bin", "encrypted": "false"}
@@ -134,8 +145,9 @@ class Fixture(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def pack(self, kind, **build_options):
-        build = make_build(self.folder / f"build_{kind}_{len(list(self.folder.iterdir()))}", kind,
-                           **build_options)
+        build = make_build(
+            self.folder / f"build_{kind}_{len(list(self.folder.iterdir()))}", kind, **build_options
+        )
         with contextlib.redirect_stdout(io.StringIO()):
             return build, create_release.package(build, self.folder / "out")
 
@@ -157,9 +169,19 @@ class ZipContentsTest(Fixture):
         build, zip_path = self.pack(kind)
         self.assertEqual(create_release.check_zip(zip_path), [])
         with zipfile.ZipFile(zip_path) as archive:
-            self.assertEqual(sorted(archive.namelist()), sorted([
-                "flash_args", "flasher_args.json", *IMAGES.values(), "merged-binary.bin", "release.json",
-                "README.md"]))
+            self.assertEqual(
+                sorted(archive.namelist()),
+                sorted(
+                    [
+                        "flash_args",
+                        "flasher_args.json",
+                        *IMAGES.values(),
+                        "merged-binary.bin",
+                        "release.json",
+                        "README.md",
+                    ]
+                ),
+            )
             # ESP-IDF's files are in the ZIP as the build wrote them.
             for name in ("flash_args", "flasher_args.json", *IMAGES.values()):
                 self.assertEqual(archive.read(name), (build / name).read_bytes(), name)
@@ -167,10 +189,20 @@ class ZipContentsTest(Fixture):
 
     def test_a_dev_zip(self):
         info, readme = self.check_contents("dev")
-        self.assertEqual(info, {
-            "project": "Project", "version": "1.2.3-dev+abc1234", "idf_version": "v5.5.2",
-            "esptool_version": ESPTOOL_VERSION, "chip": "esp32s3", "board": "esp32s3-qemu",
-            "build_type": "dev", "erase_first": False, "merged_image": "merged-binary.bin"})
+        self.assertEqual(
+            info,
+            {
+                "project": "Project",
+                "version": "1.2.3-dev+abc1234",
+                "idf_version": "v5.5.2",
+                "esptool_version": ESPTOOL_VERSION,
+                "chip": "esp32s3",
+                "board": "esp32s3-qemu",
+                "build_type": "dev",
+                "erase_first": False,
+                "merged_image": "merged-binary.bin",
+            },
+        )
         self.assertNotIn("erase_flash", readme)
         self.assertNotIn("locks the chip", readme)
 
@@ -195,24 +227,32 @@ class ZipContentsTest(Fixture):
 
     def test_the_contents_table_says_the_merged_image_fills_the_gaps(self):
         _, readme = self.check_contents("dev")
-        self.assertIn("| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the "
-                      "gaps between them too, NVS included. |", readme)
+        self.assertIn(
+            "| `merged-binary.bin` | The images below in one file, written at 0x0. It fills the "
+            "gaps between them too, NVS included. |",
+            readme,
+        )
         self.assertNotIn("The whole flash", readme)
 
     def test_a_dev_readme_says_which_ways_keep_nvs_before_the_ways(self):
         _, readme = self.check_contents("dev")
         intro = " ".join(readme_section(readme, "## Flash it").split())
-        self.assertIn("To keep the data the firmware has stored in the NVS partition, use the first esptool "
-                      "command or the LopTech flasher: they write the separate images. The second esptool "
-                      "command and the Flash Download Tool write the merged image, which erases that "
-                      "data.", intro)
+        self.assertIn(
+            "To keep the data the firmware has stored in the NVS partition, use the first esptool "
+            "command or the LopTech flasher: they write the separate images. The second esptool "
+            "command and the Flash Download Tool write the merged image, which erases that "
+            "data.",
+            intro,
+        )
 
     def test_a_dev_readme_says_which_esptool_command_keeps_nvs(self):
         _, readme = self.check_contents("dev")
         esptool = readme_section(readme, "### esptool")
         keeps = esptool.index("This writes the separate images and keeps the data in NVS.")
-        erases = esptool.index("Or write the merged image instead. It fills the gaps between the images too, "
-                               "so it erases the data in NVS:")
+        erases = esptool.index(
+            "Or write the merged image instead. It fills the gaps between the images too, "
+            "so it erases the data in NVS:"
+        )
         self.assertLess(esptool.index('write_flash "@flash_args"'), keeps)
         self.assertLess(keeps, erases)
         self.assertLess(erases, esptool.index("write_flash 0x0 merged-binary.bin"))
@@ -277,17 +317,26 @@ class ZipContentsTest(Fixture):
     def test_a_dev_readme_with_an_nvs_image_says_the_separate_images_erase_it_too(self):
         readme = self.readme(extra_images={0x11000: ("nvs.bin", b"\x00" * 0x6000)})
         intro = " ".join(readme_section(readme, "## Flash it").split())
-        self.assertIn("Pick one of the three ways. Each one erases the data the firmware has stored in the "
-                      "NVS partition: the merged image fills the gaps between the images, and the separate "
-                      "images erase it too, because `flash_args` writes an image over it.", intro)
+        self.assertIn(
+            "Pick one of the three ways. Each one erases the data the firmware has stored in the "
+            "NVS partition: the merged image fills the gaps between the images, and the separate "
+            "images erase it too, because `flash_args` writes an image over it.",
+            intro,
+        )
         esptool = readme_section(readme, "### esptool")
-        self.assertIn("This writes the separate images, one of them over NVS, so it erases the data in NVS "
-                      "too.", esptool)
+        self.assertIn(
+            "This writes the separate images, one of them over NVS, so it erases the data in NVS too.",
+            esptool,
+        )
         self.assertIn("Or write the merged image instead. It erases the data in NVS as well:", esptool)
-        self.assertIn(") writes the merged image, so it erases the data in NVS:\n",
-                      readme_section(readme, "### Flash Download Tool"))
-        self.assertIn("It writes the separate images, which erase the data in NVS too.",
-                      readme_section(readme, "### The LopTech flasher"))
+        self.assertIn(
+            ") writes the merged image, so it erases the data in NVS:\n",
+            readme_section(readme, "### Flash Download Tool"),
+        )
+        self.assertIn(
+            "It writes the separate images, which erase the data in NVS too.",
+            readme_section(readme, "### The LopTech flasher"),
+        )
         self.assertIn("written at 0x0. It fills the gaps between them too, NVS included. |", readme)
         self.assertNotIn("keeps", readme)
 
@@ -295,25 +344,36 @@ class ZipContentsTest(Fixture):
         moved = TEMPLATE_PARTITIONS[1:] + (("nvs", 0x01, 0x02, 0xF30000, 0x6000, 0),)
         readme = self.readme(partitions=moved)
         intro = " ".join(readme_section(readme, "## Flash it").split())
-        self.assertIn("Pick one of the three ways. Each one keeps the data the firmware has stored in the "
-                      "NVS partition: the separate images do not reach it, and the merged image keeps it "
-                      "too, because it ends before that partition.", intro)
+        self.assertIn(
+            "Pick one of the three ways. Each one keeps the data the firmware has stored in the "
+            "NVS partition: the separate images do not reach it, and the merged image keeps it "
+            "too, because it ends before that partition.",
+            intro,
+        )
         esptool = readme_section(readme, "### esptool")
         self.assertIn("This writes the separate images and keeps the data in NVS.", esptool)
-        self.assertIn("Or write the merged image instead. It ends before NVS, so it keeps the data in NVS "
-                      "too:", esptool)
-        self.assertIn(") writes the merged image, which keeps the data in NVS:\n",
-                      readme_section(readme, "### Flash Download Tool"))
-        self.assertIn("It writes the separate images, so it keeps the data in NVS.",
-                      readme_section(readme, "### The LopTech flasher"))
+        self.assertIn(
+            "Or write the merged image instead. It ends before NVS, so it keeps the data in NVS too:", esptool
+        )
+        self.assertIn(
+            ") writes the merged image, which keeps the data in NVS:\n",
+            readme_section(readme, "### Flash Download Tool"),
+        )
+        self.assertIn(
+            "It writes the separate images, so it keeps the data in NVS.",
+            readme_section(readme, "### The LopTech flasher"),
+        )
         self.assertIn("written at 0x0. It fills the gaps between them too. |", readme)
         self.assertNotIn("erases", readme)
 
     def test_a_dev_readme_with_no_nvs_partition_says_there_is_none(self):
         readme = self.readme(partitions=TEMPLATE_PARTITIONS[1:])
         intro = " ".join(readme_section(readme, "## Flash it").split())
-        self.assertIn("Pick one of the three ways. This build's partition table has no NVS partition, so "
-                      "there is no data in NVS to keep.", intro)
+        self.assertIn(
+            "Pick one of the three ways. This build's partition table has no NVS partition, so "
+            "there is no data in NVS to keep.",
+            intro,
+        )
         esptool = readme_section(readme, "### esptool")
         self.assertIn("Or write the merged image instead. It fills the gaps between the images too:", esptool)
         self.assertNotIn("This writes the separate images", esptool)
@@ -331,8 +391,11 @@ class ZipContentsTest(Fixture):
     def test_the_readme_gives_espressifs_own_esptool_commands(self):
         # The commands `idf.py build` prints, with the port added; the quotes keep @ from PowerShell.
         _, readme = self.check_contents("release")
-        self.assertIn('python -m esptool --chip esp32s3 -p <port> -b 460800 --before default_reset '
-                      '--after no_reset --no-stub write_flash "@flash_args"', readme)
+        self.assertIn(
+            "python -m esptool --chip esp32s3 -p <port> -b 460800 --before default_reset "
+            '--after no_reset --no-stub write_flash "@flash_args"',
+            readme,
+        )
         self.assertIn("--after no_reset --no-stub write_flash 0x0 merged-binary.bin", readme)
         self.assertIn("SPI SPEED 80MHz and SPI MODE DIO", readme)
         self.assertIn("Tick DoNotChgBin", readme)
@@ -360,7 +423,7 @@ class ZipContentsTest(Fixture):
             merged = archive.read("merged-binary.bin")
         for offset, name in IMAGES.items():
             data = (build / name).read_bytes()
-            self.assertEqual(merged[offset:offset + len(data)], data, name)
+            self.assertEqual(merged[offset : offset + len(data)], data, name)
 
     def test_the_zip_name(self):
         _, zip_path = self.pack("dev")
@@ -390,18 +453,26 @@ class CheckZipTest(Fixture):
 
     def test_force_and_encrypt_are_reported(self):
         flash_args = self.flash_args.replace("--flash_mode", "--force --encrypt --flash_mode")
-        self.assertEqual(self.problems(replace={"flash_args": flash_args}),
-                         ["--force in the flash arguments", "--encrypt in the flash arguments"])
+        self.assertEqual(
+            self.problems(replace={"flash_args": flash_args}),
+            ["--force in the flash arguments", "--encrypt in the flash arguments"],
+        )
         self.flasher["write_flash_args"].insert(0, "--force")
-        self.assertEqual(self.problems(replace={"flasher_args.json": json.dumps(self.flasher)}),
-                         ["--force in the flash arguments"])
+        self.assertEqual(
+            self.problems(replace={"flasher_args.json": json.dumps(self.flasher)}),
+            ["--force in the flash arguments"],
+        )
 
     def test_an_encrypted_image_and_a_security_section_are_reported(self):
         self.flasher["app"]["encrypted"] = "true"
         self.flasher["security"] = {"secure_boot": True}
-        self.assertEqual(self.problems(replace={"flasher_args.json": json.dumps(self.flasher)}), [
-            "flasher_args.json marks app encrypted: the first flash must be plain",
-            "flasher_args.json has a security section, which ESP-IDF never writes"])
+        self.assertEqual(
+            self.problems(replace={"flasher_args.json": json.dumps(self.flasher)}),
+            [
+                "flasher_args.json marks app encrypted: the first flash must be plain",
+                "flasher_args.json has a security section, which ESP-IDF never writes",
+            ],
+        )
 
     def test_a_release_build_without_the_bootloader_option_is_reported(self):
         # What ESP-IDF writes for a Secure Boot build without CONFIG_SECURE_BOOT_FLASH_BOOTLOADER_DEFAULT.
@@ -414,15 +485,19 @@ class CheckZipTest(Fixture):
 
     def test_flash_args_and_flasher_args_must_list_the_same_images(self):
         del self.flasher["flash_files"]["0x17000"]
-        self.assertEqual(self.problems(replace={"flasher_args.json": json.dumps(self.flasher)}),
-                         ["flash_args and flasher_args.json list different images"])
+        self.assertEqual(
+            self.problems(replace={"flasher_args.json": json.dumps(self.flasher)}),
+            ["flash_args and flasher_args.json list different images"],
+        )
 
     def test_a_merged_image_that_differs_is_reported(self):
         with zipfile.ZipFile(self.zip_path) as archive:
             merged = bytearray(archive.read("merged-binary.bin"))
         merged[0x20000] ^= 0xFF
-        self.assertEqual(self.problems(replace={"merged-binary.bin": bytes(merged)}),
-                         ["merged-binary.bin does not hold Project.bin at 0x20000"])
+        self.assertEqual(
+            self.problems(replace={"merged-binary.bin": bytes(merged)}),
+            ["merged-binary.bin does not hold Project.bin at 0x20000"],
+        )
 
     def zip_with_readme_for(self, kept, **build_options):
         """A dev ZIP whose README is the one for another NVS layout than its own."""
@@ -436,14 +511,20 @@ class CheckZipTest(Fixture):
 
     def test_a_readme_whose_nvs_notes_disagree_with_the_zip_is_reported(self):
         # The template's text in a ZIP whose flash_args writes an NVS image, and the reverse.
-        wrong = [self.zip_with_readme_for(create_release.NvsKept(True, False),
-                                          extra_images={0x11000: ("nvs.bin", b"\x00" * 0x6000)}),
-                 self.zip_with_readme_for(create_release.NvsKept(True, True))]
+        wrong = [
+            self.zip_with_readme_for(
+                create_release.NvsKept(True, False), extra_images={0x11000: ("nvs.bin", b"\x00" * 0x6000)}
+            ),
+            self.zip_with_readme_for(create_release.NvsKept(True, True)),
+        ]
         for zip_path in wrong:
             problems = create_release.check_zip(zip_path)
             self.assertEqual(len(problems), 1, problems)
-            self.assertIn("README.md: its notes on the data in NVS do not match "
-                          "partition_table/partition-table.bin and flash_args", problems[0])
+            self.assertIn(
+                "README.md: its notes on the data in NVS do not match "
+                "partition_table/partition-table.bin and flash_args",
+                problems[0],
+            )
 
     def test_a_readme_that_also_says_the_opposite_is_reported(self):
         _, zip_path = self.pack("dev", extra_images={0x11000: ("nvs.bin", b"\x00" * 0x6000)})
@@ -469,9 +550,13 @@ class CheckZipTest(Fixture):
     def test_a_release_json_without_its_types_or_a_readme_that_is_not_text_still_gets_a_report(self):
         del self.release_json["merged_image"]
         self.release_json["build_type"] = "other"
-        self.assertEqual(self.problems(replace={"release.json": json.dumps(self.release_json)}), [
-            "release.json has no merged_image",
-            "release.json: build_type is 'other', not one of dev, release"])
+        self.assertEqual(
+            self.problems(replace={"release.json": json.dumps(self.release_json)}),
+            [
+                "release.json has no merged_image",
+                "release.json: build_type is 'other', not one of dev, release",
+            ],
+        )
         problems = self.problems(replace={"README.md": b"\xff\xfe"})
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("its notes on the data in NVS do not match", problems[0])
@@ -481,22 +566,31 @@ class CheckZipTest(Fixture):
         del self.flasher["flash_files"]["0x10000"]
         flash_args = "".join(line + "\n" for line in self.flash_args.splitlines() if drop not in line)
         replace = {"flash_args": flash_args, "flasher_args.json": json.dumps(self.flasher)}
-        self.assertEqual(self.problems(replace=replace, drop=(drop,)),
-                         ["flash_args does not list partition_table/partition-table.bin, which the README's "
-                          "NVS notes are read from"])
+        self.assertEqual(
+            self.problems(replace=replace, drop=(drop,)),
+            [
+                "flash_args does not list partition_table/partition-table.bin, which the README's "
+                "NVS notes are read from"
+            ],
+        )
 
     def test_release_json_fields_are_checked(self):
         del self.release_json["esptool_version"]
         self.release_json["erase_first"] = False
-        self.assertEqual(self.problems(replace={"release.json": json.dumps(self.release_json)}), [
-            "release.json has no esptool_version",
-            "release.json: erase_first must be true for a release build"])
+        self.assertEqual(
+            self.problems(replace={"release.json": json.dumps(self.release_json)}),
+            [
+                "release.json has no esptool_version",
+                "release.json: erase_first must be true for a release build",
+            ],
+        )
 
 
 class ReadTest(unittest.TestCase):
     def test_flash_args_is_read_the_way_esptool_reads_an_at_file(self):
         options, files = create_release.parse_flash_args(
-            "--flash_mode dio --flash_size 16MB\n0x20000 'my app.bin'\n0x0 bootloader/bootloader.bin\n")
+            "--flash_mode dio --flash_size 16MB\n0x20000 'my app.bin'\n0x0 bootloader/bootloader.bin\n"
+        )
         self.assertEqual(options, ["--flash_mode", "dio", "--flash_size", "16MB"])
         self.assertEqual(files, [(0x0, "bootloader/bootloader.bin"), (0x20000, "my app.bin")])
 
@@ -505,8 +599,9 @@ class ReadTest(unittest.TestCase):
             create_release.parse_flash_args("--flash_size 16MB\n0x0\n")
 
     def test_the_board_is_the_boards_file_in_the_sdkconfig_chain(self):
-        description = {"config_defaults": "/p/sdkconfig.defaults;/p/boards/esp32s3-n16r8.defaults;"
-                                          "/p/sdkconfig.release"}
+        description = {
+            "config_defaults": "/p/sdkconfig.defaults;/p/boards/esp32s3-n16r8.defaults;/p/sdkconfig.release"
+        }
         self.assertEqual(create_release.board_of(description), "esp32s3-n16r8")
         with self.assertRaises(create_release.SetupError):
             create_release.board_of({"config_defaults": "/p/sdkconfig.defaults"})
@@ -534,19 +629,29 @@ class ReadTest(unittest.TestCase):
 class NvsTest(unittest.TestCase):
     def test_the_nvs_partitions_are_read_from_the_binary_table(self):
         # nvs_keys is data too, with another subtype; the MD5 entry and the 0xff end are not partitions.
-        self.assertEqual(create_release.nvs_partitions(partition_table(TEMPLATE_PARTITIONS)),
-                         [(0x11000, 0x6000)])
+        self.assertEqual(
+            create_release.nvs_partitions(partition_table(TEMPLATE_PARTITIONS)), [(0x11000, 0x6000)]
+        )
         second = ("nvs2", 0x01, 0x02, 0xF30000, 0x4000, 0)
-        self.assertEqual(create_release.nvs_partitions(partition_table(TEMPLATE_PARTITIONS + (second,))),
-                         [(0x11000, 0x6000), (0xF30000, 0x4000)])
+        self.assertEqual(
+            create_release.nvs_partitions(partition_table(TEMPLATE_PARTITIONS + (second,))),
+            [(0x11000, 0x6000), (0xF30000, 0x4000)],
+        )
         self.assertEqual(create_release.nvs_partitions(partition_table(TEMPLATE_PARTITIONS[1:])), [])
 
-    TEMPLATE_FLASH_ARGS = ("--flash_mode dio --flash_freq 80m --flash_size 16MB\n"
-                           "0x0 bootloader/bootloader.bin\n0x20000 Project.bin\n"
-                           "0x10000 partition_table/partition-table.bin\n"
-                           "0x17000 ota_data_initial.bin\n")
-    SIZES = {"bootloader/bootloader.bin": 0x5000, "partition_table/partition-table.bin": 0xC00,
-             "ota_data_initial.bin": 0x2000, "Project.bin": 0x40000, "nvs.bin": 0x6000}
+    TEMPLATE_FLASH_ARGS = (
+        "--flash_mode dio --flash_freq 80m --flash_size 16MB\n"
+        "0x0 bootloader/bootloader.bin\n0x20000 Project.bin\n"
+        "0x10000 partition_table/partition-table.bin\n"
+        "0x17000 ota_data_initial.bin\n"
+    )
+    SIZES = {
+        "bootloader/bootloader.bin": 0x5000,
+        "partition_table/partition-table.bin": 0xC00,
+        "ota_data_initial.bin": 0x2000,
+        "Project.bin": 0x40000,
+        "nvs.bin": 0x6000,
+    }
 
     def kept(self, flash_args, nvs=((0x11000, 0x6000),)):
         """What nvs_kept says for a flash_args text, with the merged image ending where its last image
@@ -569,8 +674,10 @@ class NvsTest(unittest.TestCase):
         # The partition table, padded to a whole sector, ends at 0x11000, the first byte of NVS.
         self.SIZES = dict(self.SIZES, **{"partition_table/partition-table.bin": 0x1000})
         self.assertEqual(self.kept(self.TEMPLATE_FLASH_ARGS), (True, False))
-        self.assertEqual(self.kept("0x0 bootloader/bootloader.bin\n"
-                                   "0x10000 partition_table/partition-table.bin\n"), (True, True))
+        self.assertEqual(
+            self.kept("0x0 bootloader/bootloader.bin\n0x10000 partition_table/partition-table.bin\n"),
+            (True, True),
+        )
 
     def test_with_no_nvs_partition_there_is_nothing_to_keep(self):
         self.assertIsNone(self.kept(self.TEMPLATE_FLASH_ARGS, nvs=[]))
@@ -583,8 +690,10 @@ class NvsTest(unittest.TestCase):
 
 class MainTest(Fixture):
     def run_main(self, *argv):
-        with contextlib.redirect_stdout(io.StringIO()) as out, \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            contextlib.redirect_stdout(io.StringIO()) as out,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             code = create_release.main(list(argv))
         return code, out.getvalue() + err.getvalue()
 

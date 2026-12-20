@@ -31,13 +31,14 @@ def _find(marker, text, start=0):
 
 
 def _name(marker):
-    return f'/{marker.pattern}/' if isinstance(marker, re.Pattern) else f'"{marker}"'
+    return f"/{marker.pattern}/" if isinstance(marker, re.Pattern) else f'"{marker}"'
 
 
 def seen_order(markers, text):
     """Returns the markers found in text, ordered by where each first appears."""
-    found = [(position, index) for index, marker in enumerate(markers)
-             if (position := _find(marker, text)) >= 0]
+    found = [
+        (position, index) for index, marker in enumerate(markers) if (position := _find(marker, text)) >= 0
+    ]
     return [markers[index] for _, index in sorted(found)]
 
 

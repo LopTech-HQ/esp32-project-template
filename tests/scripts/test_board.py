@@ -48,9 +48,11 @@ def partition_entry(kind, subtype, offset, size, label):
 
 def partition_table():
     """nvs, factory app and coredump, then the MD5 entry that ends a real table."""
-    table = (partition_entry(0x01, 0x02, 0x1000, 0x1000, "nvs")
-             + partition_entry(0x00, 0x00, 0x10000, 0x10000, "factory")
-             + partition_entry(0x01, 0x03, COREDUMP_OFFSET, COREDUMP_SIZE, "coredump"))
+    table = (
+        partition_entry(0x01, 0x02, 0x1000, 0x1000, "nvs")
+        + partition_entry(0x00, 0x00, 0x10000, 0x10000, "factory")
+        + partition_entry(0x01, 0x03, COREDUMP_OFFSET, COREDUMP_SIZE, "coredump")
+    )
     return table + b"\xeb\xeb" + b"\xff" * 14 + b"\x00" * 16
 
 
@@ -193,8 +195,9 @@ class PortTest(unittest.TestCase):
     def test_several_boards_are_asked_about_in_a_terminal(self):
         ports = [port("/dev/ttyACM0", 0x1A86), port("/dev/ttyUSB0", 0x10C4)]
         with contextlib.redirect_stderr(io.StringIO()):
-            chosen = board.choose_port(None, {}, list_ports=lambda: ports, interactive=True,
-                                       ask=lambda _: "2")
+            chosen = board.choose_port(
+                None, {}, list_ports=lambda: ports, interactive=True, ask=lambda _: "2"
+            )
         self.assertEqual(chosen, "/dev/ttyUSB0")
 
 
@@ -227,8 +230,11 @@ class RunModeTest(unittest.TestCase):
 
     def test_bridge_is_refused_where_the_tools_run_here(self):
         err = io.StringIO()
-        with mock.patch.object(board, "tools_here", return_value=True), \
-                mock.patch.dict(os.environ, {}, clear=False), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(board, "tools_here", return_value=True),
+            mock.patch.dict(os.environ, {}, clear=False),
+            contextlib.redirect_stderr(err),
+        ):
             os.environ.pop(board.DIRECT_ENV, None)
             code = board.main(["info", "--bridge"])
         self.assertEqual(code, 2)
@@ -245,9 +251,11 @@ class ImageTest(unittest.TestCase):
     tools make of its answer."""
 
     def find(self, **patches):
-        with mock.patch.object(dev_image, "inputs_are_dirty", return_value=patches.pop("dirty", False)), \
-                mock.patch.object(dev_image, "find_or_pull", **patches), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+        with (
+            mock.patch.object(dev_image, "inputs_are_dirty", return_value=patches.pop("dirty", False)),
+            mock.patch.object(dev_image, "find_or_pull", **patches),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
             return board.find_image(Path("/x")), err.getvalue()
 
     def test_the_image_dev_image_finds_is_used(self):
@@ -292,8 +300,9 @@ class DockerCommandTest(unittest.TestCase):
         self.assertIn(f"{self.ROOT}:/workspace/project", command)
         self.assertEqual(command[command.index("-w") + 1], "/workspace/project")
         self.assertIn(f"{board.DIRECT_ENV}=1", command)
-        self.assertEqual(command[-6:],
-                         ["image:tag", "python3", "scripts/board.py", "info", "--build-dir", "build"])
+        self.assertEqual(
+            command[-6:], ["image:tag", "python3", "scripts/board.py", "info", "--build-dir", "build"]
+        )
 
     def test_linux_passes_the_port_and_its_group_and_runs_as_the_user(self):
         command = self.command("device", port="/dev/ttyACM0", device_gid=20)
@@ -312,23 +321,28 @@ class DockerCommandTest(unittest.TestCase):
         command = self.command("bridge")
         self.assertEqual(command[command.index("--network") + 1], "host")
         self.assertNotIn("--device", command)
-        self.assertEqual(board.container_port("bridge", "/dev/ttyACM0", "Linux", 4000),
-                         "rfc2217://127.0.0.1:4000?ign_set_control")
+        self.assertEqual(
+            board.container_port("bridge", "/dev/ttyACM0", "Linux", 4000),
+            "rfc2217://127.0.0.1:4000?ign_set_control",
+        )
 
     def test_the_container_names_the_bridged_port_as_the_host_knows_it(self):
         command = self.command("bridge", port="/dev/ttyACM0")
         self.assertIn(f"{board.PORT_NAME_ENV}=/dev/ttyACM0", command)
         url = "rfc2217://127.0.0.1:4000?ign_set_control"
-        self.assertEqual(board.port_name(url, {board.PORT_NAME_ENV: "/dev/ttyACM0"}),
-                         f"/dev/ttyACM0 (over {url})")
+        self.assertEqual(
+            board.port_name(url, {board.PORT_NAME_ENV: "/dev/ttyACM0"}), f"/dev/ttyACM0 (over {url})"
+        )
         self.assertEqual(board.port_name("/dev/ttyACM0", {}), "/dev/ttyACM0")
 
     def test_the_bridge_on_macos_is_reached_at_host_docker_internal(self):
         command = self.command("bridge", system="Darwin")
         self.assertEqual(command[command.index("--add-host") + 1], "host.docker.internal:host-gateway")
         self.assertNotIn("--user", command)
-        self.assertEqual(board.container_port("bridge", "/dev/cu.usbserial-1", "Darwin", 4000),
-                         "rfc2217://host.docker.internal:4000?ign_set_control")
+        self.assertEqual(
+            board.container_port("bridge", "/dev/cu.usbserial-1", "Darwin", 4000),
+            "rfc2217://host.docker.internal:4000?ign_set_control",
+        )
 
     def test_the_container_gets_the_local_utc_offset(self):
         self.assertIn("TZ=LOCAL-01:00", self.command("image", tz="LOCAL-01:00"))
@@ -351,15 +365,18 @@ class DockerCommandTest(unittest.TestCase):
 
     def test_erase_in_the_image_gets_no_build_folder(self):
         args = board.build_parser().parse_args(["erase", "--port", "/dev/ttyACM0", "--yes"])
-        with mock.patch.object(board, "find_image", return_value="image:tag"), \
-                mock.patch.object(board.os.path, "realpath", side_effect=lambda path: path), \
-                mock.patch.object(board.os.path, "exists", return_value=True), \
-                mock.patch.object(board.os, "stat", return_value=SimpleNamespace(st_gid=20)), \
-                mock.patch.object(board.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
+        with (
+            mock.patch.object(board, "find_image", return_value="image:tag"),
+            mock.patch.object(board.os.path, "realpath", side_effect=lambda path: path),
+            mock.patch.object(board.os.path, "exists", return_value=True),
+            mock.patch.object(board.os, "stat", return_value=SimpleNamespace(st_gid=20)),
+            mock.patch.object(board.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run,
+        ):
             self.assertEqual(board.run_in_image(args, "device"), 0)
         command = run.call_args.args[0]
-        self.assertEqual(command[command.index("scripts/board.py") + 1:],
-                         ["erase", "--yes", "--port", "/dev/ttyACM0"])
+        self.assertEqual(
+            command[command.index("scripts/board.py") + 1 :], ["erase", "--yes", "--port", "/dev/ttyACM0"]
+        )
 
 
 class SetupHintTest(unittest.TestCase):
@@ -419,8 +436,13 @@ class BridgeShimTest(unittest.TestCase):
                 "    print(srv.getsockname()[0])\n"
             )
             env = dict(os.environ, PYTHONPATH=folder)
-            result = subprocess.run([sys.executable, "-c", board.BRIDGE_SHIM, "127.0.0.1", "-p", "0", "COM1"],
-                                    capture_output=True, text=True, env=env, check=False)
+            result = subprocess.run(
+                [sys.executable, "-c", board.BRIDGE_SHIM, "127.0.0.1", "-p", "0", "COM1"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "127.0.0.1")
 
@@ -435,7 +457,7 @@ class CoreDumpFileTest(unittest.TestCase):
 
     def flash_image(self, partition):
         image = bytearray(b"\xff" * (COREDUMP_OFFSET + COREDUMP_SIZE + 0x1000))
-        image[COREDUMP_OFFSET:COREDUMP_OFFSET + len(partition)] = partition
+        image[COREDUMP_OFFSET : COREDUMP_OFFSET + len(partition)] = partition
         path = Path(self.temp.name) / "flash_image.bin"
         path.write_bytes(bytes(image))
         return path
@@ -472,9 +494,10 @@ class MonitorLogTest(unittest.TestCase):
         log.write(b"\x1b[0;32mI (312) App: Application running.\x1b[0m\r\nBacktrace: 0x4200")
         log.write(b"8a5e:0x3fc9b0e0\r\n--- exit ---")
         log.close()
-        self.assertEqual(out.getvalue().decode().splitlines(),
-                         ["I (312) App: Application running.", "Backtrace: 0x42008a5e:0x3fc9b0e0",
-                          "--- exit ---"])
+        self.assertEqual(
+            out.getvalue().decode().splitlines(),
+            ["I (312) App: Application running.", "Backtrace: 0x42008a5e:0x3fc9b0e0", "--- exit ---"],
+        )
 
     def test_only_y_or_yes_erases(self):
         for answer, expected in (("y\n", True), ("YES", True), ("", False), ("n", False), (None, False)):

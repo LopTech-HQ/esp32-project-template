@@ -37,26 +37,32 @@ class CompareEfusesTest(unittest.TestCase):
     def test_a_missing_burn_is_reported(self):
         actual = expected_state()
         del actual["DIS_USB_JTAG"]
-        self.assertEqual(check.compare_efuses(actual, check.EXPECTED_EFUSES),
-                         ["DIS_USB_JTAG: expected 0x1, found 0x0"])
+        self.assertEqual(
+            check.compare_efuses(actual, check.EXPECTED_EFUSES), ["DIS_USB_JTAG: expected 0x1, found 0x0"]
+        )
 
     def test_an_extra_burn_is_reported(self):
         actual = expected_state()
         actual["DIS_DOWNLOAD_MODE"] = 1
-        self.assertEqual(check.compare_efuses(actual, check.EXPECTED_EFUSES),
-                         ["DIS_DOWNLOAD_MODE: not expected, found 0x1"])
+        self.assertEqual(
+            check.compare_efuses(actual, check.EXPECTED_EFUSES),
+            ["DIS_DOWNLOAD_MODE: not expected, found 0x1"],
+        )
 
     def test_a_different_value_is_reported(self):
         actual = expected_state()
         actual["SPI_BOOT_CRYPT_CNT"] = 1
-        self.assertEqual(check.compare_efuses(actual, check.EXPECTED_EFUSES),
-                         ["SPI_BOOT_CRYPT_CNT: expected 0x7, found 0x1"])
+        self.assertEqual(
+            check.compare_efuses(actual, check.EXPECTED_EFUSES),
+            ["SPI_BOOT_CRYPT_CNT: expected 0x7, found 0x1"],
+        )
 
     def test_an_empty_key_is_reported(self):
         actual = expected_state()
         del actual["KEY1"]
-        self.assertEqual(check.compare_efuses(actual, check.EXPECTED_EFUSES),
-                         ["KEY1: expected a key, found it empty"])
+        self.assertEqual(
+            check.compare_efuses(actual, check.EXPECTED_EFUSES), ["KEY1: expected a key, found it empty"]
+        )
 
     def test_per_bit_rows_are_left_to_their_parent_field(self):
         values = {"WR_DIS": 0x5, "WR_DIS.RD_DIS": 1, "RD_DIS": 2, "RD_DIS.BLOCK_KEY1": 1, "KEY0": 7}
@@ -74,8 +80,10 @@ class CompareEfusesTest(unittest.TestCase):
 
     def test_another_extra_burn_still_fails_the_bootloader_comparison(self):
         actual = {**expected_state(), **check.APP_START_EFUSES, "DIS_DOWNLOAD_MODE": 1}
-        self.assertEqual(check.compare_efuses(check.bootloader_efuses(actual), check.EXPECTED_EFUSES),
-                         ["DIS_DOWNLOAD_MODE: not expected, found 0x1"])
+        self.assertEqual(
+            check.compare_efuses(check.bootloader_efuses(actual), check.EXPECTED_EFUSES),
+            ["DIS_DOWNLOAD_MODE: not expected, found 0x1"],
+        )
 
     def test_the_app_has_started_when_its_burns_are_in_the_file(self):
         self.assertFalse(check.app_started(expected_state()))
@@ -89,8 +97,10 @@ class CompareEfusesTest(unittest.TestCase):
 
     def test_a_wrong_value_of_the_apps_efuse_fails_the_final_comparison(self):
         wrong = {**expected_state(), "UART_PRINT_CONTROL": 1}
-        self.assertEqual(check.compare_efuses(wrong, check.final_efuses(wrong)),
-                         ["UART_PRINT_CONTROL: not expected, found 0x1"])
+        self.assertEqual(
+            check.compare_efuses(wrong, check.final_efuses(wrong)),
+            ["UART_PRINT_CONTROL: not expected, found 0x1"],
+        )
 
 
 class QemuBuildTest(unittest.TestCase):
@@ -102,8 +112,10 @@ class QemuBuildTest(unittest.TestCase):
             "Copyright (c) 2003-2024 Fabrice Bellard"
         )
         self.assertEqual(check.qemu_build(text), 20261109)
-        for line, build in (("QEMU emulator version 9.2.2 (esp_develop_9.2.2_20250817)", 20250817),
-                            ("QEMU emulator version 10.1.0 (esp-develop-10.1.0-20270301)", 20270301)):
+        for line, build in (
+            ("QEMU emulator version 9.2.2 (esp_develop_9.2.2_20250817)", 20250817),
+            ("QEMU emulator version 10.1.0 (esp-develop-10.1.0-20270301)", 20270301),
+        ):
             self.assertEqual(check.qemu_build(line), build)
 
     def test_a_version_without_a_build_date_is_unknown(self):
@@ -128,7 +140,7 @@ class GuideTableTest(unittest.TestCase):
         """Yields (eFuse names, value cell) for each row of the tables in "What the first boot burns"."""
         guide = (REPO_ROOT / "docs" / "security_hardening.md").read_text(encoding="utf-8")
         start = guide.index("## What the first boot burns")
-        section = guide[start:guide.index("\n## ", start + 1)]
+        section = guide[start : guide.index("\n## ", start + 1)]
         for line in section.splitlines():
             cells = [cell.strip() for cell in line.strip("|").split("|")]
             if line.startswith("| `") and len(cells) >= 3:
@@ -146,8 +158,9 @@ class GuideTableTest(unittest.TestCase):
             parts = [part.strip() for part in value.split(",")]
             for name, part in zip(names, parts if len(parts) == len(names) else parts * len(names)):
                 in_guide[name] = int(part) if part.isdigit() else None
-        self.assertEqual(in_guide, {name: value for name, value in expected.items()
-                                    if name not in ("WR_DIS", "RD_DIS")})
+        self.assertEqual(
+            in_guide, {name: value for name, value in expected.items() if name not in ("WR_DIS", "RD_DIS")}
+        )
         # RD_DIS: the one bit of its row. WR_DIS: bits 0 and 2 from their rows, the rest from the key rows.
         self.assertEqual(bits["RD_DIS"], expected["RD_DIS"])
         self.assertEqual(bits["WR_DIS"] | 1 << 8 | 1 << 9 | 1 << 23 | 1 << 24, expected["WR_DIS"])
@@ -186,8 +199,10 @@ class GuideOrderTest(unittest.TestCase):
         for steps in procedures:
             first_burn = next(i for i, step in enumerate(steps) if "**Irreversible" in step)
             spare = [i for i, step in enumerate(steps) if "spare board first" in step.lower()]
-            self.assertTrue(spare and spare[0] < first_burn,
-                            f"No spare-board step before the irreversible step in: {steps[0][:60]}...")
+            self.assertTrue(
+                spare and spare[0] < first_burn,
+                f"No spare-board step before the irreversible step in: {steps[0][:60]}...",
+            )
 
 
 class CopyProjectTest(unittest.TestCase):
@@ -197,8 +212,17 @@ class CopyProjectTest(unittest.TestCase):
 
     def test_keys_git_data_and_build_folders_are_not_copied(self):
         source = self.folder / "source"
-        for name in ("main", "keys", "keys_old", ".git", "build", "build_release", "release", "scripts",
-                     "components/app_core/keystore"):
+        for name in (
+            "main",
+            "keys",
+            "keys_old",
+            ".git",
+            "build",
+            "build_release",
+            "release",
+            "scripts",
+            "components/app_core/keystore",
+        ):
             (source / name).mkdir(parents=True)
         # Further down, the same names are project code and are copied.
         (source / "scripts" / "build_release.sh").write_text("#!/bin/bash")
@@ -212,12 +236,23 @@ class CopyProjectTest(unittest.TestCase):
 
         check.copy_project(source, self.folder / "copy")
 
-        copied = sorted(path.relative_to(self.folder / "copy").as_posix()
-                        for path in (self.folder / "copy").rglob("*"))
-        self.assertEqual(copied, [
-            "components", "components/app_core", "components/app_core/keystore",
-            "components/app_core/keystore/keystore.cpp", "main", "main/main.cpp", "scripts",
-            "scripts/build_release.sh", "sdkconfig.release"])
+        copied = sorted(
+            path.relative_to(self.folder / "copy").as_posix() for path in (self.folder / "copy").rglob("*")
+        )
+        self.assertEqual(
+            copied,
+            [
+                "components",
+                "components/app_core",
+                "components/app_core/keystore",
+                "components/app_core/keystore/keystore.cpp",
+                "main",
+                "main/main.cpp",
+                "scripts",
+                "scripts/build_release.sh",
+                "sdkconfig.release",
+            ],
+        )
 
     def test_a_keep_folder_inside_the_project_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
@@ -231,10 +266,17 @@ class PartitionTableTest(unittest.TestCase):
         text = (
             "# ESP-IDF Partition Table\n# Name, Type, SubType, Offset, Size, Flags\n"
             "nvs,data,nvs,0x11000,24K,\nnvs_keys,data,nvs_keys,0x1a000,4K,encrypted\n"
-            "ota_0,app,ota_0,0x20000,4M,\ncoredump,data,coredump,0xf20000,64K,encrypted\n")
-        self.assertEqual(check.parse_partitions(text), [
-            ("nvs", 0x11000, []), ("nvs_keys", 0x1A000, ["encrypted"]), ("ota_0", 0x20000, []),
-            ("coredump", 0xF20000, ["encrypted"])])
+            "ota_0,app,ota_0,0x20000,4M,\ncoredump,data,coredump,0xf20000,64K,encrypted\n"
+        )
+        self.assertEqual(
+            check.parse_partitions(text),
+            [
+                ("nvs", 0x11000, []),
+                ("nvs_keys", 0x1A000, ["encrypted"]),
+                ("ota_0", 0x20000, []),
+                ("coredump", 0xF20000, ["encrypted"]),
+            ],
+        )
 
     def test_the_partitions_that_hold_private_data_are_flagged_encrypted(self):
         rows = {}
@@ -257,17 +299,29 @@ class FlashLayoutTest(unittest.TestCase):
         (self.folder / "flash_args").write_text(
             "--flash_mode dio --flash_freq 80m --flash_size 16MB\n0x0 bootloader/bootloader.bin\n"
             "0x20000 Project.bin\n0x10000 partition_table/partition-table.bin\n0x17000 ota_data_initial.bin\n"
-            "0x820000 storage.bin\n")
-        (self.folder / "flasher_args.json").write_text(json.dumps({
-            "flash_settings": {"flash_mode": "dio", "flash_size": "16MB", "flash_freq": "80m"},
-            "app": {"offset": "0x20000", "file": "Project.bin", "encrypted": "false"}}))
+            "0x820000 storage.bin\n"
+        )
+        (self.folder / "flasher_args.json").write_text(
+            json.dumps(
+                {
+                    "flash_settings": {"flash_mode": "dio", "flash_size": "16MB", "flash_freq": "80m"},
+                    "app": {"offset": "0x20000", "file": "Project.bin", "encrypted": "false"},
+                }
+            )
+        )
 
     def test_the_files_are_the_ones_flash_args_lists(self):
         files, app = check.flash_layout(self.folder)
-        self.assertEqual(files, [(0x0, "bootloader/bootloader.bin"),
-                                 (0x10000, "partition_table/partition-table.bin"),
-                                 (0x17000, "ota_data_initial.bin"), (0x20000, "Project.bin"),
-                                 (0x820000, "storage.bin")])
+        self.assertEqual(
+            files,
+            [
+                (0x0, "bootloader/bootloader.bin"),
+                (0x10000, "partition_table/partition-table.bin"),
+                (0x17000, "ota_data_initial.bin"),
+                (0x20000, "Project.bin"),
+                (0x820000, "storage.bin"),
+            ],
+        )
         self.assertEqual(app, (0x20000, "Project.bin"))  # the app, not the highest offset
 
     def test_a_flash_args_without_the_bootloader_gives_no_bootloader(self):
@@ -286,10 +340,15 @@ class FlashLayoutTest(unittest.TestCase):
         self.assertEqual(
             arguments[:6], ["--flash_mode", "dio", "--flash_freq", "80m", "--flash_size", "16MB"]
         )
-        self.assertEqual(arguments[6:10], [
-            "0x0", str(self.folder / "bootloader/bootloader.bin"),
-            "0x10000", str(self.folder / "partition_table/partition-table.bin"),
-        ])
+        self.assertEqual(
+            arguments[6:10],
+            [
+                "0x0",
+                str(self.folder / "bootloader/bootloader.bin"),
+                "0x10000",
+                str(self.folder / "partition_table/partition-table.bin"),
+            ],
+        )
         self.assertEqual(len(arguments), 6 + 2 * 5)
         # What qemu_efuse.py passes on: no @file, no short option, no port.
         self.assertIsNone(qemu_efuse.forbidden_argument(["write_flash", *arguments]))
@@ -317,8 +376,10 @@ class CheckWrittenTest(unittest.TestCase):
 
 class AppVersionTest(unittest.TestCase):
     def test_the_version_is_read_from_the_startup_log(self):
-        log = ("I (31) app_init: Project name:     Project\r\n"
-               "I (31) app_init: App version:      0.0.0-dev+357c6fa\r\nI (32) app_init: Compile time: x\r\n")
+        log = (
+            "I (31) app_init: Project name:     Project\r\n"
+            "I (31) app_init: App version:      0.0.0-dev+357c6fa\r\nI (32) app_init: Compile time: x\r\n"
+        )
         self.assertEqual(check.app_version(log), "0.0.0-dev+357c6fa")
 
     def test_no_version_line_gives_none(self):

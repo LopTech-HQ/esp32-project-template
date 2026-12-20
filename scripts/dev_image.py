@@ -77,8 +77,10 @@ def repository_from_remote(address):
     """Returns <owner>/<repository> of a GitHub remote address."""
     match = _REMOTE.match(address.strip())
     if match is None:
-        raise SetupError(f"The origin remote is not a GitHub repository: '{address.strip()}'. The dev image "
-                         "is named after the repository on GitHub.")
+        raise SetupError(
+            f"The origin remote is not a GitHub repository: '{address.strip()}'. The dev image "
+            "is named after the repository on GitHub."
+        )
     return f"{match.group(1)}/{match.group(2)}"
 
 
@@ -135,8 +137,12 @@ def candidates(repository_):
 
 def image_exists(reference):
     """True when the registry has the image. A registry that refuses the question counts as "no"."""
-    result = subprocess.run(["docker", "manifest", "inspect", reference], stdin=subprocess.DEVNULL,
-                            capture_output=True, check=False)
+    result = subprocess.run(
+        ["docker", "manifest", "inspect", reference],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+    )
     return result.returncode == 0
 
 
@@ -151,8 +157,9 @@ def find_image(repository_, tag, exists=None):
 
 def image_on_machine(reference):
     """True when Docker has the image on this machine."""
-    result = subprocess.run(["docker", "image", "inspect", reference], stdin=subprocess.DEVNULL,
-                            capture_output=True, check=False)
+    result = subprocess.run(
+        ["docker", "image", "inspect", reference], stdin=subprocess.DEVNULL, capture_output=True, check=False
+    )
     return result.returncode == 0
 
 
@@ -195,8 +202,9 @@ def find_or_pull(root, *, local_has=None, registry_has=None, pull=None, announce
             raise ImageError("pull_failed", f"docker pull {reference} failed.")
         return reference
     looked = "\n".join(f"  {name}:{tag}" for name in names)
-    raise ImageError("not_published", f"No dev image is published for this checkout (tag {tag}). "
-                                      f"Looked for:\n{looked}")
+    raise ImageError(
+        "not_published", f"No dev image is published for this checkout (tag {tag}). Looked for:\n{looked}"
+    )
 
 
 def docker(*args):
@@ -204,8 +212,9 @@ def docker(*args):
     try:
         result = subprocess.run(["docker", *args], stdin=subprocess.DEVNULL, check=False)
     except FileNotFoundError:
-        raise SetupError("docker not found. Publish from a machine with Docker, outside the dev container.") \
-            from None
+        raise SetupError(
+            "docker not found. Publish from a machine with Docker, outside the dev container."
+        ) from None
     if result.returncode != 0:
         raise RunError(f"docker {args[0]} failed with exit code {result.returncode}.")
 
@@ -221,15 +230,17 @@ def cmd_ref(root):
     name = find_image(repository_, tag)
     if name is None:
         looked = "\n".join(f"  {candidate}:{tag}" for candidate in candidates(repository_))
-        raise RunError(f"No dev image for this checkout (tag {tag}) can be pulled here. Looked for:\n"
-                       f"{looked}\n"
-                       f"Either it is not published yet, because a file the image is built from changed "
-                       f"({FOLDER}/, all but devcontainer.json). On a machine with Docker, at this commit: "
-                       f"docker login {REGISTRY}, then\n"
-                       "  ./scripts/dev_image.py publish\n"
-                       "Or it is published but private, and this repository may not read it. Make the "
-                       "package public, or give the repository access in the package's settings on GitHub "
-                       "(\"Manage Actions access\").")
+        raise RunError(
+            f"No dev image for this checkout (tag {tag}) can be pulled here. Looked for:\n"
+            f"{looked}\n"
+            f"Either it is not published yet, because a file the image is built from changed "
+            f"({FOLDER}/, all but devcontainer.json). On a machine with Docker, at this commit: "
+            f"docker login {REGISTRY}, then\n"
+            "  ./scripts/dev_image.py publish\n"
+            "Or it is published but private, and this repository may not read it. Make the "
+            "package public, or give the repository access in the package's settings on GitHub "
+            '("Manage Actions access").'
+        )
     print(f"image={name}")
     print(f"tag={tag}")
     return 0
@@ -237,33 +248,52 @@ def cmd_ref(root):
 
 def cmd_publish(root):
     if inputs_are_dirty(root):
-        raise SetupError(f"{FOLDER}/ has uncommitted changes. Commit them first: the image's tag is the hash "
-                         "of the committed files.")
+        raise SetupError(
+            f"{FOLDER}/ has uncommitted changes. Commit them first: the image's tag is the hash "
+            "of the committed files."
+        )
     repository_ = repository(root)
     reference = f"{image_name(repository_)}:{image_tag(inputs_hash(root))}"
     folder = Path(root) / FOLDER
     print(f"Building {reference} from {FOLDER}/ ...", flush=True)
-    docker("build", "--provenance=false", "--sbom=false",
-           "--label", f"org.opencontainers.image.source=https://github.com/{repository_}",
-           "--tag", reference, "--file", str(folder / "Dockerfile"), str(folder))
+    docker(
+        "build",
+        "--provenance=false",
+        "--sbom=false",
+        "--label",
+        f"org.opencontainers.image.source=https://github.com/{repository_}",
+        "--tag",
+        reference,
+        "--file",
+        str(folder / "Dockerfile"),
+        str(folder),
+    )
     print(f"Pushing {reference} ...", flush=True)
     docker("push", reference)
-    print(f"Published {reference}.\n"
-          "If this was the package's first push, finish on its page on GitHub (the owner's Packages):\n"
-          "  1. Connect it to the repository, if the page offers \"Connect Repository\".\n"
-          "  2. A new package is private, and CI cannot read it. For a public repository make it public: "
-          "Package settings, \"Change visibility\". If Public is greyed out, the organisation's settings "
-          "(Packages, \"Package creation\") must allow public packages first. To keep it private, give "
-          "the repository access instead: Package settings, \"Manage Actions access\".")
+    print(
+        f"Published {reference}.\n"
+        "If this was the package's first push, finish on its page on GitHub (the owner's Packages):\n"
+        '  1. Connect it to the repository, if the page offers "Connect Repository".\n'
+        "  2. A new package is private, and CI cannot read it. For a public repository make it public: "
+        'Package settings, "Change visibility". If Public is greyed out, the organisation\'s settings '
+        '(Packages, "Package creation") must allow public packages first. To keep it private, give '
+        'the repository access instead: Package settings, "Manage Actions access".'
+    )
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The dev image: name it, find it for CI, publish it.",
-                                     epilog="Full description: the comment at the top of this file.")
+    parser = argparse.ArgumentParser(
+        description="The dev image: name it, find it for CI, publish it.",
+        epilog="Full description: the comment at the top of this file.",
+    )
     parser.add_argument("command", choices=("name", "ref", "publish"))
-    parser.add_argument("--repo", default=str(ROOT), metavar="<folder>",
-                        help="the checkout to work on (default: the one this script is in)")
+    parser.add_argument(
+        "--repo",
+        default=str(ROOT),
+        metavar="<folder>",
+        help="the checkout to work on (default: the one this script is in)",
+    )
     args = parser.parse_args(argv)
     try:
         return {"name": cmd_name, "ref": cmd_ref, "publish": cmd_publish}[args.command](Path(args.repo))

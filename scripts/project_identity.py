@@ -168,7 +168,7 @@ class ReadmeDescription(Field):
         found = self._paragraph(lines)
         if found is None:
             return self.NONE
-        return " ".join(line.strip() for line in lines[found[0]:found[1]])
+        return " ".join(line.strip() for line in lines[found[0] : found[1]])
 
     def write(self, text, wanted):
         lines = text.split("\n")
@@ -217,8 +217,9 @@ class RequirementsProject(Field):
     def _row(self, lines):
         rows = [index for index, line in enumerate(lines) if self._ROW.match(line)]
         if len(rows) != 1:
-            raise SetupError(f"{self.path} has {len(rows)} '| Project | `<name>` |' header rows; the "
-                             "template has one.")
+            raise SetupError(
+                f"{self.path} has {len(rows)} '| Project | `<name>` |' header rows; the template has one."
+            )
         return rows[0]
 
     def read(self, text):
@@ -254,24 +255,32 @@ class RequirementsHistory(Field):
     _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
     def _header_row(self, lines, name):
-        rows = [index for index, line in enumerate(lines)
-                if (match := self._HEADER_ROW.match(line)) and match[1] == name]
+        rows = [
+            index
+            for index, line in enumerate(lines)
+            if (match := self._HEADER_ROW.match(line)) and match[1] == name
+        ]
         if len(rows) != 1:
-            raise SetupError(f"{self.path} has {len(rows)} '| {name} | <value> |' header rows; the template "
-                             "has one.")
+            raise SetupError(
+                f"{self.path} has {len(rows)} '| {name} | <value> |' header rows; the template has one."
+            )
         return rows[0]
 
     def _changelog(self, lines):
         """The index of the changelog table's heading row, and of its 1.0 row."""
         headings = [index for index, line in enumerate(lines) if self._CHANGELOG_HEADING.match(line)]
         if len(headings) != 1:
-            raise SetupError(f"{self.path} has {len(headings)} '| Version | Date | Issue | Summary |' "
-                             "changelog tables; the template has one.")
+            raise SetupError(
+                f"{self.path} has {len(headings)} '| Version | Date | Issue | Summary |' "
+                "changelog tables; the template has one."
+            )
         _, end = table_at(lines, headings[0])
         rows = [index for index in range(headings[0] + 2, end) if cells(lines[index])[0] == "1.0"]
         if len(rows) != 1 or len(cells(lines[rows[0]])) != 4:
-            raise SetupError(f"{self.path} has {len(rows)} changelog rows for version 1.0; the template has "
-                             "one, with a Date, an Issue and a Summary.")
+            raise SetupError(
+                f"{self.path} has {len(rows)} changelog rows for version 1.0; the template has "
+                "one, with a Date, an Issue and a Summary."
+            )
         return headings[0], rows[0]
 
     def read(self, text):
@@ -339,14 +348,15 @@ class ChangelogEntry(Field):
     def write(self, text, wanted):
         lines = text.split("\n")
         start = next(index for index, line in enumerate(lines) if self._heading(line) == "unreleased")
-        end = next((index for index in range(start + 1, len(lines)) if self._heading(lines[index])),
-                   len(lines))
+        end = next(
+            (index for index in range(start + 1, len(lines)) if self._heading(lines[index])), len(lines)
+        )
         added = next((index for index in range(start + 1, end) if lines[index].strip() == "### Added"), None)
         if added is None:
             after, insert = start, ["", "### Added", "", self._ENTRY.format(wanted)]
         else:
             after, insert = added, ["", self._ENTRY.format(wanted)]
-        lines[after + 1:after + 1] = insert
+        lines[after + 1 : after + 1] = insert
         following = after + 1 + len(insert)
         if following < len(lines) and lines[following].strip():
             lines.insert(following, "")
@@ -395,10 +405,12 @@ class CodeOwners(Field):
         return tuple(everything[-1]) if everything else self.NO_RULE
 
     def write(self, text, wanted):
-        return ("# Code owners: GitHub asks them to review every pull request.\n"
-                "# The last line that matches a path wins, so a folder gets its own owners from a line\n"
-                "# below this one, such as: /components/ @<handle>\n"
-                f"* {' '.join(wanted)}\n")
+        return (
+            "# Code owners: GitHub asks them to review every pull request.\n"
+            "# The last line that matches a path wins, so a folder gets its own owners from a line\n"
+            "# below this one, such as: /components/ @<handle>\n"
+            f"* {' '.join(wanted)}\n"
+        )
 
     def expected(self, wanted):
         return tuple(wanted)
@@ -416,8 +428,16 @@ class CodeOwners(Field):
         return "* " + " ".join(value)
 
 
-FIELDS = (CmakeName(), ReadmeTitle(), ReadmeDescription(), RequirementsProject(), RequirementsHistory(),
-          ChangelogEntry(), VersionFile(), CodeOwners())
+FIELDS = (
+    CmakeName(),
+    ReadmeTitle(),
+    ReadmeDescription(),
+    RequirementsProject(),
+    RequirementsHistory(),
+    ChangelogEntry(),
+    VersionFile(),
+    CodeOwners(),
+)
 
 
 def today():
@@ -427,27 +447,35 @@ def today():
 
 def check_name(name):
     if not NAME.fullmatch(name):
-        raise SetupError(f"{name!r} cannot be the project name. Use 1 to 31 letters, digits, '_' and '-', "
-                         "starting with a letter or a digit: the name becomes the CMake project, the "
-                         "firmware's file names (<name>.bin) and the release ZIP's, and ESP-IDF keeps 31 "
-                         "characters of it in the image.")
+        raise SetupError(
+            f"{name!r} cannot be the project name. Use 1 to 31 letters, digits, '_' and '-', "
+            "starting with a letter or a digit: the name becomes the CMake project, the "
+            "firmware's file names (<name>.bin) and the release ZIP's, and ESP-IDF keeps 31 "
+            "characters of it in the image."
+        )
 
 
 def check_version(version):
-    if (not check_release_version.VERSION_RE.fullmatch(version)
-            or len(version) > check_release_version.MAX_VERSION_LENGTH):
-        raise SetupError(f"{version!r} cannot be the starting version. Use MAJOR.MINOR.PATCH or "
-                         "MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters, as the release check does "
-                         "(scripts/check_release_version.py). 0.0.0 means nothing is released yet.")
+    if (
+        not check_release_version.VERSION_RE.fullmatch(version)
+        or len(version) > check_release_version.MAX_VERSION_LENGTH
+    ):
+        raise SetupError(
+            f"{version!r} cannot be the starting version. Use MAJOR.MINOR.PATCH or "
+            "MAJOR.MINOR.PATCH-PRERELEASE, at most 31 characters, as the release check does "
+            "(scripts/check_release_version.py). 0.0.0 means nothing is released yet."
+        )
 
 
 def check_description(description):
     """The description without the spaces around it, once it is one line the README reads back as it is."""
     text = description.strip()
     if not text or "\n" in text or "\r" in text or ReadmeDescription.BLOCK.match(text):
-        raise SetupError(f"{description!r} cannot be the description. Use one line of plain text: the "
-                         "README shows it under the title, where a heading, a list, a fence, a quote, a "
-                         "table or HTML would not read as a paragraph.")
+        raise SetupError(
+            f"{description!r} cannot be the description. Use one line of plain text: the "
+            "README shows it under the title, where a heading, a list, a fence, a quote, a "
+            "table or HTML would not read as a paragraph."
+        )
     if text == ReadmeDescription.placeholder:
         raise SetupError("That is the template's own description. Say in one line what the project is.")
     return text
@@ -459,8 +487,10 @@ def owner_handles(handles):
     for handle in handles:
         handle = "@" + handle.removeprefix("@")
         if not HANDLE.fullmatch(handle):
-            raise SetupError(f"{handle.removeprefix('@')!r} is not a GitHub handle. Use a user name (alice "
-                             "or @alice) or a team (@org/team).")
+            raise SetupError(
+                f"{handle.removeprefix('@')!r} is not a GitHub handle. Use a user name (alice "
+                "or @alice) or a team (@org/team)."
+            )
         if handle.lower() not in (seen.lower() for seen in out):
             out.append(handle)
     return out
@@ -495,8 +525,13 @@ def cmd_set(root, args):
         check_version(args.start_version)
     if args.description is not None:
         args.description = check_description(args.description)
-    answers = {"name": args.name, "start_version": args.start_version, "owner": owner_handles(args.owner),
-               "description": args.description, "today": today().isoformat()}
+    answers = {
+        "name": args.name,
+        "start_version": args.start_version,
+        "owner": owner_handles(args.owner),
+        "description": args.description,
+        "today": today().isoformat(),
+    }
 
     changes, unchanged, conflicts = [], [], []
     new_texts = {}  # path: the file's text with every change to it so far, as several fields share a file
@@ -514,11 +549,14 @@ def cmd_set(root, args):
         else:
             conflicts.append(f"  {field.path} holds {field.describe(now)}, not {field.describe(target)}")
     if conflicts:
-        raise RefusedError("The project identity is already set to other values, so nothing was changed:\n"
-                           + "\n".join(conflicts) + "\n"
-                           "It is set once, on a fresh copy of the template. To set other values before the "
-                           "setup is committed, restore these files (git checkout -- <file>) and run this "
-                           "again.")
+        raise RefusedError(
+            "The project identity is already set to other values, so nothing was changed:\n"
+            + "\n".join(conflicts)
+            + "\n"
+            "It is set once, on a fresh copy of the template. To set other values before the "
+            "setup is committed, restore these files (git checkout -- <file>) and run this "
+            "again."
+        )
 
     for field, now in unchanged:
         print(f"Already set: {field.path}: {field.describe(now)}")
@@ -533,26 +571,50 @@ def cmd_set(root, args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The project identity: name, description, starting version, "
-                                                 "code owners.",
-                                     epilog="Full description: the comment at the top of this file.")
+    parser = argparse.ArgumentParser(
+        description="The project identity: name, description, starting version, code owners.",
+        epilog="Full description: the comment at the top of this file.",
+    )
     repo = argparse.ArgumentParser(add_help=False)
-    repo.add_argument("--repo", default=str(ROOT), metavar="<folder>",
-                      help="the checkout to work on (default: the one this script is in)")
+    repo.add_argument(
+        "--repo",
+        default=str(ROOT),
+        metavar="<folder>",
+        help="the checkout to work on (default: the one this script is in)",
+    )
     commands = parser.add_subparsers(dest="command", required=True, metavar="<command>")
-    commands.add_parser("show", parents=[repo], help="print the identity, marking each placeholder",
-                        epilog="Full description: the comment at the top of this file.")
-    set_parser = commands.add_parser("set", parents=[repo], help="set the identity",
-                                     epilog="Full description: the comment at the top of this file.")
+    commands.add_parser(
+        "show",
+        parents=[repo],
+        help="print the identity, marking each placeholder",
+        epilog="Full description: the comment at the top of this file.",
+    )
+    set_parser = commands.add_parser(
+        "set",
+        parents=[repo],
+        help="set the identity",
+        epilog="Full description: the comment at the top of this file.",
+    )
     set_parser.add_argument("name", help="the project name: 1 to 31 letters, digits, '_' and '-'")
-    set_parser.add_argument("--start-version", metavar="<version>",
-                            help="the version for version.txt (default: leave it; the template's 0.0.0 "
-                                 "means nothing is released yet)")
-    set_parser.add_argument("--description", metavar="<text>",
-                            help="one line on what the project is, for the line under the README's title "
-                                 "(default: leave the template's)")
-    set_parser.add_argument("--owner", action="append", default=[], metavar="<handle>",
-                            help="a GitHub user or @org/team for CODEOWNERS; repeat for more")
+    set_parser.add_argument(
+        "--start-version",
+        metavar="<version>",
+        help="the version for version.txt (default: leave it; the template's 0.0.0 "
+        "means nothing is released yet)",
+    )
+    set_parser.add_argument(
+        "--description",
+        metavar="<text>",
+        help="one line on what the project is, for the line under the README's title "
+        "(default: leave the template's)",
+    )
+    set_parser.add_argument(
+        "--owner",
+        action="append",
+        default=[],
+        metavar="<handle>",
+        help="a GitHub user or @org/team for CODEOWNERS; repeat for more",
+    )
     set_parser.add_argument("--dry-run", action="store_true", help="print what would change, change nothing")
     args = parser.parse_args(argv)
     try:

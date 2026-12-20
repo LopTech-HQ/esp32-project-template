@@ -81,8 +81,9 @@ class ConfigTest(unittest.TestCase):
 
     def test_workspace_folder_in_an_argument_is_the_folder_inside_the_container(self):
         # As the clangd extension would see it in the dev container.
-        devcontainer = DEVCONTAINER.replace('"--header-insertion=never"',
-                                            '"--compile-commands-dir=${workspaceFolder}/build"')
+        devcontainer = DEVCONTAINER.replace(
+            '"--header-insertion=never"', '"--compile-commands-dir=${workspaceFolder}/build"'
+        )
         config = code_nav.read_config(make_repo(self.temp.name, devcontainer=devcontainer))
         self.assertIn("--compile-commands-dir=/workspace/project/build", config.clangd_args)
 
@@ -134,8 +135,9 @@ class ConfigTest(unittest.TestCase):
 
     def test_a_compile_commands_dir_argument_names_the_compile_list_folder(self):
         # clangd takes the argument over .clangd, so code_nav must make the list there.
-        devcontainer = DEVCONTAINER.replace('"--header-insertion=never"',
-                                            '"--compile-commands-dir=${workspaceFolder}/build_clangd"')
+        devcontainer = DEVCONTAINER.replace(
+            '"--header-insertion=never"', '"--compile-commands-dir=${workspaceFolder}/build_clangd"'
+        )
         root = make_repo(self.temp.name, devcontainer=devcontainer)
         self.assertEqual(code_nav.read_config(root).compile_dir, "build_clangd")
 
@@ -203,7 +205,7 @@ class ContainerTest(unittest.TestCase):
         argv = code_nav.clangd_command(code_nav.DOCKER, "img:tag", checkout, self.config)
         self.assertIn("-i", argv)
         self.assertIn("--init", argv)  # clangd is not PID 1, so stopping the container stops it
-        tail = argv[argv.index("img:tag") + 1:]
+        tail = argv[argv.index("img:tag") + 1 :]
         self.assertEqual(tail[0], "clangd")
         self.assertIn("--query-driver=/opt/esp/tools/**/bin/*-elf-*", tail)
         self.assertIn(f"--path-mappings={self.root}=/workspace/project", tail)
@@ -247,13 +249,16 @@ class FakeImage:
         if self.fail:
             output = "CMake Error: something\nConfiguring incomplete\n"
             return subprocess.CompletedProcess(argv, 1, stdout=output)
-        command = argv[argv.index("img:tag") + 1:]
+        command = argv[argv.index("img:tag") + 1 :]
         folder = self.root / command[command.index("-B") + 1]
         if (folder / "compile_commands.json").exists() and not self.rewrites:
             return subprocess.CompletedProcess(argv, 0, stdout="")
         folder.mkdir(exist_ok=True)
-        entry = {"directory": f"{self.inside}/build", "file": f"{self.inside}/main/main.cpp",
-                 "command": "g++"}
+        entry = {
+            "directory": f"{self.inside}/build",
+            "file": f"{self.inside}/main/main.cpp",
+            "command": "g++",
+        }
         (folder / "compile_commands.json").write_text(json.dumps([entry]))
         return subprocess.CompletedProcess(argv, 0, stdout="")
 
@@ -278,12 +283,13 @@ class CompileListTest(unittest.TestCase):
 
     def ensure(self):
         with contextlib.redirect_stderr(self.err):
-            code_nav.ensure_compile_list(code_nav.DOCKER, "img:tag", self.checkout, self.config,
-                                         run=self.image)
+            code_nav.ensure_compile_list(
+                code_nav.DOCKER, "img:tag", self.checkout, self.config, run=self.image
+            )
 
     def configures(self):
         """The ESP-IDF commands the fake image was asked to run."""
-        return [argv[argv.index("img:tag") + 1:] for argv in self.image.runs]
+        return [argv[argv.index("img:tag") + 1 :] for argv in self.image.runs]
 
     def test_a_checkout_with_no_build_folder_gets_its_compile_list_made_in_the_image(self):
         # A fresh clone or a new worktree: configure only, no build.
@@ -389,8 +395,13 @@ class ImageTest(unittest.TestCase):
             return True
 
         with contextlib.redirect_stderr(io.StringIO()):
-            return code_nav.find_image(self.checkout, pull=pull, local_has=local_has,
-                                       registry_has=registry_has, pull_image=pull_image)
+            return code_nav.find_image(
+                self.checkout,
+                pull=pull,
+                local_has=local_has,
+                registry_has=registry_has,
+                pull_image=pull_image,
+            )
 
     def test_a_lookup_uses_the_image_on_this_machine(self):
         reference = self.find(pull=False, on_machine=[self.TEMPLATE_IMAGE])
@@ -413,8 +424,10 @@ class ImageTest(unittest.TestCase):
             self.find(pull=True)
 
     def test_without_docker_there_is_no_lookup(self):
-        with mock.patch.object(code_nav.dev_image.shutil, "which", return_value=None), \
-                self.assertRaisesRegex(code_nav.CodeNavError, "(?s)Docker.*grep") as caught:
+        with (
+            mock.patch.object(code_nav.dev_image.shutil, "which", return_value=None),
+            self.assertRaisesRegex(code_nav.CodeNavError, "(?s)Docker.*grep") as caught,
+        ):
             self.find(pull=True)
         self.assertEqual(caught.exception.exit_code, code_nav.NOT_SET_UP)
 
@@ -449,13 +462,17 @@ class TargetTest(unittest.TestCase):
         self.assertEqual(self.target("main/boot.cpp:2", "count")[2], 31)
 
     def test_bad_targets_are_usage_errors(self):
-        for spec, symbol, message in (("main/boot.cpp", None, "<file>:<line>"),
-                                      ("main/none.cpp:1", None, "no such file"),
-                                      ("main/boot.cpp:9", None, "has 2 lines"),
-                                      ("main/boot.cpp:0", None, "has 2 lines"),
-                                      ("main/boot.cpp:1", "increment", "not on line 1")):
-            with self.subTest(spec=spec, symbol=symbol), \
-                    self.assertRaisesRegex(code_nav.CodeNavError, message) as caught:
+        for spec, symbol, message in (
+            ("main/boot.cpp", None, "<file>:<line>"),
+            ("main/none.cpp:1", None, "no such file"),
+            ("main/boot.cpp:9", None, "has 2 lines"),
+            ("main/boot.cpp:0", None, "has 2 lines"),
+            ("main/boot.cpp:1", "increment", "not on line 1"),
+        ):
+            with (
+                self.subTest(spec=spec, symbol=symbol),
+                self.assertRaisesRegex(code_nav.CodeNavError, message) as caught,
+            ):
                 self.target(spec, symbol)
             self.assertEqual(caught.exception.exit_code, code_nav.USAGE)
 
@@ -528,11 +545,13 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(code, code_nav.USAGE)
 
     def test_a_lookup_on_a_machine_without_the_image_says_use_grep_and_starts_nothing(self):
-        with mock.patch.object(code_nav, "find_engine", return_value=code_nav.DOCKER), \
-                mock.patch.object(code_nav.dev_image.shutil, "which", return_value="/usr/bin/docker"), \
-                mock.patch.object(code_nav.dev_image, "image_on_machine", return_value=False), \
-                mock.patch.object(code_nav.dev_image, "pull_image") as pull, \
-                mock.patch.object(code_nav, "Clangd") as clangd:
+        with (
+            mock.patch.object(code_nav, "find_engine", return_value=code_nav.DOCKER),
+            mock.patch.object(code_nav.dev_image.shutil, "which", return_value="/usr/bin/docker"),
+            mock.patch.object(code_nav.dev_image, "image_on_machine", return_value=False),
+            mock.patch.object(code_nav.dev_image, "pull_image") as pull,
+            mock.patch.object(code_nav, "Clangd") as clangd,
+        ):
             code, out, err = run_main(["def", "main/main.cpp:1"])
         self.assertEqual(code, code_nav.NOT_SET_UP)
         self.assertIn("Use grep", err)
@@ -573,30 +592,60 @@ class AnswerTest(unittest.TestCase):
         return code, out.getvalue()
 
     def symbol(self, name, containers):
-        location = {"uri": "file:///workspace/project/main/main.cpp",
-                    "range": {"start": {"line": 0, "character": 4}}}
-        found = [{"name": name.rpartition("::")[2], "kind": 12, "containerName": c, "location": location}
-                 for c in containers]
-        return self.answer(code_nav.answer_symbol, FakeClangd({"workspace/symbol": found}), self.checkout,
-                           self.config, name)
+        location = {
+            "uri": "file:///workspace/project/main/main.cpp",
+            "range": {"start": {"line": 0, "character": 4}},
+        }
+        found = [
+            {"name": name.rpartition("::")[2], "kind": 12, "containerName": c, "location": location}
+            for c in containers
+        ]
+        return self.answer(
+            code_nav.answer_symbol, FakeClangd({"workspace/symbol": found}), self.checkout, self.config, name
+        )
 
     def test_a_definition_is_printed_as_a_checkout_path_with_its_source_line(self):
         # clangd names files by their path in the container when they are not mapped back.
         found = [{"uri": "file:///workspace/project/main/main.cpp", "range": {"start": {"line": 0}}}]
-        code, out = self.answer(code_nav.answer_position, FakeClangd({"textDocument/definition": found}),
-                                self.checkout, self.config, "def", self.root / "main/main.cpp", 0, 4)
+        code, out = self.answer(
+            code_nav.answer_position,
+            FakeClangd({"textDocument/definition": found}),
+            self.checkout,
+            self.config,
+            "def",
+            self.root / "main/main.cpp",
+            0,
+            4,
+        )
         self.assertEqual((code, out), (0, "main/main.cpp:1: int main() { return 0; }\n"))
 
     def test_a_file_in_the_dev_image_is_named_by_its_path_there(self):
-        found = [{"uri": "file:///opt/esp/idf/components/log/include/esp_log.h",
-                  "range": {"start": {"line": 9}}}]
-        _, out = self.answer(code_nav.answer_position, FakeClangd({"textDocument/definition": found}),
-                             self.checkout, self.config, "def", self.root / "main/main.cpp", 0, 4)
+        found = [
+            {"uri": "file:///opt/esp/idf/components/log/include/esp_log.h", "range": {"start": {"line": 9}}}
+        ]
+        _, out = self.answer(
+            code_nav.answer_position,
+            FakeClangd({"textDocument/definition": found}),
+            self.checkout,
+            self.config,
+            "def",
+            self.root / "main/main.cpp",
+            0,
+            4,
+        )
         self.assertEqual(out, "/opt/esp/idf/components/log/include/esp_log.h:10: (in the dev image)\n")
 
     def test_no_answer_exits_1(self):
-        code, out = self.answer(code_nav.answer_position, FakeClangd(), self.checkout, self.config, "refs",
-                                self.root / "main/main.cpp", 0, 4)
+        code, out = self.answer(
+            code_nav.answer_position,
+            FakeClangd(),
+            self.checkout,
+            self.config,
+            "refs",
+            self.root / "main/main.cpp",
+            0,
+            4,
+        )
         self.assertEqual((code, out), (1, "no results\n"))
 
     def test_a_scope_matches_whole_scope_names_only(self):
@@ -607,16 +656,23 @@ class AnswerTest(unittest.TestCase):
 
     def test_check_with_no_report_from_clangd_is_not_a_clean_file(self):
         # A file whose first parse outlasts the wait must not read as one without errors.
-        code, out = self.answer(code_nav.answer_check, FakeClangd(diagnostics=None), self.checkout,
-                                self.root / "main/main.cpp")
+        code, out = self.answer(
+            code_nav.answer_check, FakeClangd(diagnostics=None), self.checkout, self.root / "main/main.cpp"
+        )
         self.assertEqual(code, 1)
         self.assertNotIn("no errors", out)
 
     def test_check_prints_each_finding_and_fails_on_an_error(self):
-        reported = [{"severity": 2, "range": {"start": {"line": 0}}, "message": "unused\nmore"},
-                    {"severity": 1, "range": {"start": {"line": 0}}, "message": "no such type"}]
-        code, out = self.answer(code_nav.answer_check, FakeClangd(diagnostics=reported), self.checkout,
-                                self.root / "main/main.cpp")
+        reported = [
+            {"severity": 2, "range": {"start": {"line": 0}}, "message": "unused\nmore"},
+            {"severity": 1, "range": {"start": {"line": 0}}, "message": "no such type"},
+        ]
+        code, out = self.answer(
+            code_nav.answer_check,
+            FakeClangd(diagnostics=reported),
+            self.checkout,
+            self.root / "main/main.cpp",
+        )
         self.assertEqual(code, 1)
         self.assertEqual(out, "main/main.cpp:1: warning: unused\nmain/main.cpp:1: error: no such type\n")
 

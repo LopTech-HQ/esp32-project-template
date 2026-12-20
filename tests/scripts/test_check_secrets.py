@@ -31,14 +31,16 @@ GITLEAKS = os.environ.get("GITLEAKS") or shutil.which("gitleaks")
 NEEDS_GITLEAKS = unittest.skipIf(
     GITLEAKS is None and os.environ.get("REQUIRE_GITLEAKS") != "1",
     "needs gitleaks: set GITLEAKS to its path or put it on PATH (the Secrets and Script tests checks run "
-    "these)")
+    "these)",
+)
 MISSING_GITLEAKS = "/nonexistent/gitleaks"
 
 
 def generated_key(path):
     """Write a new private key in PEM form to path; return the lines of its body, the secret part."""
-    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(path)], check=True,
-                   capture_output=True)
+    subprocess.run(
+        ["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(path)], check=True, capture_output=True
+    )
     lines = path.read_text(encoding="ascii").splitlines()
     return [line for line in lines if not line.startswith("-----")]
 
@@ -61,8 +63,9 @@ class SecretsScanTests(unittest.TestCase):
         self.git("config", "core.hooksPath", ".githooks")
 
     def git(self, *args, check=True):
-        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, capture_output=True, text=True,
-                              check=check)
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env=self.env, capture_output=True, text=True, check=check
+        )
 
     def commit(self, *files):
         """Stage files and commit them with the hook; return the result, output in stdout and stderr."""
@@ -78,8 +81,13 @@ class SecretsScanTests(unittest.TestCase):
 
     def scan(self, *args):
         """Run the scan the way the Secrets PR check does, from the repo root."""
-        return subprocess.run([str(self.repo / "scripts" / SCAN.name), *args], cwd=self.repo, env=self.env,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [str(self.repo / "scripts" / SCAN.name), *args],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
 
     def assert_not_printed(self, result, secret_lines):
         output = result.stdout + result.stderr

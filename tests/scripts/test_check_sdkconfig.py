@@ -91,8 +91,10 @@ CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 class ParseTests(unittest.TestCase):
     def test_assignments_and_not_set_lines(self):
         text = 'CONFIG_A=y\n# CONFIG_B is not set\nCONFIG_C="text"\n# A comment\nCONFIG_D=0x10\n'
-        self.assertEqual(check.parse_config(text), {"CONFIG_A": "y", "CONFIG_B": "n", "CONFIG_C": '"text"',
-                                                    "CONFIG_D": "0x10"})
+        self.assertEqual(
+            check.parse_config(text),
+            {"CONFIG_A": "y", "CONFIG_B": "n", "CONFIG_C": '"text"', "CONFIG_D": "0x10"},
+        )
 
     def test_later_line_wins(self):
         self.assertEqual(check.parse_config("CONFIG_A=1\nCONFIG_A=2\n"), {"CONFIG_A": "2"})
@@ -108,8 +110,12 @@ class ParseTests(unittest.TestCase):
         self.assertNotEqual(check.normalize('"8"'), check.normalize("8"))
 
     def test_board_keys(self):
-        for key in ["CONFIG_IDF_TARGET", "CONFIG_IDF_TARGET_ESP32S3", "CONFIG_ESPTOOLPY_FLASHSIZE",
-                    "CONFIG_ESPTOOLPY_FLASHSIZE_8MB"]:
+        for key in [
+            "CONFIG_IDF_TARGET",
+            "CONFIG_IDF_TARGET_ESP32S3",
+            "CONFIG_ESPTOOLPY_FLASHSIZE",
+            "CONFIG_ESPTOOLPY_FLASHSIZE_8MB",
+        ]:
             with self.subTest(key=key):
                 self.assertTrue(check.BOARD_KEYS.match(key))
         for key in ["CONFIG_SPIRAM", "CONFIG_ESPTOOLPY_FLASHMODE", "CONFIG_ESPTOOLPY_FLASHSIZE_UPDATE"]:
@@ -121,18 +127,22 @@ class CompareTests(unittest.TestCase):
     def test_drift_reports_changed_missing_and_extra_keys(self):
         expected = {"CONFIG_A": "1", "CONFIG_B": "y", "CONFIG_SAME": "0x10"}
         actual = {"CONFIG_A": "2", "CONFIG_C": "y", "CONFIG_SAME": "0x010"}
-        self.assertEqual(check.find_drift(expected, actual),
-                         [("CONFIG_A", "1", "2"), ("CONFIG_B", "y", None), ("CONFIG_C", None, "y")])
+        self.assertEqual(
+            check.find_drift(expected, actual),
+            [("CONFIG_A", "1", "2"), ("CONFIG_B", "y", None), ("CONFIG_C", None, "y")],
+        )
 
     def test_unresolved(self):
         generated = {"CONFIG_A": "y", "CONFIG_B": "n"}
         overlay = {"CONFIG_A": "y", "CONFIG_B": "y", "CONFIG_TYPO": "y", "CONFIG_HIDDEN_OFF": "n"}
-        self.assertEqual(check.find_unresolved(overlay, generated),
-                         [("CONFIG_B", "y", "n"), ("CONFIG_TYPO", "y", None)])
+        self.assertEqual(
+            check.find_unresolved(overlay, generated), [("CONFIG_B", "y", "n"), ("CONFIG_TYPO", "y", None)]
+        )
 
     def test_split_kconfgen_command(self):
         base, chain = check.split_kconfgen_command(
-            ["py", "-m", "kconfgen", "--defaults", "a", "--env-file", "e", "--defaults", "b"])
+            ["py", "-m", "kconfgen", "--defaults", "a", "--env-file", "e", "--defaults", "b"]
+        )
         self.assertEqual(base, ["py", "-m", "kconfgen", "--env-file", "e"])
         self.assertEqual(chain, ["a", "b"])
 
@@ -195,10 +205,13 @@ class CommandLineTests(unittest.TestCase):
         result = self.run_check(sdkconfig)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         warnings = [line for line in result.stdout.splitlines() if line.startswith("WARNING:")]
-        self.assertEqual(warnings, [
-            "WARNING: sdkconfig drift: CONFIG_FREERTOS_HZ is 1000, the overlay chain gives 100",
-            "WARNING: sdkconfig drift: CONFIG_LOG_COLORS is n, the overlay chain gives y",
-        ])
+        self.assertEqual(
+            warnings,
+            [
+                "WARNING: sdkconfig drift: CONFIG_FREERTOS_HZ is 1000, the overlay chain gives 100",
+                "WARNING: sdkconfig drift: CONFIG_LOG_COLORS is n, the overlay chain gives y",
+            ],
+        )
         self.assertNotIn("ERROR", result.stdout)
 
     def test_drift_fails_in_strict_mode(self):
@@ -206,8 +219,9 @@ class CommandLineTests(unittest.TestCase):
         self.edit(sdkconfig, "CONFIG_FREERTOS_HZ=100", "CONFIG_FREERTOS_HZ=1000")
         result = self.run_check(sdkconfig, strict=True)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("ERROR: sdkconfig drift: CONFIG_FREERTOS_HZ is 1000, the overlay chain gives 100",
-                      result.stdout)
+        self.assertIn(
+            "ERROR: sdkconfig drift: CONFIG_FREERTOS_HZ is 1000, the overlay chain gives 100", result.stdout
+        )
 
     def test_a_key_the_chain_does_not_have_is_drift(self):
         sdkconfig = self.generate()
@@ -236,8 +250,10 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(self.run_check(sdkconfig, strict=True).returncode, 0)
         result = self.run_check(sdkconfig, board_file=self.chain[1])
         self.assertEqual(result.returncode, 1)
-        self.assertIn('ERROR: sdkconfig drift: CONFIG_ESPTOOLPY_FLASHSIZE is "4MB", the board file gives '
-                      '"16MB"', result.stdout)
+        self.assertIn(
+            'ERROR: sdkconfig drift: CONFIG_ESPTOOLPY_FLASHSIZE is "4MB", the board file gives "16MB"',
+            result.stdout,
+        )
 
     def test_board_file_comparison_passes_on_a_clean_config(self):
         result = self.run_check(self.generate(), strict=True, board_file=self.chain[1])
@@ -254,8 +270,13 @@ class CommandLineTests(unittest.TestCase):
         result = self.run_check(sdkconfig, strict=True)
         self.assertEqual(result.returncode, 1)
         lines = [line for line in result.stdout.splitlines() if line.startswith("ERROR:")]
-        self.assertEqual(lines, ["ERROR: sdkconfig UNRESOLVED: CONFIG_FAKE_UNKNOWN_GDBSTUB=n in "
-                                 "sdkconfig.release does not take effect (no such option)"])
+        self.assertEqual(
+            lines,
+            [
+                "ERROR: sdkconfig UNRESOLVED: CONFIG_FAKE_UNKNOWN_GDBSTUB=n in "
+                "sdkconfig.release does not take effect (no such option)"
+            ],
+        )
 
     def test_unresolved_key_warns_in_dev_and_fails_in_strict_mode(self):
         release = "CONFIG_FAKE_DROP_GDBSTUB=n\nCONFIG_FAKE_DROP_X=y\n"
@@ -263,8 +284,11 @@ class CommandLineTests(unittest.TestCase):
         sdkconfig = self.generate()
         dev = self.run_check(sdkconfig)
         self.assertEqual(dev.returncode, 0, dev.stdout + dev.stderr)
-        self.assertIn("WARNING: sdkconfig UNRESOLVED: CONFIG_FAKE_DROP_X=y in sdkconfig.release does not "
-                      "take effect (the generated config has not set)", dev.stdout)
+        self.assertIn(
+            "WARNING: sdkconfig UNRESOLVED: CONFIG_FAKE_DROP_X=y in sdkconfig.release does not "
+            "take effect (the generated config has not set)",
+            dev.stdout,
+        )
         # Setting an absent option to n is in effect, so it is not reported.
         self.assertNotIn("CONFIG_FAKE_DROP_GDBSTUB", dev.stdout)
         self.assertEqual(self.run_check(sdkconfig, strict=True).returncode, 1)
@@ -303,8 +327,9 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("file not found", result.stderr)
 
     def test_usage_without_a_generator_command(self):
-        result = subprocess.run([sys.executable, str(SCRIPT), "--sdkconfig", "x"], capture_output=True,
-                                text=True)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--sdkconfig", "x"], capture_output=True, text=True
+        )
         self.assertEqual(result.returncode, 2)
 
 

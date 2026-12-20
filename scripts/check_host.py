@@ -114,9 +114,15 @@ def run(*command):
     """Runs a tool and returns (exit code, what it printed on stdout and stderr). The exit code is None when
     it did not answer within TIMEOUT."""
     try:
-        result = subprocess.run(list(command), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, universal_newlines=True, timeout=TIMEOUT,
-                                check=False)
+        result = subprocess.run(
+            list(command),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            universal_newlines=True,
+            timeout=TIMEOUT,
+            check=False,
+        )
     except subprocess.TimeoutExpired:
         return None, ""
     except OSError as error:
@@ -153,8 +159,12 @@ def find(tool, name, readme):
     if path is None:
         return None, Item(name, False, "not found on PATH", readme)
     if apple_stand_in(path):
-        return None, Item(name, False, "Apple's command line tools are not installed, and "
-                          f"{path} only stands in for them", readme)
+        return None, Item(
+            name,
+            False,
+            f"Apple's command line tools are not installed, and {path} only stands in for them",
+            readme,
+        )
     return path, None
 
 
@@ -172,8 +182,9 @@ def check_docker():
     if code == 0 and output.strip():
         return Item(name, True, f"{output.strip()}, running")
     if code is not None and "permission denied" in said:
-        return Item(name, False, "installed, but your user may not use it: add it to the docker group",
-                    readme)
+        return Item(
+            name, False, "installed, but your user may not use it: add it to the docker group", readme
+        )
     if code is not None and ("cannot connect to the docker daemon" in said or "daemon running" in said):
         return Item(name, False, "installed, but not running", readme)
     return Item(name, False, failed("docker", code, output), readme)
@@ -185,7 +196,7 @@ def check_version(name, tool, readme, prefix):
     if missing:
         return missing
     code, output = run(path, "--version")
-    words = output[len(prefix):].split() if output.startswith(prefix) else []
+    words = output[len(prefix) :].split() if output.startswith(prefix) else []
     if code != 0 or not words:
         return Item(name, False, failed(tool, code, output), readme)
     return Item(name, True, words[0])
@@ -216,8 +227,13 @@ def check_pyserial_for_python3():
         return Item(name, False, "needs a python3 that runs (the line above)", readme)
     code, _output = run(python, "-c", FIND_PYSERIAL)
     if code != 0:
-        return Item(name, False, "not installed for python3, which the board tools need to find the board "
-                    "(not when --port is given)", readme)
+        return Item(
+            name,
+            False,
+            "not installed for python3, which the board tools need to find the board "
+            "(not when --port is given)",
+            readme,
+        )
     return Item(name, True)
 
 
@@ -236,11 +252,18 @@ def check_esptool_for_python3():
 def check_mac_driver():
     """macOS's own drivers for the USB-to-UART chips of ESP boards."""
     name = "USB serial driver"
-    found = [chips for driver, chips in MAC_DRIVERS
-             if (FILE_SYSTEM_ROOT / MAC_DRIVER_FOLDER / f"com.apple.DriverKit-{driver}.dext").exists()]
+    found = [
+        chips
+        for driver, chips in MAC_DRIVERS
+        if (FILE_SYSTEM_ROOT / MAC_DRIVER_FOLDER / f"com.apple.DriverKit-{driver}.dext").exists()
+    ]
     if not found:
-        return Item(name, False, f"macOS has no driver for CP210x or CH34x ({NO_DRIVER_NEEDED})",
-                    host_tools("USB Serial Driver"))
+        return Item(
+            name,
+            False,
+            f"macOS has no driver for CP210x or CH34x ({NO_DRIVER_NEEDED})",
+            host_tools("USB Serial Driver"),
+        )
     return Item(name, True, f"({', '.join(found)})")
 
 
@@ -264,26 +287,47 @@ def check_windows_side():
     driver, driver_readme = "USB serial driver on Windows", host_tools("USB Serial Driver")
     lines, why = ask_windows()
     if lines is None:
-        return [Item(esptool, False, f"could not check it: {why}", esptool_readme),
-                Item(driver, False, f"could not check it: {why}", driver_readme)]
-    items = [Item(esptool, True) if "esptool" in lines
-             else Item(esptool, False, "no esp_rfc2217_server command on Windows' PATH", esptool_readme)]
+        return [
+            Item(esptool, False, f"could not check it: {why}", esptool_readme),
+            Item(driver, False, f"could not check it: {why}", driver_readme),
+        ]
+    items = [
+        Item(esptool, True)
+        if "esptool" in lines
+        else Item(esptool, False, "no esp_rfc2217_server command on Windows' PATH", esptool_readme)
+    ]
     found = [chips for package, chips in WINDOWS_DRIVERS if f"driver {package}" in lines]
-    items.append(Item(driver, True, f"({'; '.join(found)})") if found
-                 else Item(driver, False, "no driver for CP210x or CH34x in Windows' driver store "
-                           f"({NO_DRIVER_NEEDED})", driver_readme))
+    items.append(
+        Item(driver, True, f"({'; '.join(found)})")
+        if found
+        else Item(
+            driver,
+            False,
+            f"no driver for CP210x or CH34x in Windows' driver store ({NO_DRIVER_NEEDED})",
+            driver_readme,
+        )
+    )
     return items
 
 
 def check_items(host):
     """Every item the host needs, checked."""
     if host == "Windows":
-        return [Item("WSL 2", False, "this is Windows without WSL; the project runs in WSL 2, so set it up "
-                     "and run this check again in WSL", WSL_SECTION)] + check_windows_side()
-    items = [check_docker(),
-             check_version("git", "git", host_tools("git"), "git version "),
-             check_version("GitHub CLI (gh)", "gh", host_tools("GitHub CLI"), "gh version "),
-             check_python()]
+        return [
+            Item(
+                "WSL 2",
+                False,
+                "this is Windows without WSL; the project runs in WSL 2, so set it up "
+                "and run this check again in WSL",
+                WSL_SECTION,
+            )
+        ] + check_windows_side()
+    items = [
+        check_docker(),
+        check_version("git", "git", host_tools("git"), "git version "),
+        check_version("GitHub CLI (gh)", "gh", host_tools("GitHub CLI"), "gh version "),
+        check_python(),
+    ]
     if host == "Linux":
         items.append(check_pyserial_for_python3())
     if host == "macOS":
@@ -292,8 +336,15 @@ def check_items(host):
         # WSL 2 kernels: 4.19.128-microsoft-standard, later 5.15.167.4-microsoft-standard-WSL2.
         # WSL 1: 4.4.0-19041-Microsoft.
         if "microsoft-standard" not in platform.release().lower():
-            items.append(Item("WSL 2", False, "this is WSL 1, where Docker does not run: convert the "
-                              "distribution with wsl --set-version <distribution> 2", WSL_SECTION))
+            items.append(
+                Item(
+                    "WSL 2",
+                    False,
+                    "this is WSL 1, where Docker does not run: convert the "
+                    "distribution with wsl --set-version <distribution> 2",
+                    WSL_SECTION,
+                )
+            )
         items += check_windows_side()
     return items
 
@@ -307,13 +358,15 @@ def detect_host():
         return "WSL" if "microsoft" in platform.release().lower() else "Linux"
     if system == "Windows" or system.startswith(WINDOWS_SHELLS):
         return "Windows"
-    raise SetupError(f"Unknown host operating system '{system}'. This check knows Linux, macOS, Windows and "
-                     "WSL.")
+    raise SetupError(
+        f"Unknown host operating system '{system}'. This check knows Linux, macOS, Windows and WSL."
+    )
 
 
 def main(argv=None):
-    argparse.ArgumentParser(description=__doc__,
-                            formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
+    argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    ).parse_args(argv)
     try:
         host = detect_host()
     except SetupError as error:
@@ -325,8 +378,9 @@ def main(argv=None):
         print(item.line())
     missing = sum(1 for item in items if not item.ok)
     if missing:
-        print(f"{missing} missing. Each line names the README section that installs it. "
-              "Nothing was installed.")
+        print(
+            f"{missing} missing. Each line names the README section that installs it. Nothing was installed."
+        )
         return 1
     print("Everything the host needs is here.")
     return 0

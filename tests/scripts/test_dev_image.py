@@ -36,11 +36,13 @@ def run_main(argv):
 
 class NameTest(unittest.TestCase):
     def test_the_repository_is_read_from_a_remote_address(self):
-        for address in ("git@github.com:Example-Org/My-Project.git",
-                        "https://github.com/Example-Org/My-Project.git",
-                        "https://github.com/Example-Org/My-Project",
-                        "https://github.com/Example-Org/My-Project/",
-                        "ssh://git@github.com/Example-Org/My-Project.git"):
+        for address in (
+            "git@github.com:Example-Org/My-Project.git",
+            "https://github.com/Example-Org/My-Project.git",
+            "https://github.com/Example-Org/My-Project",
+            "https://github.com/Example-Org/My-Project/",
+            "ssh://git@github.com/Example-Org/My-Project.git",
+        ):
             with self.subTest(address=address):
                 self.assertEqual(dev_image.repository_from_remote(address), "Example-Org/My-Project")
 
@@ -58,14 +60,17 @@ class NameTest(unittest.TestCase):
 
     def test_ci_names_the_repository_itself(self):
         with mock.patch.object(dev_image, "git", side_effect=AssertionError("git must not be asked")):
-            self.assertEqual(dev_image.repository(REPO_ROOT, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}),
-                             "Example-Org/My-Project")
+            self.assertEqual(
+                dev_image.repository(REPO_ROOT, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}),
+                "Example-Org/My-Project",
+            )
 
     def test_the_template_is_one_candidate_and_a_project_has_two(self):
         template = dev_image.image_name(dev_image.TEMPLATE_REPOSITORY)
         self.assertEqual(dev_image.candidates(dev_image.TEMPLATE_REPOSITORY), [template])
-        self.assertEqual(dev_image.candidates("Example-Org/My-Project"),
-                         ["ghcr.io/example-org/my-project-dev", template])
+        self.assertEqual(
+            dev_image.candidates("Example-Org/My-Project"), ["ghcr.io/example-org/my-project-dev", template]
+        )
 
 
 class GitTest(unittest.TestCase):
@@ -163,13 +168,24 @@ class GitTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         tag = dev_image.image_tag(dev_image.inputs_hash(self.repo))
         reference = f"ghcr.io/example-org/my-project-dev:{tag}"
-        self.assertEqual(commands, [
-            ["build", "--provenance=false", "--sbom=false",
-             "--label", "org.opencontainers.image.source=https://github.com/Example-Org/My-Project",
-             "--tag", reference, "--file", str(self.repo / ".devcontainer" / "Dockerfile"),
-             str(self.repo / ".devcontainer")],
-            ["push", reference],
-        ])
+        self.assertEqual(
+            commands,
+            [
+                [
+                    "build",
+                    "--provenance=false",
+                    "--sbom=false",
+                    "--label",
+                    "org.opencontainers.image.source=https://github.com/Example-Org/My-Project",
+                    "--tag",
+                    reference,
+                    "--file",
+                    str(self.repo / ".devcontainer" / "Dockerfile"),
+                    str(self.repo / ".devcontainer"),
+                ],
+                ["push", reference],
+            ],
+        )
         self.assertIn(reference, out)
 
 
@@ -203,9 +219,11 @@ class RefTest(unittest.TestCase):
         self.assertEqual(len(looked), 2)
 
     def patched(self, exists):
-        return (mock.patch.object(dev_image, "inputs_hash", return_value=HASH),
-                mock.patch.object(dev_image, "image_exists", side_effect=exists),
-                mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}))
+        return (
+            mock.patch.object(dev_image, "inputs_hash", return_value=HASH),
+            mock.patch.object(dev_image, "image_exists", side_effect=exists),
+            mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}),
+        )
 
     def test_ref_prints_the_two_lines_ci_reads(self):
         with contextlib.ExitStack() as stack:
@@ -246,12 +264,18 @@ class FindOrPullTest(unittest.TestCase):
             return pull_works
 
         docker_path = "/usr/bin/docker" if docker else None
-        with mock.patch.object(dev_image, "inputs_hash", return_value=HASH), \
-                mock.patch.object(dev_image.shutil, "which", return_value=docker_path), \
-                mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}):
-            reference = dev_image.find_or_pull(REPO_ROOT, local_has=set(local).__contains__,
-                                               registry_has=set(published).__contains__, pull=pull,
-                                               announce=announce)
+        with (
+            mock.patch.object(dev_image, "inputs_hash", return_value=HASH),
+            mock.patch.object(dev_image.shutil, "which", return_value=docker_path),
+            mock.patch.dict(dev_image.os.environ, {"GITHUB_REPOSITORY": "Example-Org/My-Project"}),
+        ):
+            reference = dev_image.find_or_pull(
+                REPO_ROOT,
+                local_has=set(local).__contains__,
+                registry_has=set(published).__contains__,
+                pull=pull,
+                announce=announce,
+            )
         return reference, pulled
 
     def test_an_image_on_this_machine_is_used_without_a_pull(self):
@@ -261,8 +285,9 @@ class FindOrPullTest(unittest.TestCase):
 
     def test_an_image_only_the_registry_has_is_pulled_and_announced(self):
         said = []
-        reference, pulled = self.find(published={f"{self.OWN}:{TAG}", f"{self.TEMPLATE}:{TAG}"},
-                                      announce=said.append)
+        reference, pulled = self.find(
+            published={f"{self.OWN}:{TAG}", f"{self.TEMPLATE}:{TAG}"}, announce=said.append
+        )
         self.assertEqual(reference, f"{self.OWN}:{TAG}")
         self.assertEqual(pulled, [f"{self.OWN}:{TAG}"])
         self.assertEqual(len(said), 1)

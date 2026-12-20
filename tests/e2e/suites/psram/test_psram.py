@@ -9,5 +9,6 @@ from e2e_helpers import expect_in_order
 
 
 def test_finds_psram_at_boot(dut):
-    expect_in_order(dut, [re.compile(r"esp_psram: Found \d+MB PSRAM device"), "App: Application running."],
-                    timeout=15)
+    expect_in_order(
+        dut, [re.compile(r"esp_psram: Found \d+MB PSRAM device"), "App: Application running."], timeout=15
+    )

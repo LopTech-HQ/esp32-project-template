@@ -47,15 +47,16 @@ def key_material(key):
     """Pieces of a key that no output may hold, so a part of it is found too: every 16 characters in a row of
     a line of the key file, and every 4-aligned 24-character piece of its base64 (the secret's value)."""
     encoded = base64.b64encode(key.encode()).decode()
-    return ([line[start:start + 16] for line in key.splitlines()[1:-1] for start in range(len(line) - 15)]
-            + [encoded[start:start + 24] for start in range(0, len(encoded) - 23, 4)])
+    return [
+        line[start : start + 16] for line in key.splitlines()[1:-1] for start in range(len(line) - 15)
+    ] + [encoded[start : start + 24] for start in range(0, len(encoded) - 23, 4)]
 
 
 KEY_MATERIAL = key_material(FAKE_KEY) + key_material(OTHER_KEY)
 
 # The fakes: one script for both commands, told apart by the name it runs under. They read what to answer
 # from FAKE_STATE and append each call (arguments and stdin) to FAKE_CALLS.
-FAKE_TOOL = r'''
+FAKE_TOOL = r"""
 import json
 import os
 import sys
@@ -113,7 +114,7 @@ if name == "docker":
 
 print(f"fake {name}: unexpected call {args}", file=sys.stderr)
 sys.exit(99)
-'''
+"""
 
 
 class SigningKeyTest(unittest.TestCase):
@@ -145,7 +146,11 @@ class SigningKeyTest(unittest.TestCase):
         self.state = {
             "gh": {"logged_in": True, "list_error": "", "secrets": [], "set_fails": False},
             "docker": {
-                "local": True, "published": False, "run_fails": False, "pull_fails": False, "key": FAKE_KEY,
+                "local": True,
+                "published": False,
+                "run_fails": False,
+                "pull_fails": False,
+                "key": FAKE_KEY,
             },
         }
 
@@ -159,11 +164,22 @@ class SigningKeyTest(unittest.TestCase):
     def run_script(self, *args):
         """Runs the script and returns the result. Fails the test when its output holds key material."""
         self.state_file.write_text(json.dumps(self.state), encoding="utf-8")
-        env = {"PATH": str(self.bin), "HOME": str(self.tmp), "LANG": "C.UTF-8",
-               "FAKE_STATE": str(self.state_file), "FAKE_CALLS": str(self.calls_file)}
-        result = subprocess.run([sys.executable, str(self.repo / "scripts" / "signing_key.py"), *args],
-                                env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                timeout=60, check=False)
+        env = {
+            "PATH": str(self.bin),
+            "HOME": str(self.tmp),
+            "LANG": "C.UTF-8",
+            "FAKE_STATE": str(self.state_file),
+            "FAKE_CALLS": str(self.calls_file),
+        }
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "scripts" / "signing_key.py"), *args],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
         self.assert_no_key_material(result.stdout + result.stderr)
         return result
 
@@ -177,8 +193,11 @@ class SigningKeyTest(unittest.TestCase):
         if not self.calls_file.exists():
             return []
         calls = [json.loads(line) for line in self.calls_file.read_text(encoding="utf-8").splitlines()]
-        return [call for call in calls
-                if (tool is None or call["tool"] == tool) and call["args"][:len(prefix)] == list(prefix)]
+        return [
+            call
+            for call in calls
+            if (tool is None or call["tool"] == tool) and call["args"][: len(prefix)] == list(prefix)
+        ]
 
     def assert_no_key_made(self):
         self.assertFalse((self.repo / KEY_FILE).exists(), "a key file was made")
@@ -251,9 +270,13 @@ class NewKeyTest(SigningKeyTest):
     def assert_ci_restores(self, value, key):
         """The secret's value gives back the key with the restore step of the release workflow
         (.github/workflows/esp32_release.yml): echo "<secret>" | base64 -d."""
-        restored = subprocess.run(["bash", "-c", 'echo "$SECRET_VALUE" | base64 -d'],
-                                  env={"SECRET_VALUE": value}, capture_output=True, text=True,
-                                  check=True).stdout
+        restored = subprocess.run(
+            ["bash", "-c", 'echo "$SECRET_VALUE" | base64 -d'],
+            env={"SECRET_VALUE": value},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
         self.assertEqual(restored, key)
 
     def test_the_key_is_made_in_the_dev_image_and_sent_on_stdin(self):
@@ -304,8 +327,13 @@ class NewKeyTest(SigningKeyTest):
         self.assertEqual(len(self.calls("gh", "secret")), 2)
 
     def test_a_repo_that_is_not_owner_and_name_is_refused(self):
-        for repo in ("My-Project", "Example-Org/My-Project/extra", "Example Org/My-Project", "-R/x",
-                     "https://github.com/Example-Org/My-Project"):
+        for repo in (
+            "My-Project",
+            "Example-Org/My-Project/extra",
+            "Example Org/My-Project",
+            "-R/x",
+            "https://github.com/Example-Org/My-Project",
+        ):
             with self.subTest(repo=repo):
                 result = self.run_script("new", f"--repo={repo}")
                 self.assertEqual(result.returncode, 2)

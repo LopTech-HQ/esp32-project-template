@@ -173,18 +173,42 @@ class PortGuardTest(unittest.TestCase):
         command = qemu_efuse.tool_command(
             "espefuse.py", 5555, ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"]
         )
-        self.assertEqual(command, [
-            "espefuse.py", "--chip", "esp32s3", "--port", "socket://127.0.0.1:5555", "--before", "no_reset",
-            "--do-not-confirm", "burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1",
-        ])
+        self.assertEqual(
+            command,
+            [
+                "espefuse.py",
+                "--chip",
+                "esp32s3",
+                "--port",
+                "socket://127.0.0.1:5555",
+                "--before",
+                "no_reset",
+                "--do-not-confirm",
+                "burn_efuse",
+                "ENABLE_SECURITY_DOWNLOAD",
+                "1",
+            ],
+        )
         self.assertNotIn("--after", command)  # espefuse.py has no --after; passing it is a parse error
 
     def test_esptool_command_line(self):
         command = qemu_efuse.tool_command("esptool.py", 6000, ["get_security_info"])
-        self.assertEqual(command, [
-            "esptool.py", "--chip", "esp32s3", "--port", "socket://127.0.0.1:6000", "--before", "no_reset",
-            "--after", "no_reset", "--no-stub", "get_security_info",
-        ])
+        self.assertEqual(
+            command,
+            [
+                "esptool.py",
+                "--chip",
+                "esp32s3",
+                "--port",
+                "socket://127.0.0.1:6000",
+                "--before",
+                "no_reset",
+                "--after",
+                "no_reset",
+                "--no-stub",
+                "get_security_info",
+            ],
+        )
 
     def test_exactly_one_port_reaches_the_tool(self):
         for tool in ("espefuse.py", "esptool.py"):
@@ -193,11 +217,17 @@ class PortGuardTest(unittest.TestCase):
             self.assertEqual(command[command.index("--port") + 1], "socket://127.0.0.1:5555")
 
     def test_port_variables_are_removed_from_the_tool_environment(self):
-        env = qemu_efuse.tool_environment({
-            "PATH": "/usr/bin", "IDF_PATH": "/opt/esp/idf", "ESPTOOL_PORT": "/dev/ttyUSB0",
-            "ESPTOOL_BEFORE": "default_reset", "ESPTOOL_CHIP": "esp32", "ESPPORT": "/dev/ttyACM0",
-            "ESPBAUD": "921600",
-        })
+        env = qemu_efuse.tool_environment(
+            {
+                "PATH": "/usr/bin",
+                "IDF_PATH": "/opt/esp/idf",
+                "ESPTOOL_PORT": "/dev/ttyUSB0",
+                "ESPTOOL_BEFORE": "default_reset",
+                "ESPTOOL_CHIP": "esp32",
+                "ESPPORT": "/dev/ttyACM0",
+                "ESPBAUD": "921600",
+            }
+        )
         self.assertEqual(env, {"PATH": "/usr/bin", "IDF_PATH": "/opt/esp/idf"})
 
     def test_no_command_has_a_port_option(self):
@@ -223,8 +253,10 @@ class PortGuardTest(unittest.TestCase):
             efuse = os.path.join(folder, "efuse.bin")
             for argv, refused in cases:
                 with self.subTest(argv=argv):
-                    with mock.patch.object(subprocess, "Popen") as popen, \
-                            mock.patch.object(subprocess, "run") as run:
+                    with (
+                        mock.patch.object(subprocess, "Popen") as popen,
+                        mock.patch.object(subprocess, "run") as run,
+                    ):
                         code, _, err = run_main([argv[0], "--efuse", efuse, *argv[1:]])
                     self.assertEqual(code, 2)
                     self.assertIn(f"Refused argument {refused!r}", err)
@@ -247,8 +279,10 @@ class ListenerOwnerTest(unittest.TestCase):
     def tcp_table(self, *rows):
         lines = [self.HEADER]
         for number, (address, state, inode) in enumerate(rows):
-            lines.append(f"   {number}: {address} 00000000:0000 {state} 00000000:00000000 00:00000000 "
-                         f"00000000  1000        0 {inode} 1 0000000000000000 100 0 0 10 0")
+            lines.append(
+                f"   {number}: {address} 00000000:0000 {state} 00000000:00000000 00:00000000 "
+                f"00000000  1000        0 {inode} 1 0000000000000000 100 0 0 10 0"
+            )
         with open(os.path.join(self.proc, "net", "tcp"), "w", encoding="ascii") as handle:
             handle.write("\n".join(lines) + "\n")
 
@@ -302,11 +336,11 @@ class DecodeTest(unittest.TestCase):
 
     def test_fields_are_read_from_their_block_and_bit(self):
         image = bytearray(1024)
-        image[16] |= 1 << 5            # block 0, bit 133
-        image[16] |= 0b11 << 6         # block 0, bits 134 and 135
-        image[24 + 14] = 0x0C          # block 1 starts at byte 24: bits 114 and 115
-        image[24 + 5] = 0xAB           # block 1, bits 40 to 47
-        image[24 + 4] = 0xCD           # block 1, bits 32 to 39
+        image[16] |= 1 << 5  # block 0, bit 133
+        image[16] |= 0b11 << 6  # block 0, bits 134 and 135
+        image[24 + 14] = 0x0C  # block 1 starts at byte 24: bits 114 and 115
+        image[24 + 5] = 0xAB  # block 1, bits 40 to 47
+        image[24 + 4] = 0xCD  # block 1, bits 32 to 39
         image[112:144] = bytes(range(32))  # block 4 starts after 6 + 6 + 8 + 8 words
         values = qemu_efuse.decode_efuses(bytes(image), self.fields)
         self.assertEqual(values["ENABLE_SECURITY_DOWNLOAD"], 1)
@@ -328,10 +362,18 @@ class DecodeTest(unittest.TestCase):
         output = "Security Information:\n=====================\nFlags: 0x000006b5 (0b11010110101)\n"
         flags = qemu_efuse.parse_security_flags(output)
         self.assertEqual(flags, 0x6B5)
-        self.assertEqual(qemu_efuse.security_flag_names(flags), [
-            "SECURE_BOOT_EN", "SECURE_DOWNLOAD_ENABLE", "SECURE_BOOT_KEY_REVOKE1", "SECURE_BOOT_KEY_REVOKE2",
-            "HARD_DIS_JTAG", "DIS_DOWNLOAD_DCACHE", "DIS_DOWNLOAD_ICACHE",
-        ])
+        self.assertEqual(
+            qemu_efuse.security_flag_names(flags),
+            [
+                "SECURE_BOOT_EN",
+                "SECURE_DOWNLOAD_ENABLE",
+                "SECURE_BOOT_KEY_REVOKE1",
+                "SECURE_BOOT_KEY_REVOKE2",
+                "HARD_DIS_JTAG",
+                "DIS_DOWNLOAD_DCACHE",
+                "DIS_DOWNLOAD_ICACHE",
+            ],
+        )
         self.assertIsNone(qemu_efuse.parse_security_flags("A fatal error occurred"))
 
 
@@ -343,8 +385,9 @@ class RepositoryTest(unittest.TestCase):
             self.skipTest("not a git checkout")
         offenders = []
         for name in listed.stdout.split("\0"):
-            if not name.endswith((".py", ".sh", ".yml", ".yaml", ".cmake", "CMakeLists.txt")) \
-                    and not name.startswith(".githooks/"):
+            if not name.endswith(
+                (".py", ".sh", ".yml", ".yaml", ".cmake", "CMakeLists.txt")
+            ) and not name.startswith(".githooks/"):
                 continue
             path = REPO_ROOT / name
             if not path.is_file() or name in ESPEFUSE_ALLOWED:
@@ -370,8 +413,9 @@ class IdfFilesTest(unittest.TestCase):
         self.assertEqual(image, qemu_efuse.qemu_target().default_efuse)
         self.assertEqual(len(image), 1024)
         # A blank chip of revision 0.3: nothing else is set.
-        self.assertEqual(qemu_efuse.decode_efuses(image, qemu_efuse.efuse_fields()),
-                         {"WAFER_VERSION_MINOR_LO": 3})
+        self.assertEqual(
+            qemu_efuse.decode_efuses(image, qemu_efuse.efuse_fields()), {"WAFER_VERSION_MINOR_LO": 3}
+        )
 
     def test_create_efuse_keeps_an_existing_file_without_force(self):
         path = os.path.join(self.folder, "efuse.bin")
@@ -397,9 +441,19 @@ class IdfFilesTest(unittest.TestCase):
     def test_the_field_table_of_esp_idf_has_the_fields_the_guide_names(self):
         fields = qemu_efuse.efuse_fields()
         self.assertEqual(fields["ENABLE_SECURITY_DOWNLOAD"], [(0, 133, 1)])
-        for name in ("SPI_BOOT_CRYPT_CNT", "SECURE_BOOT_EN", "SECURE_BOOT_KEY_REVOKE1", "DIS_PAD_JTAG",
-                     "DIS_USB_JTAG", "SOFT_DIS_JTAG", "DIS_DIRECT_BOOT", "UART_PRINT_CONTROL",
-                     "DIS_DOWNLOAD_MANUAL_ENCRYPT", "DIS_DOWNLOAD_ICACHE", "DIS_DOWNLOAD_DCACHE"):
+        for name in (
+            "SPI_BOOT_CRYPT_CNT",
+            "SECURE_BOOT_EN",
+            "SECURE_BOOT_KEY_REVOKE1",
+            "DIS_PAD_JTAG",
+            "DIS_USB_JTAG",
+            "SOFT_DIS_JTAG",
+            "DIS_DIRECT_BOOT",
+            "UART_PRINT_CONTROL",
+            "DIS_DOWNLOAD_MANUAL_ENCRYPT",
+            "DIS_DOWNLOAD_ICACHE",
+            "DIS_DOWNLOAD_DCACHE",
+        ):
             self.assertIn(name, fields)
 
     def test_qemu_command_lines(self):
@@ -433,8 +487,10 @@ class QemuTest(unittest.TestCase):
         self.assertIn("Flags 0x4 (SECURE_DOWNLOAD_ENABLE)", text)
         self.assertEqual(lines[-1], "check-secure-download: PASSED")
         image = Path(self.folder, "qemu_efuse.bin").read_bytes()
-        self.assertEqual(qemu_efuse.decode_efuses(image, qemu_efuse.efuse_fields()),
-                         {"ENABLE_SECURITY_DOWNLOAD": 1, "WAFER_VERSION_MINOR_LO": 3})
+        self.assertEqual(
+            qemu_efuse.decode_efuses(image, qemu_efuse.efuse_fields()),
+            {"ENABLE_SECURITY_DOWNLOAD": 1, "WAFER_VERSION_MINOR_LO": 3},
+        )
 
     def test_secure_download_mode_refuses_flash_reads_and_takes_flash_writes(self):
         efuse = os.path.join(self.folder, "efuse.bin")
@@ -443,19 +499,34 @@ class QemuTest(unittest.TestCase):
         qemu_efuse.create_efuse(efuse)
         qemu_efuse.create_flash(flash, 16)
         Path(payload).write_bytes(bytes(range(256)) * 16)
-        code, output = qemu_efuse.run_tool("espefuse.py", ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"],
-                                           efuse, tcp_port=self.port, capture=True)
+        code, output = qemu_efuse.run_tool(
+            "espefuse.py",
+            ["burn_efuse", "ENABLE_SECURITY_DOWNLOAD", "1"],
+            efuse,
+            tcp_port=self.port,
+            capture=True,
+        )
         self.assertEqual(code, 0, output)
 
-        code, output = qemu_efuse.run_tool("esptool.py", ["read_flash", "0", "0x1000",
-                                                          os.path.join(self.folder, "read.bin")],
-                                           efuse, flash, self.port, capture=True)
+        code, output = qemu_efuse.run_tool(
+            "esptool.py",
+            ["read_flash", "0", "0x1000", os.path.join(self.folder, "read.bin")],
+            efuse,
+            flash,
+            self.port,
+            capture=True,
+        )
         self.assertNotEqual(code, 0, output)
         self.assertIn("not supported in Secure Download Mode", output)
 
-        code, output = qemu_efuse.run_tool("esptool.py", ["write_flash", "--flash_size", "16MB", "0x20000",
-                                                          payload],
-                                           efuse, flash, self.port, capture=True)
+        code, output = qemu_efuse.run_tool(
+            "esptool.py",
+            ["write_flash", "--flash_size", "16MB", "0x20000", payload],
+            efuse,
+            flash,
+            self.port,
+            capture=True,
+        )
         self.assertEqual(code, 0, output)
         with open(flash, "rb") as handle:
             handle.seek(0x20000)
@@ -469,8 +540,13 @@ class QemuTest(unittest.TestCase):
             other.listen(1)
             with mock.patch.object(subprocess, "run") as run:
                 with self.assertRaises(qemu_efuse.RunError) as raised:
-                    qemu_efuse.run_tool("espefuse.py", ["burn_efuse", "DIS_USB_JTAG", "1"], efuse,
-                                        tcp_port=self.port, capture=True)
+                    qemu_efuse.run_tool(
+                        "espefuse.py",
+                        ["burn_efuse", "DIS_USB_JTAG", "1"],
+                        efuse,
+                        tcp_port=self.port,
+                        capture=True,
+                    )
             run.assert_not_called()
         self.assertIn("in use", str(raised.exception))
         self.assertEqual(Path(efuse).read_bytes(), qemu_efuse.qemu_target().default_efuse)
