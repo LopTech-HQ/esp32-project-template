@@ -141,16 +141,19 @@ without a board, with a throwaway key.
 
 Workflow: `.github/workflows/esp32_release.yml` — triggered manually from the Actions tab.
 
-Steps:
-1. Checkout repository
-2. Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
-3. Release boot in QEMU (`scripts/checks/check_release_boot_qemu.py`, release builds only, throwaway key, the
-   ZIP written with plain esptool)
-4. Restore signing key from GitHub Secret (release builds only)
-5. Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
-6. Build and package firmware (`build_release.sh`; a release build runs the release check first)
-7. Upload artifact (always — downloadable from Actions tab)
-8. Upload to GitHub Releases (optional checkbox)
+Main steps, in the order they run. `Release boot in QEMU`, `Run host tests` and `Build and package firmware`
+run in the dev image: after `Determine release name`, `Find the dev image` names it and
+`Download the dev image` pulls it, so a failed download fails under its own name.
+
+- Checkout repository
+- Determine release name (release: `v<version.txt>`; dev: user input → commit SHA)
+- Release boot in QEMU (`scripts/checks/check_release_boot_qemu.py`, release builds only, throwaway key, the
+  ZIP written with plain esptool)
+- Restore signing key from GitHub Secret (release builds only)
+- Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
+- Build and package firmware (`build_release.sh`; a release build runs the release check first)
+- Upload artifact (always — downloadable from Actions tab)
+- Upload to GitHub Releases (optional checkbox)
 
 ---
 

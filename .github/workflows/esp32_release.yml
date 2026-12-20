@@ -55,14 +55,14 @@ jobs:
                   echo "SHA:                 ${{ github.sha }}"
                   echo "Triggered by:        $GITHUB_ACTOR"
 
-            # CI Step 1: Checkout — Fetches repo at selected ref with full history
+            # Checkout — Fetches repo at selected ref with full history
             - name: Checkout repository
               uses: actions/checkout@v6
               with:
                   fetch-depth: 0
                   submodules: "recursive"
 
-            # CI Step 2: Determine release name — Release: v<version.txt>. Dev: user input → commit SHA
+            # Determine release name — Release: v<version.txt>. Dev: user input → commit SHA
             - name: Determine release name
               id: release_info
               env:
@@ -99,11 +99,11 @@ jobs:
                   echo "release_name=$NAME" >> $GITHUB_OUTPUT
                   echo "Release name: $NAME"
 
-            # The image every step below runs in: the dev image published for this commit's Dockerfile
-            # (scripts/dev/dev_image.py; CONTRIBUTING.md, "Dev Image"). The steps run in it as root, which
-            # owns the files the runner checked out. The login is for a private package. Docker warns that it
-            # stores the login unencrypted: it is this job's own token, which ends with the job, on a runner
-            # that is thrown away.
+            # The image the QEMU boot, host test and build steps run in: the dev image published for this
+            # commit's Dockerfile (scripts/dev/dev_image.py; CONTRIBUTING.md, "Dev Image"). Those steps run in
+            # it as root, which owns the files the runner checked out. The login is for a private package.
+            # Docker warns that it stores the login unencrypted: it is this job's own token, which ends with
+            # the job, on a runner that is thrown away.
             - name: Find the dev image
               id: image
               env:
@@ -112,7 +112,15 @@ jobs:
                   echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
                   ./scripts/dev/dev_image.py ref >> "$GITHUB_OUTPUT"
 
-            # CI Step 3: Release boot in QEMU — (release builds only) Builds a release image with a throwaway key,
+            # The image's download, in a step of its own: a failed one fails here, under a name that says so,
+            # and never reads as a failed boot, test or build step (#140). No retry, so a flaky download shows
+            # rather than hides. The steps below then find the image on the runner and download nothing.
+            - name: Download the dev image
+              env:
+                  IMAGE: ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
+              run: docker pull "$IMAGE"
+
+            # Release boot in QEMU — (release builds only) Builds a release image with a throwaway key,
             # boots it in QEMU and fails when its first boot burns other eFuses than docs/security_hardening.md
             # lists. Runs before the signing key is restored: it never needs the real key.
             - name: Release boot in QEMU
@@ -126,7 +134,7 @@ jobs:
                   path: .
                   command: ./scripts/checks/check_release_boot_qemu.py
 
-            # CI Step 4: Restore signing key — (release builds only) Decodes SECURE_BOOT_SIGNING_KEY GitHub Secret
+            # Restore signing key — (release builds only) Decodes SECURE_BOOT_SIGNING_KEY GitHub Secret
             - name: Restore signing key
               if: inputs.build_type == 'release'
               run: |
@@ -135,7 +143,7 @@ jobs:
                   chmod 600 keys/secure_boot_signing_key.pem
                   echo "Signing key restored"
 
-            # CI Step 5: Run host tests — Runs host tests inside the dev image
+            # Run host tests — Runs host tests inside the dev image
             - name: Run host tests
               uses: espressif/esp-idf-ci-action@v1.2.0
               with:
@@ -155,7 +163,7 @@ jobs:
                       echo "Running script tests..."
                       ./scripts/run_all_tests.sh --scripts
 
-            # CI Step 6: Build and package — Runs build_release.sh inside the dev image
+            # Build and package — Runs build_release.sh inside the dev image
             # A release build runs the release check first: tag, version.txt and CHANGELOG.md must agree.
             - name: Build and package firmware
               uses: espressif/esp-idf-ci-action@v1.2.0
@@ -181,14 +189,14 @@ jobs:
                   echo "artifact_name=$(basename "$ARTIFACT_PATH")" >> $GITHUB_OUTPUT
                   echo "Found artifact: $ARTIFACT_PATH"
 
-            # CI Step 7: Upload artifact — ZIP always available as a workflow artifact (downloadable from Actions tab)
+            # Upload artifact — ZIP always available as a workflow artifact (downloadable from Actions tab)
             - name: Upload artifact
               uses: actions/upload-artifact@v7
               with:
                   name: ${{ steps.release_info.outputs.release_name }}
                   path: ${{ steps.find_artifact.outputs.artifact_path }}
 
-            # CI Step 8: Upload to GitHub Releases — (if checkbox checked) Creates a GitHub Release with ZIP attached
+            # Upload to GitHub Releases — (if checkbox checked) Creates a GitHub Release with ZIP attached
             - name: Upload to GitHub Releases
               if: inputs.upload_to_releases
               uses: softprops/action-gh-release@v3
