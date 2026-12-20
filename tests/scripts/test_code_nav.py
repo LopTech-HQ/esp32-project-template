@@ -119,13 +119,13 @@ class ConfigTest(unittest.TestCase):
 
     def test_a_devcontainer_json_without_a_mount_path_is_a_setup_error(self):
         root = make_repo(self.temp.name, devcontainer="{}")
-        with self.assertRaisesRegex(code_nav.SetupError, "workspaceFolder"):
+        with self.assertRaisesRegex(code_nav.CodeNavError, "workspaceFolder"):
             code_nav.read_config(root)
 
     def test_a_checkout_without_devcontainer_json_is_a_setup_error(self):
         root = make_repo(self.temp.name)
         (root / code_nav.DEVCONTAINER).unlink()
-        with self.assertRaisesRegex(code_nav.SetupError, "devcontainer.json"):
+        with self.assertRaisesRegex(code_nav.CodeNavError, "devcontainer.json"):
             code_nav.read_config(root)
 
     def test_the_compile_list_folder_is_the_one_clangd_reads_from_the_clangd_file(self):
@@ -227,7 +227,7 @@ class ContainerTest(unittest.TestCase):
         self.assertIn("Index:\n  StandardLibrary: No\n", text)
 
     def test_outside_a_git_checkout_there_is_nothing_to_look_up(self):
-        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(code_nav.SetupError, "git"):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(code_nav.CodeNavError, "git"):
             code_nav.find_checkout(Path(folder))
 
 
@@ -338,16 +338,23 @@ class CompileListTest(unittest.TestCase):
 
     def test_a_failed_configure_stops_with_its_last_lines(self):
         self.image.fail = True
-        with self.assertRaisesRegex(code_nav.SetupError, "(?s)configure.*Configuring incomplete"):
+        with self.assertRaisesRegex(code_nav.CodeNavError, "(?s)configure.*Configuring incomplete"):
             self.ensure()
+
+    def test_a_compile_list_entry_relative_to_its_folder_is_inside_the_dev_image(self):
+        (self.root / "build").mkdir()
+        entry = {"directory": "/workspace/project/build", "file": "../main/main.cpp"}
+        (self.root / "build" / "compile_commands.json").write_text(json.dumps([entry]))
+        self.ensure()
+        self.assertEqual(self.image.runs, [])
 
     def test_a_compile_list_made_outside_the_dev_image_is_refused(self):
         # Made on the host, its paths do not exist in the container, and configuring the folder again in
         # the image would fail on its CMake cache.
         (self.root / "build").mkdir()
-        entry = {"directory": "/home/someone/project/build", "file": "/home/someone/project/main/main.cpp"}
+        entry = {"directory": "/srv/elsewhere/build", "file": "/srv/elsewhere/main/main.cpp"}
         (self.root / "build" / "compile_commands.json").write_text(json.dumps([entry]))
-        with self.assertRaisesRegex(code_nav.SetupError, "outside the dev image"):
+        with self.assertRaisesRegex(code_nav.CodeNavError, "outside the dev image"):
             self.ensure()
         self.assertEqual(self.image.runs, [])
 
@@ -392,7 +399,7 @@ class ImageTest(unittest.TestCase):
 
     def test_a_lookup_without_the_image_stops_at_once_and_never_pulls(self):
         # The image is several GB: a lookup is not the place to fetch it.
-        with self.assertRaisesRegex(code_nav.SetupError, "(?s)grep.*code_nav.py setup") as caught:
+        with self.assertRaisesRegex(code_nav.CodeNavError, "(?s)grep.*code_nav.py setup") as caught:
             self.find(pull=False, published=[self.TEMPLATE_IMAGE])
         self.assertEqual(caught.exception.exit_code, code_nav.NOT_SET_UP)
         self.assertEqual((self.pulled, self.asked), ([], []))
@@ -402,12 +409,12 @@ class ImageTest(unittest.TestCase):
         self.assertEqual(self.pulled, [reference])
 
     def test_setup_with_no_published_image_says_so(self):
-        with self.assertRaisesRegex(code_nav.SetupError, "No dev image is published"):
+        with self.assertRaisesRegex(code_nav.CodeNavError, "No dev image is published"):
             self.find(pull=True)
 
     def test_without_docker_there_is_no_lookup(self):
         with mock.patch.object(code_nav.dev_image.shutil, "which", return_value=None), \
-                self.assertRaisesRegex(code_nav.SetupError, "(?s)Docker.*grep") as caught:
+                self.assertRaisesRegex(code_nav.CodeNavError, "(?s)Docker.*grep") as caught:
             self.find(pull=True)
         self.assertEqual(caught.exception.exit_code, code_nav.NOT_SET_UP)
 
@@ -448,7 +455,7 @@ class TargetTest(unittest.TestCase):
                                       ("main/boot.cpp:0", None, "has 2 lines"),
                                       ("main/boot.cpp:1", "increment", "not on line 1")):
             with self.subTest(spec=spec, symbol=symbol), \
-                    self.assertRaisesRegex(code_nav.SetupError, message) as caught:
+                    self.assertRaisesRegex(code_nav.CodeNavError, message) as caught:
                 self.target(spec, symbol)
             self.assertEqual(caught.exception.exit_code, code_nav.USAGE)
 
@@ -532,6 +539,86 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(out, "")
         pull.assert_not_called()
         clangd.assert_not_called()
+
+
+class FakeClangd:
+    """Stands in for clangd: answers each LSP request with a canned result, and reports diagnostics."""
+
+    def __init__(self, results=None, diagnostics=None):
+        self.results, self.reported = results or {}, diagnostics
+        self.requests = []
+
+    def request(self, method, params):
+        self.requests.append((method, params))
+        return self.results.get(method)
+
+    def diagnostics(self, path):
+        return self.reported
+
+
+class AnswerTest(unittest.TestCase):
+    """What a lookup prints from clangd's answers, and its exit code."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = make_repo(self.temp.name)
+        self.checkout = code_nav.find_checkout(self.root)
+        self.config = code_nav.read_config(self.root)
+
+    def answer(self, function, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = function(*args)
+        return code, out.getvalue()
+
+    def symbol(self, name, containers):
+        location = {"uri": "file:///workspace/project/main/main.cpp",
+                    "range": {"start": {"line": 0, "character": 4}}}
+        found = [{"name": name.rpartition("::")[2], "kind": 12, "containerName": c, "location": location}
+                 for c in containers]
+        return self.answer(code_nav.answer_symbol, FakeClangd({"workspace/symbol": found}), self.checkout,
+                           self.config, name)
+
+    def test_a_definition_is_printed_as_a_checkout_path_with_its_source_line(self):
+        # clangd names files by their path in the container when they are not mapped back.
+        found = [{"uri": "file:///workspace/project/main/main.cpp", "range": {"start": {"line": 0}}}]
+        code, out = self.answer(code_nav.answer_position, FakeClangd({"textDocument/definition": found}),
+                                self.checkout, self.config, "def", self.root / "main/main.cpp", 0, 4)
+        self.assertEqual((code, out), (0, "main/main.cpp:1: int main() { return 0; }\n"))
+
+    def test_a_file_in_the_dev_image_is_named_by_its_path_there(self):
+        found = [{"uri": "file:///opt/esp/idf/components/log/include/esp_log.h",
+                  "range": {"start": {"line": 9}}}]
+        _, out = self.answer(code_nav.answer_position, FakeClangd({"textDocument/definition": found}),
+                             self.checkout, self.config, "def", self.root / "main/main.cpp", 0, 4)
+        self.assertEqual(out, "/opt/esp/idf/components/log/include/esp_log.h:10: (in the dev image)\n")
+
+    def test_no_answer_exits_1(self):
+        code, out = self.answer(code_nav.answer_position, FakeClangd(), self.checkout, self.config, "refs",
+                                self.root / "main/main.cpp", 0, 4)
+        self.assertEqual((code, out), (1, "no results\n"))
+
+    def test_a_scope_matches_whole_scope_names_only(self):
+        code, out = self.symbol("logger::info", ["logger", "other::logger", "blogger"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("\n"), 2)
+        self.assertNotIn("blogger", out)
+
+    def test_check_with_no_report_from_clangd_is_not_a_clean_file(self):
+        # A file whose first parse outlasts the wait must not read as one without errors.
+        code, out = self.answer(code_nav.answer_check, FakeClangd(diagnostics=None), self.checkout,
+                                self.root / "main/main.cpp")
+        self.assertEqual(code, 1)
+        self.assertNotIn("no errors", out)
+
+    def test_check_prints_each_finding_and_fails_on_an_error(self):
+        reported = [{"severity": 2, "range": {"start": {"line": 0}}, "message": "unused\nmore"},
+                    {"severity": 1, "range": {"start": {"line": 0}}, "message": "no such type"}]
+        code, out = self.answer(code_nav.answer_check, FakeClangd(diagnostics=reported), self.checkout,
+                                self.root / "main/main.cpp")
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "main/main.cpp:1: warning: unused\nmain/main.cpp:1: error: no such type\n")
 
 
 if __name__ == "__main__":

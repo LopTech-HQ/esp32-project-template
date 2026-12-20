@@ -9,9 +9,10 @@
   check   <file>                           clangd's errors and warnings for the file
   setup                                    once per machine: pull the dev image, make the compile list, index
 
-The symbol is the name on that line that is meant; without it, the first name on the line. Answers print one
-per line as <path>:<line>: <source line>, paths relative to the checkout. Run it from anywhere in the
-checkout, a git worktree too; file arguments are relative to the current folder.
+The symbol is the name on that line that is meant; without it, the first name on the line. Each place in an
+answer prints as <path>:<line>: <source line>, the path relative to the checkout. It answers for the checkout
+it is in, a clone or a git worktree: run that checkout's own copy. File arguments are relative to the current
+folder.
 
 clangd runs in the dev image, the image scripts/dev_image.py finds for this checkout, with the checkout
 mounted where the dev container has it and a worktree's git folder at its own path. The mount path, clangd
@@ -42,6 +43,7 @@ Exit code: 0 answered, 1 no answer (or check found errors), 2 usage error, 3 not
 import argparse
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -94,8 +96,9 @@ NOT_SET_UP = 3
 INDEX_NOT_READY = 4
 
 
-class SetupError(Exception):
-    """The checkout or the machine is not set up for a lookup. The message says what to do."""
+class CodeNavError(Exception):
+    """A lookup that cannot be answered: a usage error, a checkout or machine not set up for it, or clangd
+    failing. The message says what to do; exit_code is the exit code it ends the run with."""
 
     def __init__(self, message, exit_code=NOT_SET_UP):
         super().__init__(message)
@@ -136,46 +139,46 @@ def engine_from_version(version):
 
 
 def find_engine():
-    """The engine behind the docker command. Raises SetupError when there is none this account can use."""
+    """The engine behind the docker command. Raises CodeNavError when there is none this account can use."""
     try:
         version = subprocess.run(["docker", "--version"], capture_output=True, text=True, check=False)
         usable = subprocess.run(["docker", "info"], capture_output=True, check=False).returncode == 0
     except FileNotFoundError:
-        raise SetupError(NO_DOCKER) from None
+        raise CodeNavError(NO_DOCKER) from None
     if not usable:
-        raise SetupError("docker info failed: this account cannot use Docker (is it in the docker group, is "
-                         "the daemon running?). Use grep.")
+        raise CodeNavError("docker info failed: this account cannot use Docker (is it in the docker group, "
+                           "is the daemon running?). Use grep.")
     return engine_from_version(version.stdout)
 
 
 def find_image(checkout, *, pull, local_has=None, registry_has=None, pull_image=None):
     """<image>:<tag>, the dev image of the checkout, through dev_image's lookup. With pull=False (a lookup)
     only an image already on this machine counts; with pull=True (setup) the published one is pulled when it
-    is not. Raises SetupError with what to do."""
+    is not. Raises CodeNavError with what to do."""
     if not pull:
         registry_has = lambda reference: False  # noqa: E731 - nothing is asked of the registry
     try:
         return dev_image.find_or_pull(checkout.root, local_has=local_has, registry_has=registry_has,
                                       pull=pull_image, announce=info)
     except dev_image.SetupError as error:
-        raise SetupError(str(error)) from None
+        raise CodeNavError(str(error)) from None
     except dev_image.ImageError as error:
         if error.kind == "docker_missing":
-            raise SetupError(NO_DOCKER) from None
+            raise CodeNavError(NO_DOCKER) from None
         if error.kind == "not_published" and not pull:
-            raise SetupError("The dev image is not on this machine yet. Use grep for now: "
-                             "./scripts/code_nav.py setup pulls it once (several GB, can take a long "
-                             "time).") from None
-        raise SetupError(str(error)) from None
+            raise CodeNavError("The dev image is not on this machine yet. Use grep for now: "
+                               "./scripts/code_nav.py setup pulls it once (several GB, can take a long "
+                               "time).") from None
+        raise CodeNavError(str(error)) from None
 
 
 def find_checkout(folder):
-    """The git checkout holding the folder. Raises SetupError outside one."""
+    """The git checkout holding the folder. Raises CodeNavError outside one."""
     def git(*args):
         result = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True,
                                 check=False)
         if result.returncode != 0:
-            raise SetupError(f"{folder} is not in a git checkout: run code_nav inside the repository.")
+            raise CodeNavError(f"{folder} is not in a git checkout: run code_nav inside the repository.")
         return result.stdout.strip()
 
     root = Path(git("rev-parse", "--show-toplevel")).resolve()
@@ -239,23 +242,28 @@ def newer_build_inputs(checkout, since):
     return newer
 
 
+def entry_path(entry):
+    """The source file of a compile list entry, as an absolute path in the container."""
+    return posixpath.normpath(posixpath.join(entry.get("directory", ""), entry.get("file", "")))
+
+
 def ensure_compile_list(engine, image, checkout, config, run=run_captured):
     """Makes the firmware build's compile list in the dev image when it is missing, or older than a build
-    input. Configures only, about a minute: no build. Raises SetupError when the configure fails, or when the
-    compile list there was made outside the dev image."""
+    input. Configures only, about a minute: no build. Raises CodeNavError when the configure fails, or when
+    the compile list there was made outside the dev image."""
     folder = checkout.root / config.compile_dir
     compile_list = folder / "compile_commands.json"
     if compile_list.is_file():
         try:
             entries = json.loads(compile_list.read_text())
-            first = entries[0]["file"] if entries else ""
-        except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+            first = entry_path(entries[0]) if entries else ""
+        except (json.JSONDecodeError, IndexError, TypeError, AttributeError):
             first = ""
         if first and not first.startswith(config.inside + "/"):
-            raise SetupError(f"{config.compile_dir}/ was configured outside the dev image (its paths start "
-                             f"with {first.rsplit('/', 2)[0]}, not {config.inside}). code_nav needs the one "
-                             f"the dev image makes: move {config.compile_dir}/ away and run again, or use "
-                             "grep.")
+            raise CodeNavError(f"{config.compile_dir}/ was configured outside the dev image (its paths "
+                               f"start with {first.rsplit('/', 2)[0]}, not {config.inside}). code_nav needs "
+                               f"the one the dev image makes: move {config.compile_dir}/ away and run "
+                               "again, or use grep.")
         newer = newer_build_inputs(checkout, compile_list.stat().st_mtime)
         if not newer:
             return
@@ -268,8 +276,8 @@ def ensure_compile_list(engine, image, checkout, config, run=run_captured):
                                    ["idf.py", "-B", config.compile_dir, "reconfigure"]))
     if result.returncode != 0:
         tail = "\n".join((result.stdout or "").strip().splitlines()[-15:])
-        raise SetupError(f"The configure in the dev image failed (idf.py -B {config.compile_dir} "
-                         f"reconfigure):\n{tail}\nFix the build, or use grep.")
+        raise CodeNavError(f"The configure in the dev image failed (idf.py -B {config.compile_dir} "
+                           f"reconfigure):\n{tail}\nFix the build, or use grep.")
     # CMake may leave the file alone when nothing in it changed. Stamp it, so it counts as fresh.
     compile_list.touch()
 
@@ -291,24 +299,24 @@ def seed_index(checkout, config):
 
 def parse_target(spec, symbol, cwd=None):
     """(file, line, column) of <file>:<line>[:<col>], line and column counted from 0 as LSP does. The column
-    is the symbol's first whole-word match on the line, else the first name on it. Raises SetupError."""
+    is the symbol's first whole-word match on the line, else the first name on it. Raises CodeNavError."""
     match = re.match(r"^(.*?):(\d+)(?::(\d+))?$", spec)
     if not match:
-        raise SetupError(f"Expected <file>:<line>[:<col>], got '{spec}'.", USAGE)
+        raise CodeNavError(f"Expected <file>:<line>[:<col>], got '{spec}'.", USAGE)
     path = (Path(cwd or Path.cwd()) / match.group(1)).resolve()
     if not path.is_file():
-        raise SetupError(f"There is no such file: {match.group(1)}", USAGE)
+        raise CodeNavError(f"There is no such file: {match.group(1)}", USAGE)
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     line = int(match.group(2))
     if not 1 <= line <= len(lines):
-        raise SetupError(f"{match.group(1)} has {len(lines)} lines; line {line} is not one of them.", USAGE)
+        raise CodeNavError(f"{match.group(1)} has {len(lines)} lines; line {line} is not one of them.", USAGE)
     text = lines[line - 1]
     if match.group(3):
         column = int(match.group(3)) - 1
     elif symbol:
         hit = re.search(r"\b" + re.escape(symbol) + r"\b", text)
         if hit is None:
-            raise SetupError(f"'{symbol}' is not on line {line} of {match.group(1)}.", USAGE)
+            raise CodeNavError(f"'{symbol}' is not on line {line} of {match.group(1)}.", USAGE)
         column = hit.start()
     else:
         hit = re.search(r"[A-Za-z_]\w*", text)
@@ -350,20 +358,20 @@ def strip_jsonc(text):
 
 
 def read_config(root):
-    """Reads devcontainer.json and .clangd of the checkout. Raises SetupError when they cannot be used."""
+    """Reads devcontainer.json and .clangd of the checkout. Raises CodeNavError when they cannot be used."""
     root = Path(root)
     path = root / DEVCONTAINER
     if not path.is_file():
-        raise SetupError(f"No {DEVCONTAINER}: code_nav runs clangd in the dev container's image.")
+        raise CodeNavError(f"No {DEVCONTAINER}: code_nav runs clangd in the dev container's image.")
     try:
         devcontainer = json.loads(strip_jsonc(path.read_text()))
     except json.JSONDecodeError as error:
-        raise SetupError(f"{DEVCONTAINER} is not valid JSON: {error}") from None
+        raise CodeNavError(f"{DEVCONTAINER} is not valid JSON: {error}") from None
     target = re.search(r"target=([^,]+)", devcontainer.get("workspaceMount", ""))
     inside = devcontainer.get("workspaceFolder") or (target.group(1) if target else None)
     if not inside:
-        raise SetupError(f"{DEVCONTAINER} has no workspaceFolder or workspaceMount target: the checkout's "
-                         "path in the container.")
+        raise CodeNavError(f"{DEVCONTAINER} has no workspaceFolder or workspaceMount target: the checkout's "
+                           "path in the container.")
     settings = devcontainer.get("customizations", {}).get("vscode", {}).get("settings", {})
     args = [arg.replace("${workspaceFolder}", inside) for arg in settings.get("clangd.arguments", [])]
     log = "--log=info" if os.environ.get("CODE_NAV_DEBUG") else "--log=error"
@@ -447,11 +455,12 @@ class Clangd:
             pass  # clangd has stopped: the waiting request reports it
 
     def _stopped(self):
-        return SetupError(f"clangd stopped (exit code {self.proc.poll()}). CODE_NAV_DEBUG=1 shows its log.",
-                          1)
+        stopped = f"clangd stopped (exit code {self.proc.poll()})."
+        return CodeNavError(f"{stopped} CODE_NAV_DEBUG=1 shows its log.", 1)
 
     def request(self, method, params, timeout=REQUEST_TIMEOUT_S):
-        """Sends a request and returns its result. Raises SetupError when clangd stops or does not answer."""
+        """Sends a request and returns its result. Raises CodeNavError when clangd stops or does not
+        answer."""
         self.next_id += 1
         request_id = self.next_id
         self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
@@ -461,13 +470,14 @@ class Clangd:
                 for message in self.messages:
                     if message.get("id") == request_id and "method" not in message:
                         if "error" in message:
-                            raise SetupError(f"clangd refused {method}: {message['error'].get('message')}", 1)
+                            refusal = message["error"].get("message")
+                            raise CodeNavError(f"clangd refused {method}: {refusal}", 1)
                         return message.get("result")
                 if self.proc.poll() is not None:
                     raise self._stopped()
                 left = end - time.monotonic()
                 if left <= 0:
-                    raise SetupError(f"clangd did not answer {method} within {timeout} s.", 1)
+                    raise CodeNavError(f"clangd did not answer {method} within {timeout} s.", 1)
                 self.changed.wait(min(left, 0.5))
 
     def notify(self, method, params):
@@ -520,6 +530,7 @@ class Clangd:
             time.sleep(0.1)
 
     def diagnostics(self, path, timeout=60):
+        """clangd's diagnostics for an open file, or None when it reports none within the timeout."""
         end = time.monotonic() + timeout
         with self.changed:
             while time.monotonic() < end:
@@ -530,17 +541,16 @@ class Clangd:
                 if self.proc.poll() is not None:
                     raise self._stopped()
                 self.changed.wait(0.5)
-        return []
+        return None
 
     def close(self):
-        """Asks clangd to stop, then stops the container. clangd finishes indexing the standard library
-        before it exits, seconds after the answer and never saved, so it is not waited for. Index shards are
-        written whole, so stopping it loses no more than the files not indexed yet."""
+        """Asks clangd to stop; terminates it, then kills it, if it does not exit in time. Index shards are
+        written whole, so stopping it early loses no more than the files not indexed yet."""
         if self.proc.poll() is None:
             try:
                 self.request("shutdown", None, timeout=5)
                 self.notify("exit", None)
-            except SetupError:
+            except CodeNavError:
                 pass
         try:
             self.proc.stdin.close()
@@ -586,15 +596,13 @@ def first_compiled_file(checkout, config):
     """A file of the checkout that is in the compile list: opening it makes clangd load the list."""
     entries = json.loads((checkout.root / config.compile_dir / "compile_commands.json").read_text())
     for entry in entries:
-        name = entry.get("file", "")
-        if not name.startswith("/"):
-            name = f"{entry.get('directory', '')}/{name}"
+        name = entry_path(entry)
         generated = name.startswith(f"{config.inside}/{config.compile_dir}/")
         if name.startswith(config.inside + "/") and not generated:
             path = checkout.root / name.removeprefix(config.inside + "/")
             if path.is_file():
                 return path
-    raise SetupError(f"The compile list in {config.compile_dir}/ has no file of this checkout.")
+    raise CodeNavError(f"The compile list in {config.compile_dir}/ has no file of this checkout.")
 
 
 def answer_position(clangd, checkout, config, command, path, line, column):
@@ -637,8 +645,10 @@ def answer_symbol(clangd, checkout, config, query):
     """symbol: where a name is declared and defined, by name. `Class::member` narrows it to a scope."""
     scope, _, name = query.rpartition("::")
     found = clangd.request("workspace/symbol", {"query": name}) or []
-    hits = [s for s in found if s.get("name") == name
-            and (not scope or (s.get("containerName") or "").endswith(scope))]
+    def in_scope(container):
+        return not scope or container == scope or container.endswith(f"::{scope}")
+
+    hits = [s for s in found if s.get("name") == name and in_scope(s.get("containerName") or "")]
     for item in sorted(hits, key=lambda s: (s["location"]["uri"], s["location"]["range"]["start"]["line"])):
         container = f"{item['containerName']}::" if item.get("containerName") else ""
         location = item["location"]
@@ -653,6 +663,9 @@ def answer_symbol(clangd, checkout, config, query):
 def answer_check(clangd, checkout, path):
     """check: clangd's errors and warnings for a file. Returns the exit code."""
     diagnostics = clangd.diagnostics(path)
+    if diagnostics is None:
+        info(f"clangd reported nothing on {path.relative_to(checkout.root)} in time; try again.")
+        return 1
     if not diagnostics:
         print("no errors or warnings")
         return 0
@@ -704,9 +717,9 @@ def run(args):
     elif args.command == "check":
         path = (Path.cwd() / args.file).resolve()
         if not path.is_file():
-            raise SetupError(f"There is no such file: {args.file}", USAGE)
+            raise CodeNavError(f"There is no such file: {args.file}", USAGE)
     if path is not None and not path.is_relative_to(checkout.root):
-        raise SetupError(f"{path} is not in this checkout ({checkout.root}).", USAGE)
+        raise CodeNavError(f"{path} is not in this checkout ({checkout.root}).", USAGE)
     engine = find_engine()
     image = find_image(checkout, pull=args.command == "setup")
     ensure_compile_list(engine, image, checkout, config)
@@ -743,7 +756,7 @@ def main(argv=None):
         return code
     try:
         return run(args)
-    except SetupError as error:
+    except CodeNavError as error:
         print(f"Error: {error}", file=sys.stderr)
         return error.exit_code
 

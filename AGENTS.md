@@ -82,7 +82,7 @@ as `FW-42` in Linear or Plane. There is no separate change-request number.
 For symbol questions about the firmware (where is it defined, who calls or uses it, what type it has), use
 `scripts/code_nav.py` instead of chains of grep. It runs clangd in the dev image with the firmware build's
 compile list, so it tells a declaration from a call, and overloads, macros and `#ifdef` branches apart. Run
-it from the host, anywhere in the checkout or a worktree:
+the checkout's own copy from the host, in a clone or a worktree; file paths are relative to where you are:
 
 ```bash
 ./scripts/code_nav.py symbol logger::info            # where a name (or Class::member) is defined
@@ -90,9 +90,10 @@ it from the host, anywhere in the checkout or a worktree:
 ./scripts/code_nav.py callers <file>:<line> <name>    # the functions that call it
 ./scripts/code_nav.py refs    <file>:<line> <name>    # every use of it
 ./scripts/code_nav.py type    <file>:<line> <name>    # its type
+./scripts/code_nav.py check   <file>                  # clangd's errors and warnings
 ```
 
-Each answer is a `<file>:<line>: <source line>`, and that position is what the other commands take.
+Answers name each place as `<file>:<line>`, the position the other commands take.
 
 - Grep stays the tool for host tests, code switched off by the sdkconfig or an `#ifdef`, the on-target test
   app, and text in docs: the compile list does not cover them.
