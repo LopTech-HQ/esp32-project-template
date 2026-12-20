@@ -27,7 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "check_part_skills.py"
 needs_pdftotext = unittest.skipIf(
     shutil.which("pdftotext") is None and os.environ.get("REQUIRE_PDFTOTEXT") != "1",
-    "pdftotext is missing: run these in the dev image, which has it")
+    "pdftotext is missing: run these in the dev image, which has it",
+)
 
 
 class PartSkillsCase(unittest.TestCase):
@@ -48,8 +49,9 @@ class PartSkillsCase(unittest.TestCase):
         (folder / "references" / "facts.json").write_text(json.dumps(facts, indent=2), encoding="utf-8")
         (folder / "source").mkdir()
         for pdf in pdfs:
-            (folder / "source" / f"{pdf}.pdf").write_bytes(self.datasheet if pdf == "datasheet"
-                                                           else self.errata)
+            (folder / "source" / f"{pdf}.pdf").write_bytes(
+                self.datasheet if pdf == "datasheet" else self.errata
+            )
         return folder
 
     def bad_facts(self):
@@ -59,8 +61,12 @@ class PartSkillsCase(unittest.TestCase):
         return facts
 
     def check(self, *args, env=None):
-        return subprocess.run([sys.executable, str(SCRIPT), "--skills", str(self.skills), *args],
-                              capture_output=True, text=True, env=env)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--skills", str(self.skills), *args],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
 
 
 @needs_pdftotext
@@ -93,8 +99,10 @@ class CheckedTests(PartSkillsCase):
         self.part_skill("part-sensor", pdfs=())
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("part-sensor: NOT CHECKED, its PDF is not committed: source/datasheet.pdf, "
-                      "source/errata.pdf", result.stdout)
+        self.assertIn(
+            "part-sensor: NOT CHECKED, its PDF is not committed: source/datasheet.pdf, source/errata.pdf",
+            result.stdout,
+        )
         self.assertIn("Part skills check PASSED: 0 checked, 1 not checked", result.stdout)
 
     def test_a_part_skill_with_only_some_of_its_pdfs_is_not_checked_and_names_the_missing_one(self):

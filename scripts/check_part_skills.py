@@ -41,8 +41,9 @@ def part_skills(skills):
     """The part skill folders in the skills folder, in name order."""
     if not skills.is_dir():
         return []
-    return sorted(folder for folder in skills.iterdir()
-                  if folder.is_dir() and folder.name.startswith("part-"))
+    return sorted(
+        folder for folder in skills.iterdir() if folder.is_dir() and folder.name.startswith("part-")
+    )
 
 
 def missing_pdfs(folder):
@@ -59,8 +60,11 @@ def missing_pdfs(folder):
     sources = data.get("sources") if isinstance(data, dict) else None
     if not isinstance(sources, list):
         return []
-    names = [source["pdf"] for source in sources
-             if isinstance(source, dict) and isinstance(source.get("pdf"), str) and source["pdf"].strip()]
+    names = [
+        source["pdf"]
+        for source in sources
+        if isinstance(source, dict) and isinstance(source.get("pdf"), str) and source["pdf"].strip()
+    ]
     return [name for name in names if not (folder / name).is_file()]
 
 
@@ -70,15 +74,20 @@ def indented(text):
 
 def check(folder):
     """Run the datasheet check on a part skill. Return its exit code and what it printed."""
-    result = subprocess.run([sys.executable, str(DATASHEET), "check", str(folder)], capture_output=True,
-                            text=True)
+    result = subprocess.run(
+        [sys.executable, str(DATASHEET), "check", str(folder)], capture_output=True, text=True
+    )
     return result.returncode, result.stdout + result.stderr
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--skills", type=Path, default=DEFAULT_SKILLS,
-                        help="the folder that holds the skills (default: .agents/skills)")
+    parser.add_argument(
+        "--skills",
+        type=Path,
+        default=DEFAULT_SKILLS,
+        help="the folder that holds the skills (default: .agents/skills)",
+    )
     args = parser.parse_args(argv)
 
     folders = part_skills(args.skills)
@@ -104,11 +113,15 @@ def main(argv=None):
             print(f"{folder.name}: {'FAILED' if code == 1 else 'ERROR'}")
         sys.stdout.write(indented(output))
     if not_checked:
-        print("A part skill not checked here is checked where its PDF is: ./scripts/datasheet.py check "
-              "<folder> --pdf <source>=<file>.")
+        print(
+            "A part skill not checked here is checked where its PDF is: ./scripts/datasheet.py check "
+            "<folder> --pdf <source>=<file>."
+        )
     if failed:
-        print(f"Part skills check FAILED: {len(failed)} of {len(folders)} part skills failed "
-              f"({', '.join(failed)}), {not_checked} not checked.")
+        print(
+            f"Part skills check FAILED: {len(failed)} of {len(folders)} part skills failed "
+            f"({', '.join(failed)}), {not_checked} not checked."
+        )
         return 2 if worst > 1 else 1
     print(f"Part skills check PASSED: {checked} checked, {not_checked} not checked.")
     return 0

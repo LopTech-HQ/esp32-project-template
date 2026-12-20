@@ -34,9 +34,11 @@ from pathlib import Path
 try:
     import yaml
 except ImportError:
-    print("Error: PyYAML is missing. Run this check in ESP-IDF's Python environment: the dev container, or "
-          "the dev image (docs/standards/definition-of-done.md, \"Where the Commands Run\").",
-          file=sys.stderr)
+    print(
+        "Error: PyYAML is missing. Run this check in ESP-IDF's Python environment: the dev container, or "
+        'the dev image (docs/standards/definition-of-done.md, "Where the Commands Run").',
+        file=sys.stderr,
+    )
     sys.exit(2)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,8 +62,10 @@ def frontmatter_text(text):
         return None, "starts with a byte order mark; save it as UTF-8 without one"
     lines = text.split("\n")
     if lines[0].rstrip() != FENCE:
-        return None, (f"no frontmatter; start the file with a {FENCE} line, then name and description, "
-                      f"then a {FENCE} line")
+        return None, (
+            f"no frontmatter; start the file with a {FENCE} line, then name and description, "
+            f"then a {FENCE} line"
+        )
     for end, line in enumerate(lines[1:], start=1):
         if line.rstrip() == FENCE:
             return "\n".join(lines[1:end]), None
@@ -123,7 +127,8 @@ class UniqueKeyLoader(yaml.SafeLoader):
             # as PyYAML refuses a tag on a node of another kind with a ConstructorError of its own.
             tag = node.tag.replace(YAML_TAG_PREFIX, "!!")
             raise yaml.constructor.ConstructorError(
-                None, None, f"cannot convert {node.value!r} with the tag {tag}", node.start_mark) from error
+                None, None, f"cannot convert {node.value!r} with the tag {tag}", node.start_mark
+            ) from error
 
     def construct_mapping(self, node, deep=False):
         # A !!set is built here too; a member given twice is not a repeated key, and it passed before.
