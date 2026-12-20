@@ -170,7 +170,7 @@ registered passes by not existing.
 A test function must be in its file's `RUN_TEST` list too, or it never runs. Then check the count, because
 `run_tests.sh` shows only part of it. For a new test file, the configure line `Host tests registered: N` and
 CTest's `out of N` rise by one. For a new test case in an existing file, run the file's binary
-(`tests/host/build/<name>_tests`, or `ctest -V` in `tests/host/build`): Unity's `N Tests` line rises by one.
+(`tests/host/build/<name>_tests`, or `ctest -V` run from the same folder): Unity's `N Tests` line rises by one.
 `ctest --output-on-failure`, as `run_tests.sh` runs it, prints Unity's summary only when a test fails. A count
 that did not move means the new test did not run.
 
