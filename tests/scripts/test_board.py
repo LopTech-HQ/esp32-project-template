@@ -508,10 +508,6 @@ class MonitorLogTest(unittest.TestCase):
                 self.assertEqual(board.confirmed(answer), expected)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class EsptoolReadmeTest(unittest.TestCase):
     """Every esptool hint leads to the README's esptool subsection, so it covers Linux for the bridge."""
 
@@ -545,3 +541,7 @@ class EsptoolReadmeTest(unittest.TestCase):
         row = next(line for line in readme.splitlines() if line.startswith("| esptool |"))
         self.assertNotIn("not needed", row)
         self.assertIn("--bridge", row)
+
+
+if __name__ == "__main__":
+    unittest.main()
