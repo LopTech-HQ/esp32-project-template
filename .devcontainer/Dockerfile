@@ -168,9 +168,9 @@ RUN case "${INSTALL_AWS}" in \
 # runs. clang-format is ESP-IDF's esp-clang, which for this IDF_VERSION is clang-format 19.1.2, the version
 # the Format PR check pins. tests/scripts/test_check_format.py fails when the image's clang-format, this
 # comment or any other place differs from that pin, so an IDF_VERSION bump that moves esp-clang must move
-# them all, and the Script tests check names each one until it does. It is the one clang-format here:
-# Ubuntu's package would be a second version. ruff is pinned here. Both are linked onto PATH so the git
-# hook finds them without activating the ESP-IDF environment. gitleaks, for the hook's
+# the pin, this comment and every other place with it (CONTRIBUTING.md, "Dev Image"). It is the one
+# clang-format here: Ubuntu's package would be a second version. ruff is pinned here. Both are linked onto
+# PATH so the git hook finds them without activating the ESP-IDF environment. gitleaks, for the hook's
 # secrets scan (scripts/checks/check_secrets.sh), is the release archive the Secrets PR check installs,
 # checked against the same SHA-256 (.github/workflows/pr_checks.yml; tests/scripts/test_check_secrets.py
 # keeps the two pins equal): a different archive fails the build. A late layer, so adding it does not
@@ -183,7 +183,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && set -- /opt/esp/tools/esp-clang/*/esp-clang/bin/clang-format \
     && if [ "$#" -ne 1 ] || [ ! -x "$1" ]; then \
-        echo "Error: expected one esp-clang clang-format in /opt/esp/tools, found: $*" >&2; exit 1; \
+        echo "Error: expected one executable /opt/esp/tools/esp-clang/*/esp-clang/bin/clang-format;" \
+            "the pattern gave: $*" >&2; exit 1; \
     fi \
     && ln -sf "$1" /usr/local/bin/clang-format \
     && /opt/esp/python/bin/pip install --no-cache-dir "ruff==${RUFF_VERSION}" \

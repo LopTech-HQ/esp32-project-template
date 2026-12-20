@@ -124,8 +124,8 @@ def installed_clang_format_report(path, printed, pin):
         return None
     return (
         f"{path} is clang-format {found.group(1) if found else 'of an unknown version'}, but the Format job"
-        f" installs {pin.version} ({pin.path}:{pin.line}: {pin.text}). check_format.sh, the commit hook and"
-        f" the editor hook run {path}, so they may format differently from CI."
+        f" installs {pin.version} ({pin.path}:{pin.line}: {pin.text}). check_format.sh and the commit hook"
+        f" run {path}, so they may format differently from CI."
         f" --version printed: {printed.strip()}"
     )
 
@@ -381,7 +381,7 @@ class ClangFormatPinTests(VersionPinTestCase):
 
 
 class InstalledClangFormatTests(unittest.TestCase):
-    """The clang-format that check_format.sh, the commit hook and the editor hook run (CLANG_FORMAT, else
+    """The clang-format that check_format.sh and the commit hook run in the dev image (CLANG_FORMAT, else
     clang-format on PATH) is the Format job's. The dev image's is ESP-IDF's esp-clang, so a new ESP-IDF can
     bring another one, and then those may format differently from CI."""
 

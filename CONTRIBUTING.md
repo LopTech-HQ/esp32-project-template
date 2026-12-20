@@ -153,9 +153,12 @@ docker logout ghcr.io             # the login is only for the push; without a cr
 ```
 
 To change the ESP-IDF version: change `IDF_VERSION` in the Dockerfile, commit, publish, open the pull request.
-When the new ESP-IDF brings another esp-clang, the `Script tests` check fails naming its clang-format
-version. Move the `Format` job's pin to it, then each place the check lists after that, and run
-`./scripts/checks/check_format.sh --fix` in the dev container, which has the new clang-format.
+The image's clang-format is ESP-IDF's esp-clang: the new ESP-IDF's `tools/tools.json` gives its version, in
+the `esp-clang` entry. If that is not the pin's version, then before you publish, move the `Format` job's
+pin to it, then the Dockerfile's comment and each other place the pin test lists: a Dockerfile edit after
+publishing changes the tag again. The `Script tests` check fails, naming the image's clang-format, when they
+differ. Then run `./scripts/checks/check_format.sh --fix` in the dev container, which has the new
+clang-format.
 `./scripts/dev/dev_image.py name` prints the image a checkout belongs to.
 
 The first push of a package needs two more steps, on the package's page on GitHub. Connect it to the
