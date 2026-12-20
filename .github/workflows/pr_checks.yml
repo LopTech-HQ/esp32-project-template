@@ -243,6 +243,14 @@ jobs:
                   echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
                   ./scripts/dev_image.py ref >> "$GITHUB_OUTPUT"
 
+            # The image's download, in a step of its own: a failed one fails here, under a name that says so,
+            # and never reads as a failed check (#128). No retry, so a flaky download shows rather than hides.
+            # The check's docker run below then finds the image on the runner and downloads nothing.
+            - name: Download the dev image
+              env:
+                  IMAGE: ${{ steps.image.outputs.image }}:${{ steps.image.outputs.tag }}
+              run: docker pull "$IMAGE"
+
             # Same action and image as the release workflow. The action runs the command in the image as
             # root, which owns the files the runner checked out.
             - name: ${{ matrix.check.name }}
