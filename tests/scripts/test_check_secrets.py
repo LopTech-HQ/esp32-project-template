@@ -13,6 +13,7 @@ Run from the repository root:
 """
 
 import os
+import re
 import secrets
 import shutil
 import string
@@ -169,6 +170,26 @@ class SecretsScanTests(unittest.TestCase):
         result = self.scan(base)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn(f"Error: gitleaks not found ({MISSING_GITLEAKS})", result.stderr)
+
+    @NEEDS_GITLEAKS
+    def test_scan_reports_a_gitleaks_error_as_an_error_not_as_a_finding(self):
+        self.env["GITLEAKS_CONFIG"] = str(self.repo / "missing.toml")
+        base = self.commit_unchecked()
+        result = self.scan(base)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("Error: gitleaks failed", result.stderr)
+        self.assertNotIn("Secrets check FAILED", result.stderr)
+
+    @NEEDS_GITLEAKS
+    def test_hook_lets_a_finding_whose_fingerprint_is_in_gitleaksignore_through(self):
+        # The way the refusal names for a finding that is no secret, in a file that cannot hold a comment.
+        generated_key(self.repo / "dev.pem")
+        refused = self.commit("dev.pem")
+        self.assertIn(".gitleaksignore", refused.stderr)
+        fingerprint = re.search(r"Fingerprint:\s+(\S+)", refused.stdout + refused.stderr).group(1)
+        (self.repo / ".gitleaksignore").write_text(fingerprint + "\n", encoding="utf-8")
+        result = self.commit("dev.pem", ".gitleaksignore")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     @NEEDS_GITLEAKS
     def test_scan_fails_on_a_base_that_is_not_in_the_repo(self):
