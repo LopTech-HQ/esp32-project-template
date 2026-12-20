@@ -430,9 +430,23 @@ marketplace is not registered: run `claude plugin marketplace add anthropics/cla
 A session that is already open loads the plugin with `/reload-plugins`
 ([plugin docs](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)).
 
-Codex: install the skills as their
-[upstream instructions](https://github.com/mattpocock/skills#installation-30-second-setup) say. Untested with
-this template (#68).
+## Using with Codex
+
+Codex reads `AGENTS.md` and the repo's own skills in `.agents/skills/` as they are. Install Matt Pocock's
+skills once per computer, as their
+[upstream instructions](https://github.com/mattpocock/skills#installation-30-second-setup) say:
+
+```bash
+codex plugin marketplace add mattpocock/skills
+codex plugin add mattpocock-skills@mattpocock
+```
+
+Run `codex` in the repository root, then `$new-project`. Codex also starts `new-project` on its own when
+asked to set up the project. A skill starts with `$`, and a plugin skill carries the plugin's name, as in
+Claude Code: `$mattpocock-skills:implement`, `$mattpocock-skills:code-review`. Type `$` and part of a name to
+pick one from the list. Codex's sandbox cannot reach Docker, which runs the dev image and the host check's
+Docker test: Codex asks to run those commands outside the sandbox, so approve them. Checked with Codex 0.179.0
+(#68).
 
 # Testing
 

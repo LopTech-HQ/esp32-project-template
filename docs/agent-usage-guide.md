@@ -8,10 +8,10 @@ are in `docs/standards/`.
 
 ## Prerequisites
 
-- Claude Code, installed on your computer and not in the dev container
-  ([setup](https://code.claude.com/docs/en/setup))
-- Matt Pocock's skills: `.claude/settings.json` enables the plugin, and the README, "Using with Claude Code",
-  gives the command that installs it
+- Claude Code or Codex, installed on your computer and not in the dev container
+  ([Claude Code setup](https://code.claude.com/docs/en/setup))
+- Matt Pocock's skills: the README, "Using with Claude Code" or "Using with Codex", gives the commands that
+  install them; in Claude Code, `.claude/settings.json` enables the plugin
 - Devcontainer running (opens automatically in VS Code)
 
 ---
@@ -30,7 +30,7 @@ are in `docs/standards/`.
 from the plugin. You type `/wayfinder`, `/to-spec`, `/to-tickets`, `/implement-spec`, `/grill-with-docs`,
 `/triage` and `/implement` yourself: an agent can only suggest them. An agent may start `/new-project`,
 `/datasheet-to-part-skill`, `/tdd`, `/diagnosing-bugs` and the review on its own. In Codex a skill starts
-with `$` in place of `/`.
+with `$` in place of `/`, and a plugin skill carries the plugin's name: `$mattpocock-skills:implement`.
 
 The review skill is named in full because Claude Code ships a review command of the same short name.
 

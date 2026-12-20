@@ -139,11 +139,12 @@ The skills below `/datasheet-to-part-skill` come from Matt Pocock's skills plugi
 | `/diagnosing-bugs`               | Diagnosis loop for a hard bug or a performance regression                                  |
 | `/mattpocock-skills:code-review` | Review a branch against `docs/standards/` and the issue it came from                       |
 
-The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex. Start `/new-project` yourself
-when asked to set up the project; it asks before each change. `docs/agent-usage-guide.md` puts the skills in
-order for a new project, a change, a bug and a review. Most plugin skills only the user can start: when one
-fits the task, name it to the user. The review skill is named in full because Claude Code ships its own
-review command of the same short name.
+The user starts a skill with `/<name>` in Claude Code or `$<name>` in Codex, where a plugin skill carries the
+plugin's name (`$mattpocock-skills:implement`). Start `/new-project` yourself when asked to set up the
+project; it asks before each change. `docs/agent-usage-guide.md` puts the skills in order for a new project,
+a change, a bug and a review. Most plugin skills only the user can start: when one fits the task, name it to
+the user. The review skill is named in full because Claude Code ships its own review command of the same
+short name.
 
 A new project's requirements start from `docs/standards/new-project.md`. The recipes live in the rules:
 adding a module in `docs/standards/architecture-patterns.md`, "Adding a Module", and the choice of test tier
