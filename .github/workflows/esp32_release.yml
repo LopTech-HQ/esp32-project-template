@@ -144,9 +144,9 @@ jobs:
                   echo "Signing key restored"
 
             # Run host tests — Runs host tests inside the dev image
-            # The script tests run with the REQUIRE_* flags of the Script tests PR check, so a tool missing from
-            # the image fails them here too, never skips them: a release can be dispatched on any ref, one that
-            # never passed the PR checks. tests/scripts/test_workflows.py keeps the two commands' flags equal.
+            # The script tests run with the REQUIRE_* flags of the Script tests PR check, so a tool missing
+            # from the image fails them here too, never skips them: a release can be dispatched on any ref,
+            # one that never passed the PR checks. tests/scripts/test_workflows.py keeps the flags equal.
             - name: Run host tests
               uses: espressif/esp-idf-ci-action@v1.2.0
               with:
