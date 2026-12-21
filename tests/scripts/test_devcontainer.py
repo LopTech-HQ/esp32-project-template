@@ -22,10 +22,30 @@ import code_nav  # noqa: E402
 RUFF_EXTENSION = "charliermarsh.ruff"
 # The C/C++ extension's ID: its publisher and name (vscode-cpptools, Extension/package.json).
 CPPTOOLS_EXTENSION = "ms-vscode.cpptools"
+# The VS Code language IDs of C and C++ files.
+C_LANGUAGES = ("c", "cpp")
 
 
 def read_devcontainer():
     return json.loads(code_nav.strip_jsonc((REPO_ROOT / code_nav.DEVCONTAINER).read_text()))
+
+
+def values_for_language(settings, language, key):
+    """The values of a setting that VS Code may apply to the files of one language.
+
+    A block of the language's own wins, then a block of several languages that names it ("[c][cpp]"), then
+    the workspace's value (code.visualstudio.com/docs/configure/settings, "Multiple language-specific editor
+    settings"). Every block of several languages that names it is returned, since any of them may apply.
+    """
+    own = settings.get(f"[{language}]", {})
+    if key in own:
+        return [own[key]]
+    shared = [
+        block[key]
+        for name, block in settings.items()
+        if re.fullmatch(r"(\[[^\]]+\]){2,}", name) and f"[{language}]" in name and key in block
+    ]
+    return shared or [settings.get(key)]
 
 
 class PythonFormatOnSaveTest(unittest.TestCase):
@@ -39,12 +59,13 @@ class PythonFormatOnSaveTest(unittest.TestCase):
         self.assertIn(RUFF_EXTENSION, self.vscode["extensions"])
 
     def test_ruff_is_the_default_formatter_of_python_files(self):
-        self.assertEqual(self.settings.get("[python]", {}).get("editor.defaultFormatter"), RUFF_EXTENSION)
+        for default in values_for_language(self.settings, "python", "editor.defaultFormatter"):
+            self.assertEqual(default, RUFF_EXTENSION)
 
     def test_python_files_are_formatted_on_save(self):
-        # Format on save is on for the workspace; a [python] value would override it.
-        python = self.settings.get("[python]", {})
-        self.assertIs(python.get("editor.formatOnSave", self.settings.get("editor.formatOnSave")), True)
+        # Format on save is on for the workspace; a block for Python would override it.
+        for on_save in values_for_language(self.settings, "python", "editor.formatOnSave"):
+            self.assertIs(on_save, True)
 
     def test_the_extension_runs_the_ruff_the_dev_image_pins_not_its_bundled_one(self):
         # The Dockerfile installs the pinned ruff and links it onto PATH. ruff.path wins over the extension's
@@ -71,24 +92,28 @@ class CppFormatOnSaveTest(unittest.TestCase):
         # settings is nearer the file (vscode-cpptools, Extension/package.nls.json, "C_Cpp.formatting").
         self.assertEqual(self.settings.get("C_Cpp.formatting"), "clangFormat")
 
-    def test_c_and_cpp_files_are_formatted_on_save(self):
-        # Format on save is on for the workspace; a [c] or [cpp] value would override it.
-        for language in ("[c]", "[cpp]"):
-            with self.subTest(language=language):
-                on_save = self.settings.get(language, {}).get(
-                    "editor.formatOnSave", self.settings.get("editor.formatOnSave")
-                )
-                self.assertIs(on_save, True)
+    def test_clang_format_takes_its_style_from_the_repos_clang_format(self):
+        # "file", the default, loads the .clang-format of the file's folder or a parent; a style name or
+        # file:<path> does not, and C_Cpp.clang_format_sortIncludes overrides its SortIncludes
+        # (vscode-cpptools, Extension/package.nls.json).
+        self.assertEqual(self.settings.get("C_Cpp.clang_format_style", "file"), "file")
+        self.assertIsNone(self.settings.get("C_Cpp.clang_format_sortIncludes"))
 
-    def test_no_other_formatter_is_the_default_of_c_and_cpp_files(self):
-        # The dev container names none, so the C/C++ extension formats C and C++. Another extension named as
-        # the default formatter, for [c], [cpp] or every language, would format them on save instead.
-        for language in ("[c]", "[cpp]"):
+    def test_c_and_cpp_files_are_formatted_on_save(self):
+        # Format on save is on for the workspace; a block for C or C++ would override it.
+        for language in C_LANGUAGES:
             with self.subTest(language=language):
-                default = self.settings.get(language, {}).get(
-                    "editor.defaultFormatter", self.settings.get("editor.defaultFormatter")
-                )
-                self.assertIn(default, (None, CPPTOOLS_EXTENSION))
+                for on_save in values_for_language(self.settings, language, "editor.formatOnSave"):
+                    self.assertIs(on_save, True)
+
+    def test_the_cpp_extension_is_the_default_formatter_of_c_and_cpp_files(self):
+        # With no default named and a second extension that formats C or C++ installed, VS Code formats
+        # neither on save (microsoft/vscode, src/vs/workbench/contrib/format/browser/formatActionsMultiple.ts,
+        # DefaultFormatter).
+        for language in C_LANGUAGES:
+            with self.subTest(language=language):
+                for default in values_for_language(self.settings, language, "editor.defaultFormatter"):
+                    self.assertEqual(default, CPPTOOLS_EXTENSION)
 
     def test_the_extension_runs_the_clang_format_the_dev_image_links_not_its_bundled_one(self):
         # The Dockerfile links ESP-IDF's esp-clang clang-format onto PATH. Without C_Cpp.clang_format_path the
