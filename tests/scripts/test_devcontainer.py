@@ -55,7 +55,7 @@ class PythonFormatOnSaveTest(unittest.TestCase):
 
 
 class CppFormatOnSaveTest(unittest.TestCase):
-    """Saving a C or C++ file in the dev container formats it with the clang-format the Format check pins."""
+    """The C/C++ extension's formatter in the dev container runs the clang-format the Format check pins."""
 
     def setUp(self):
         self.settings = read_devcontainer()["customizations"]["vscode"]["settings"]
