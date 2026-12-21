@@ -150,7 +150,8 @@ run in the dev image: after `Determine release name`, `Find the dev image` names
 - Release boot in QEMU (`scripts/checks/check_release_boot_qemu.py`, release builds only, throwaway key, the
   ZIP written with plain esptool)
 - Restore signing key from GitHub Secret (release builds only)
-- Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`)
+- Run host tests (`tests/host/run_tests.sh`) and script tests (`scripts/run_all_tests.sh --scripts`, with the
+  `REQUIRE_*` flags of the `Script tests` PR check, so a tool missing from the image fails them)
 - Build and package firmware (`build_release.sh`; a release build runs the release check first)
 - Upload artifact (always — downloadable from Actions tab)
 - Upload to GitHub Releases (optional checkbox)
