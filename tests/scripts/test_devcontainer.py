@@ -20,6 +20,8 @@ import code_nav  # noqa: E402
 
 # The ruff extension's ID on the VS Code Marketplace (docs.astral.sh/ruff/editors/setup/, "VS Code").
 RUFF_EXTENSION = "charliermarsh.ruff"
+# The C/C++ extension's ID: its publisher and name (vscode-cpptools, Extension/package.json).
+CPPTOOLS_EXTENSION = "ms-vscode.cpptools"
 
 
 def read_devcontainer():
@@ -55,10 +57,38 @@ class PythonFormatOnSaveTest(unittest.TestCase):
 
 
 class CppFormatOnSaveTest(unittest.TestCase):
-    """The C/C++ extension's formatter in the dev container runs the clang-format the Format check pins."""
+    """Saving a C or C++ file in the dev container formats it as scripts/checks/check_format.sh --fix does."""
 
     def setUp(self):
-        self.settings = read_devcontainer()["customizations"]["vscode"]["settings"]
+        self.vscode = read_devcontainer()["customizations"]["vscode"]
+        self.settings = self.vscode["settings"]
+
+    def test_the_cpp_extension_is_installed_in_the_dev_container(self):
+        self.assertIn(CPPTOOLS_EXTENSION, self.vscode["extensions"])
+
+    def test_the_extension_formats_with_clang_format(self):
+        # vcFormat formats with the Visual C++ engine, and the default does too when an .editorconfig with C++
+        # settings is nearer the file (vscode-cpptools, Extension/package.nls.json, "C_Cpp.formatting").
+        self.assertEqual(self.settings.get("C_Cpp.formatting"), "clangFormat")
+
+    def test_c_and_cpp_files_are_formatted_on_save(self):
+        # Format on save is on for the workspace; a [c] or [cpp] value would override it.
+        for language in ("[c]", "[cpp]"):
+            with self.subTest(language=language):
+                on_save = self.settings.get(language, {}).get(
+                    "editor.formatOnSave", self.settings.get("editor.formatOnSave")
+                )
+                self.assertIs(on_save, True)
+
+    def test_no_other_formatter_is_the_default_of_c_and_cpp_files(self):
+        # The dev container names none, so the C/C++ extension formats C and C++. Another extension named as
+        # the default formatter, for [c], [cpp] or every language, would format them on save instead.
+        for language in ("[c]", "[cpp]"):
+            with self.subTest(language=language):
+                default = self.settings.get(language, {}).get(
+                    "editor.defaultFormatter", self.settings.get("editor.defaultFormatter")
+                )
+                self.assertIn(default, (None, CPPTOOLS_EXTENSION))
 
     def test_the_extension_runs_the_clang_format_the_dev_image_links_not_its_bundled_one(self):
         # The Dockerfile links ESP-IDF's esp-clang clang-format onto PATH. Without C_Cpp.clang_format_path the

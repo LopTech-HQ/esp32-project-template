@@ -179,8 +179,9 @@ removes both.
 
 ### Formatting
 
-Formatting is automatic: the devcontainer formats C, C++ and Python on save, Python with the ruff extension
-and the image's ruff, and a Claude Code hook (`.claude/hooks/format_edited_file.py`) formats each C, C++ and
+Formatting is automatic. The devcontainer formats C, C++ and Python on save with the versions the `Format`
+check pins: C and C++ with the C/C++ extension and the image's clang-format, Python with the ruff extension
+and the image's ruff. A Claude Code hook (`.claude/hooks/format_edited_file.py`) formats each C, C++ and
 Python file an agent edits. Python is laid out by `ruff format` with the settings of `ruff.toml`. To format
 everything:
 
