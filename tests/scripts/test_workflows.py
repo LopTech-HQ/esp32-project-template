@@ -12,8 +12,9 @@ command line, and the tests read them there.
 CONTRIBUTING.md, "Pull Request Checks", gives each check pr_checks.yml runs a row whose Runs column starts
 with the check's command, the one a developer copies to run it locally. The table test fails, naming the row
 and the job, when a check has no row, a row names no check, or a row's command is not one its check runs: its
-matrix entry's command, or a run: line of its job (#164). The workflow is read by its indentation with the
-standard library, so the test runs on any Python and names the lines it read.
+matrix entry's command as its job's step passes it on, or a run: line of its job (#164). The workflow is read
+by its indentation with the standard library, so the test runs on any Python and names the lines it read; a
+value written over several lines is joined as YAML joins it.
 
 Run from the repository root:
     python3 -m unittest discover -s tests/scripts -v
@@ -138,8 +139,6 @@ CONTRIBUTING = "CONTRIBUTING.md"
 TABLE_HEADING = "### Pull Request Checks"
 MATRIX_NAME = "${{ matrix.check.name }}"
 MATRIX_COMMAND = "${{ matrix.check.command }}"
-# A block scalar's indicator: | keeps each line, > folds the lines into one.
-SCALAR_BLOCK = re.compile(r"[|>][-+]?")
 CODE_SPAN = re.compile(r"`([^`]+)`")
 PLACEHOLDER = re.compile(r"<[^<>\s]+>")
 # One shell word: characters other than a blank, a quote or an operator, and quoted strings.
@@ -181,10 +180,12 @@ def yaml_lines(text):
     return lines
 
 
-def block(lines, index):
-    """The lines under lines[index]: those after it that are indented deeper, up to the first that is not."""
+def block(lines, index, column=None):
+    """The lines under lines[index]: those after it indented deeper than column (by default its indent), up to
+    the first that is not."""
+    column = lines[index].indent if column is None else column
     end = index + 1
-    while end < len(lines) and lines[end].indent > lines[index].indent:
+    while end < len(lines) and lines[end].indent > column:
         end += 1
     return lines[index + 1 : end]
 
@@ -201,24 +202,25 @@ def child(lines, *keys):
 
 
 def values(lines, key):
-    """The (number, text) of each value of key in lines, written key: value or - key: value: the value, each
-    line of a literal block scalar (key: |), or the lines of a folded one (key: >) joined by spaces, as YAML
-    folds them, numbered by the key's line. A block scalar's lines are not read for keys."""
-    pattern = re.compile(rf"(?:-\s+)?{re.escape(key)}:\s*(.*)")
+    """The (number, text) of each value of key in lines, written key: value or - key: value. Each line of a
+    literal block scalar (key: |) is a value of its own. Any other value is one: its lines under the key's
+    column joined by spaces, as YAML joins a folded scalar (key: >) and a plain one written over several
+    lines, numbered by the key's line. The lines of a value are not read for keys."""
+    pattern = re.compile(rf"(-\s+)?{re.escape(key)}:\s*(.*)")
     found = []
     index = 0
     while index < len(lines):
         match = pattern.fullmatch(lines[index].text)
-        value = match.group(1) if match else None
-        if value is not None and SCALAR_BLOCK.fullmatch(value):
-            inside = block(lines, index)
-            if value.startswith(">"):
-                found.append((lines[index].number, " ".join(line.text for line in inside)))
-            else:
+        if match:
+            value = match.group(2)
+            inside = block(lines, index, lines[index].indent + len(match.group(1) or ""))
+            if value.startswith("|"):
                 found += [(line.number, line.text) for line in inside]
+            else:
+                # A plain scalar never starts with |, > or a blank: those mark a block scalar or no value.
+                first = [] if value.startswith(">") or not value else [value]
+                found.append((lines[index].number, " ".join(first + [line.text for line in inside])))
             index += len(inside)
-        elif value is not None:
-            found.append((lines[index].number, value))
         index += 1
     return found
 
@@ -465,22 +467,36 @@ jobs:
             report,
         )
 
-    def test_a_folded_command_is_one_command(self):
-        # YAML joins the lines of command: >- with spaces, so a row that gives only its first line is stale.
+    def test_a_command_over_several_lines_is_one_command(self):
+        # YAML joins these lines with spaces: a folded scalar (>-), a plain one continued on deeper lines, as
+        # a formatter such as Prettier folds a long one, and a plain one that starts after its key's line.
+        # A row that gives only the first line is stale.
         command = "REQUIRE_A=1 REQUIRE_B=1 ./run_all_tests.sh --scripts"
-        folded = (
-            "command: >-\n"
-            + " " * 26
-            + "REQUIRE_A=1 REQUIRE_B=1\n"
-            + " " * 26
-            + "./run_all_tests.sh --scripts"
-        )
-        workflow = self.WORKFLOW.replace(f"command: {command}", folded)
-        self.assertIsNone(table_report(self.make_repo(workflow=workflow)))
-        rows = [row.replace(" ./run_all_tests.sh --scripts`", "`") for row in self.ROWS]
+        pad = "\n" + " " * 26
+        for form, text in [
+            ("folded", f"command: >-{pad}REQUIRE_A=1 REQUIRE_B=1{pad}./run_all_tests.sh --scripts"),
+            ("continued", f"command: REQUIRE_A=1 REQUIRE_B=1{pad}./run_all_tests.sh --scripts"),
+            ("next line", f"command:{pad}REQUIRE_A=1 REQUIRE_B=1{pad}./run_all_tests.sh --scripts"),
+        ]:
+            with self.subTest(form=form):
+                workflow = self.WORKFLOW.replace(f"command: {command}", text)
+                self.assertIsNone(table_report(self.make_repo(workflow=workflow)))
+                rows = [row.replace(" ./run_all_tests.sh --scripts`", "`") for row in self.ROWS]
+                report = table_report(self.make_repo(rows=rows, workflow=workflow))
+                self.assertIsNotNone(report, "a row with the first line of the command was taken for it")
+                self.assertIn(f"    {PR_CHECKS}:30 {command}", report)
+
+    def test_a_literal_run_block_ends_at_its_steps_next_key(self):
+        # A step that starts with - run: | has its other keys under the run key's column, not the dash's.
+        install = "                  pipx install ruff\n"
+        workflow = self.WORKFLOW.replace(
+            "            - name: Install shellcheck\n              run: |\n", "            - run: |\n"
+        ).replace(install, install + "              name: Install\n")
+        rows = [row.replace("`./lint.sh`", "`./lint.sh --fix`") for row in self.ROWS]
         report = table_report(self.make_repo(rows=rows, workflow=workflow))
-        self.assertIsNotNone(report, "a row with the first line of a folded command was taken for it")
-        self.assertIn(f"    {PR_CHECKS}:30 REQUIRE_A=1 REQUIRE_B=1 ./run_all_tests.sh --scripts", report)
+        self.assertIsNotNone(report, "the Lint row's command, which its job does not run, was not reported")
+        self.assertIn(f"    {PR_CHECKS}:10 pipx install ruff\n    {PR_CHECKS}:13 ./lint.sh", report)
+        self.assertNotIn("name: Install", report)
 
     def test_a_matrix_check_runs_its_entrys_command_as_the_step_passes_it_on(self):
         workflow = self.WORKFLOW.replace(
