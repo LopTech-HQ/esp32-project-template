@@ -116,7 +116,9 @@ The ESP-IDF jobs run in the dev image: the dev container's image, pulled from th
 ([Dev Image](#dev-image)). Each ESP-IDF job in `pr_checks.yml` downloads it in a step of its own,
 `Download the dev image`, before its check, so a failed download fails that step and never reads as a failed
 check. The release workflow uses the same image and downloads it the same way. Every command in the table also
-runs locally in the dev container.
+runs locally in the dev container. A script test (`tests/scripts/test_workflows.py`) keeps the table equal to
+`pr_checks.yml`: it fails when a check has no row, a row names no check, or a row's first command is not one
+its check runs, where a placeholder such as `<base>` stands for one argument.
 
 <!-- TEMPLATE-EXAMPLE-BEGIN strip -->
 In the template itself every check also runs on the tree a new project is in after `/new-project`: the
