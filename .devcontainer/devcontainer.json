@@ -51,8 +51,9 @@
         "editor.rulers": [
           110
         ],
-        // C and C++ are formatted on save by the C/C++ extension. Naming it keeps that working when another
-        // extension that formats them is added: with two and none named, VS Code formats neither on save.
+        // C and C++ are formatted on save by the C/C++ extension. Naming it keeps them on it when another
+        // extension that formats them is added: with two and none named, VS Code formats neither on save
+        // (microsoft/vscode, src/vs/workbench/contrib/format/browser/formatActionsMultiple.ts).
         "[c]": {
           "editor.defaultFormatter": "ms-vscode.cpptools"
         },
