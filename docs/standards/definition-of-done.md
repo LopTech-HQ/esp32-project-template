@@ -81,8 +81,9 @@ script tests that read a PDF skip; CI runs them in the dev image.
   public repo, is listed in that job's output as not checked and passes it: its proof is the local run, with
   `--pdf <source>=<file>` for each PDF. The job passes when there is no part skill.
 - **Pull request checks.** Every job in `.github/workflows/pr_checks.yml` (`CONTRIBUTING.md`, "Pull Request
-  Checks"). Those the table does not name, such as the build variants and the release boot in QEMU, also run
-  before the PR when the change touches what they check: sdkconfig files, board files, the release scripts.
+  Checks"). Those the checklist above does not name, such as the build variants and the release boot in
+  QEMU, also run before the PR when the change touches what they check: sdkconfig files, board files, the
+  release scripts.
 - **PR description.** The "Checks Run" section of `.github/PULL_REQUEST_TEMPLATE.md`: every command run,
   where it ran (host, dev container, dev image, QEMU or board) and its result, the exit code and the test
   counts. A check that did not run is never listed as passed: the description says why, and links its
