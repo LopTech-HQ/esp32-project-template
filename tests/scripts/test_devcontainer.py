@@ -54,5 +54,21 @@ class PythonFormatOnSaveTest(unittest.TestCase):
         self.assertEqual(self.settings.get("ruff.path", [None])[0], link.group(1))
 
 
+class CppFormatOnSaveTest(unittest.TestCase):
+    """Saving a C or C++ file in the dev container formats it with the clang-format the Format check pins."""
+
+    def setUp(self):
+        self.settings = read_devcontainer()["customizations"]["vscode"]["settings"]
+
+    def test_the_extension_runs_the_clang_format_the_dev_image_links_not_its_bundled_one(self):
+        # The Dockerfile links ESP-IDF's esp-clang clang-format onto PATH. Without C_Cpp.clang_format_path the
+        # C/C++ extension takes the one on PATH "unless the version bundled with the extension is newer"
+        # (vscode-cpptools, Extension/package.nls.json), so the setting names that link.
+        dockerfile = (REPO_ROOT / ".devcontainer" / "Dockerfile").read_text()
+        link = re.search(r"\bln -s\w* \S+ (\S+/clang-format)\b", dockerfile)
+        self.assertIsNotNone(link, "the Dockerfile no longer links clang-format onto PATH")
+        self.assertEqual(self.settings.get("C_Cpp.clang_format_path"), link.group(1))
+
+
 if __name__ == "__main__":
     unittest.main()

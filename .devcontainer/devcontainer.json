@@ -52,6 +52,9 @@
           110
         ],
         "C_Cpp.formatting": "clangFormat",
+        // The clang-format the Dockerfile links here, the version the Format check pins. Without this path the
+        // C/C++ extension runs its bundled clang-format when that one is newer than the one on PATH.
+        "C_Cpp.clang_format_path": "/usr/local/bin/clang-format",
         // clangd, for scripts/dev/code_nav.py (code navigation for agents) and for the clangd extension if
         // you add it. The binary is ESP-IDF's esp-clang, on the PATH of the ESP-IDF environment. It reads
         // the compile list of the dev build named in .clangd. query-driver lets it ask the toolchain's GCC
