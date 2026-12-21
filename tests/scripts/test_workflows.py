@@ -132,9 +132,13 @@ class ScriptTestFlagsTests(unittest.TestCase):
                     self.assertIn(expected, str(raised.exception))
 
 
+# --- The Pull Request Checks table in CONTRIBUTING.md (#164) ---
+
 CONTRIBUTING = "CONTRIBUTING.md"
 TABLE_HEADING = "### Pull Request Checks"
 MATRIX_NAME = "${{ matrix.check.name }}"
+MATRIX_COMMAND = "${{ matrix.check.command }}"
+# A block scalar's indicator: | keeps each line, > folds the lines into one.
 SCALAR_BLOCK = re.compile(r"[|>][-+]?")
 CODE_SPAN = re.compile(r"`([^`]+)`")
 PLACEHOLDER = re.compile(r"<[^<>\s]+>")
@@ -142,9 +146,17 @@ PLACEHOLDER = re.compile(r"<[^<>\s]+>")
 ONE_ARGUMENT = r"""(?:[^\s"'|&;<>()]|"[^"]*"|'[^']*')+"""
 
 
+class YamlLine(NamedTuple):
+    """A line of a YAML text that is not blank or a comment: its number, its indent and its stripped text."""
+
+    number: int
+    indent: int
+    text: str
+
+
 class Check(NamedTuple):
-    """A check pr_checks.yml runs: its name, its job's id, the line that names it, and the (line, command)
-    pairs it runs."""
+    """A check pr_checks.yml runs: its name, its job's id, the line that names it, and the (line number,
+    command) pairs it runs."""
 
     name: str
     job: str
@@ -161,46 +173,52 @@ class Row(NamedTuple):
 
 
 def yaml_lines(text):
-    """(number, indent, text) of each line of a YAML text that is not blank or a comment."""
+    """The YamlLines of a YAML text."""
     lines = []
     for number, line in enumerate(text.split("\n"), start=1):
         if line.strip() and not line.strip().startswith("#"):
-            lines.append((number, len(line) - len(line.lstrip(" ")), line.strip()))
+            lines.append(YamlLine(number, len(line) - len(line.lstrip(" ")), line.strip()))
     return lines
 
 
 def block(lines, index):
     """The lines under lines[index]: those after it that are indented deeper, up to the first that is not."""
     end = index + 1
-    while end < len(lines) and lines[end][1] > lines[index][1]:
+    while end < len(lines) and lines[end].indent > lines[index].indent:
         end += 1
     return lines[index + 1 : end]
 
 
-def child(lines, key):
-    """The lines under key, a key of the mapping that lines hold at their first line's indent; none when it
-    has no such key."""
-    for index, (_, indent, text) in enumerate(lines):
-        if indent == lines[0][1] and text == f"{key}:":
-            return block(lines, index)
-    return []
+def child(lines, *keys):
+    """The lines under the path keys gives: each key one of the mapping that the lines above it hold at their
+    first line's indent. None when a key is missing."""
+    for key in keys:
+        found = [
+            i for i, line in enumerate(lines) if line.indent == lines[0].indent and line.text == f"{key}:"
+        ]
+        lines = block(lines, found[0]) if found else []
+    return lines
 
 
 def values(lines, key):
-    """The (number, text) of each value of key in lines, written key: value or - key: value: the value, or
-    each line of a block scalar (key: |), whose lines are not read for keys."""
+    """The (number, text) of each value of key in lines, written key: value or - key: value: the value, each
+    line of a literal block scalar (key: |), or the lines of a folded one (key: >) joined by spaces, as YAML
+    folds them, numbered by the key's line. A block scalar's lines are not read for keys."""
     pattern = re.compile(rf"(?:-\s+)?{re.escape(key)}:\s*(.*)")
     found = []
     index = 0
     while index < len(lines):
-        number, _, text = lines[index]
-        match = pattern.fullmatch(text)
-        if match and SCALAR_BLOCK.fullmatch(match.group(1)):
+        match = pattern.fullmatch(lines[index].text)
+        value = match.group(1) if match else None
+        if value is not None and SCALAR_BLOCK.fullmatch(value):
             inside = block(lines, index)
-            found += [(line, value) for line, _, value in inside]
+            if value.startswith(">"):
+                found.append((lines[index].number, " ".join(line.text for line in inside)))
+            else:
+                found += [(line.number, line.text) for line in inside]
             index += len(inside)
-        elif match:
-            found.append((number, match.group(1)))
+        elif value is not None:
+            found.append((lines[index].number, value))
         index += 1
     return found
 
@@ -209,7 +227,7 @@ def items(lines):
     """The entries of the list that lines hold: each - at their first line's indent with the lines after it,
     up to the next."""
     starts = [
-        i for i, (_, indent, text) in enumerate(lines) if indent == lines[0][1] and text.startswith("- ")
+        i for i, line in enumerate(lines) if line.indent == lines[0].indent and line.text.startswith("- ")
     ]
     return [lines[start:end] for start, end in zip(starts, starts[1:] + [len(lines)])]
 
@@ -217,21 +235,28 @@ def items(lines):
 def workflow_checks(root):
     """The Checks of pr_checks.yml under root, in its order. A job is one check, named by its name: (by its id
     when it has none) and running each line of its run: steps. A job named after matrix.check is one check for
-    each entry of its matrix's check list, running that entry's command."""
+    each entry of its matrix's check list, running that entry's command as each step's command: that holds
+    ${{ matrix.check.command }} passes it on."""
     jobs = child(yaml_lines((root / PR_CHECKS).read_text(encoding="utf-8")), "jobs")
     checks = []
-    for index, (number, indent, text) in enumerate(jobs):
-        if indent != jobs[0][1]:
+    for index, job_line in enumerate(jobs):
+        if job_line.indent != jobs[0].indent:
             continue
-        job, body = text.removesuffix(":"), block(jobs, index)
-        names = values([line for line in body if line[1] == body[0][1]], "name")
-        line, name = names[0] if names else (number, job)
+        job, body = job_line.text.removesuffix(":"), block(jobs, index)
+        names = values([line for line in body if line.indent == body[0].indent], "name")
+        number, name = names[0] if names else (job_line.number, job)
         if name != MATRIX_NAME:
-            checks.append(Check(name, job, line, tuple(values(body, "run"))))
+            checks.append(Check(name, job, number, tuple(values(body, "run"))))
             continue
-        for entry in items(child(child(child(body, "strategy"), "matrix"), "check")):
-            line, name = values(entry, "name")[0]
-            checks.append(Check(name, job, line, tuple(values(entry, "command"))))
+        steps = [text for _, text in values(child(body, "steps"), "command") if MATRIX_COMMAND in text]
+        for entry in items(child(body, "strategy", "matrix", "check")):
+            number, name = values(entry, "name")[0]
+            commands = [
+                (line, step.replace(MATRIX_COMMAND, command))
+                for line, command in values(entry, "command")
+                for step in steps
+            ]
+            checks.append(Check(name, job, number, tuple(commands)))
     return checks
 
 
@@ -240,7 +265,7 @@ def cells(line):
     return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
 
 
-def code(cell):
+def first_code_span(cell):
     """The first code span of a cell, or the whole cell when it has none."""
     match = CODE_SPAN.search(cell)
     return match.group(1) if match else cell
@@ -262,13 +287,16 @@ def table_rows(root):
     if "Check" not in header or "Runs" not in header:
         raise AssertionError(f'{CONTRIBUTING}: no table with Check and Runs columns under "{TABLE_HEADING}"')
     check_column, runs_column = header.index("Check"), header.index("Runs")
-    return [Row(number, code(row[check_column]), code(row[runs_column])) for number, row in table[2:]]
+    return [
+        Row(number, first_code_span(row[check_column]), first_code_span(row[runs_column]))
+        for number, row in table[2:]
+    ]
 
 
-def runs(command, line):
-    """True when line is command, each <placeholder> in command standing for one shell argument."""
+def runs(command, run_line):
+    """True when run_line is command, each <placeholder> in command standing for one shell argument."""
     pattern = ONE_ARGUMENT.join(re.escape(part) for part in PLACEHOLDER.split(command))
-    return re.fullmatch(pattern, line) is not None
+    return re.fullmatch(pattern, run_line) is not None
 
 
 def table_report(root=REPO_ROOT):
@@ -310,7 +338,7 @@ def table_report(root=REPO_ROOT):
 
 class PrChecksTableTests(unittest.TestCase):
     # A workflow in the shape of pr_checks.yml: jobs with a name, a block run: and a step named like the job,
-    # and a job whose checks are the entries of its matrix.
+    # and a job whose checks are the entries of its matrix, whose command a step passes to the action.
     WORKFLOW = """\
 name: PR checks
 
@@ -343,8 +371,12 @@ jobs:
                     - name: Script tests
                       command: REQUIRE_A=1 REQUIRE_B=1 ./run_all_tests.sh --scripts
         steps:
+            - name: Download the image
+              run: docker pull image
             - name: ${{ matrix.check.name }}
-              run: docker run image
+              uses: espressif/esp-idf-ci-action@v1.2.0
+              with:
+                  command: ${{ matrix.check.command }}
 """
     # The table's rows, from line 15 of the CONTRIBUTING.md that make_repo writes. A table under another
     # heading before it and one after it, which the test never reads.
@@ -432,6 +464,32 @@ jobs:
             f"    {PR_CHECKS}:30 REQUIRE_A=1 REQUIRE_B=1 ./run_all_tests.sh --scripts",
             report,
         )
+
+    def test_a_folded_command_is_one_command(self):
+        # YAML joins the lines of command: >- with spaces, so a row that gives only its first line is stale.
+        command = "REQUIRE_A=1 REQUIRE_B=1 ./run_all_tests.sh --scripts"
+        folded = (
+            "command: >-\n"
+            + " " * 26
+            + "REQUIRE_A=1 REQUIRE_B=1\n"
+            + " " * 26
+            + "./run_all_tests.sh --scripts"
+        )
+        workflow = self.WORKFLOW.replace(f"command: {command}", folded)
+        self.assertIsNone(table_report(self.make_repo(workflow=workflow)))
+        rows = [row.replace(" ./run_all_tests.sh --scripts`", "`") for row in self.ROWS]
+        report = table_report(self.make_repo(rows=rows, workflow=workflow))
+        self.assertIsNotNone(report, "a row with the first line of a folded command was taken for it")
+        self.assertIn(f"    {PR_CHECKS}:30 REQUIRE_A=1 REQUIRE_B=1 ./run_all_tests.sh --scripts", report)
+
+    def test_a_matrix_check_runs_its_entrys_command_as_the_step_passes_it_on(self):
+        workflow = self.WORKFLOW.replace(
+            "command: ${{ matrix.check.command }}", "command: CI=1 ${{ matrix.check.command }} -v"
+        )
+        report = table_report(self.make_repo(workflow=workflow))
+        self.assertIsNotNone(report, "a step that wraps the entry's command was not compared")
+        self.assertIn(f"  row `Firmware build` ({CONTRIBUTING}:17) runs `CI=1 idf.py build`;", report)
+        self.assertIn(f"    {PR_CHECKS}:28 CI=1 CI=1 idf.py build -v", report)
 
     def test_a_row_whose_command_is_no_run_line_of_its_job_is_named_with_each(self):
         rows = [row.replace("`./lint.sh`", "`./lint.sh --fix`") for row in self.ROWS]
